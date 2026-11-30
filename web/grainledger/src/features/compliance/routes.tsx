@@ -27,7 +27,7 @@ const byproductVarietyPolicyPage = lazyScreen(() =>
 export const complianceRoutes = [
   screenRoute(compliancePaths.samples, createElement(labSampleRegistrationPage, { defaultTab: "LIST" }), {
     roles: ["CUSTOMER_MANAGER", "CUSTOMER_EXPORT_OFFICER"],
-    anyPermissions: ["lab.read", "lab.write"],
+    anyPermissions: ["lab.read", "lab.write", "farms.read"],
   }),
   screenRoute(compliancePaths.newSample, createElement(labSampleRegistrationPage, { defaultTab: "CREATE" }), {
     roles: ["CUSTOMER_PROCUREMENT_OFFICER"],
@@ -41,7 +41,10 @@ export const complianceRoutes = [
     roles: ["CUSTOMER_MANAGER", "CUSTOMER_EXPORT_OFFICER"],
     anyPermissions: ["lab.read", "lab.write"],
   }),
-  screenRoute(compliancePaths.safetyMargin, safetyMarginPolicyPage, { roles: ["CUSTOMER_MANAGER"] }),
+  screenRoute(compliancePaths.safetyMargin, safetyMarginPolicyPage, {
+    roles: ["CUSTOMER_MANAGER"],
+    anyPermissions: ["blend.assessment-policy.manage", "blend.quality-evidence.manage"],
+  }),
   screenRoute(compliancePaths.byproductMixing, byproductVarietyPolicyPage, {
     roles: ["CUSTOMER_MANAGER"],
     permission: "byproduct.variety-policy.manage",
