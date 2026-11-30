@@ -121,6 +121,7 @@ it("keeps the season and plot actions read-only for the customer manager", async
   openAs("CUSTOMER_MANAGER", ["farms.read"]);
   fireEvent.click(await screen.findByRole("button", { name: season.name }));
   expect(await screen.findByText("ST25")).toBeTruthy();
+  expect(screen.queryByText("Loading crop season details…")).toBeNull();
   for (const name of ["Add season", "Edit season", "Link plot", `Edit plot ${plot.code}`, `Unlink plot ${plot.code}`]) {
     expect(screen.queryByRole("button", { name })).toBeNull();
   }

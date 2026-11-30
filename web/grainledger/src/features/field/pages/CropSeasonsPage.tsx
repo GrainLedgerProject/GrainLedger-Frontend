@@ -190,8 +190,8 @@ function CompanySeasons({ userId, companyId, scope, canConfigure, canReadLinks, 
             {season.canDelete && <button type="button" className="record-button text-accent-danger" onClick={() => setAction({ type: "deleteSeason", season })}><Trash aria-hidden="true" size={16} />{t("field.seasons.deleteSeason")}</button>}
           </div>}
         </header>
-        {!activeSeasonId && <RecordEmpty icon={<CalendarDots size={40} />}>{t("field.seasons.chooseSeason")}</RecordEmpty>}
-        {activeSeasonId && <RecordFeedback error={detail.error ?? linkedPlotSeason.error} pending={detail.isPending || linkedPlotSeason.isPending} label={text("Đang tải chi tiết vụ mùa…", "Loading crop season details…")} />}
+        {!activeSeasonId && !linkedPlotSeason.isLoading && !linkedPlotSeason.error && <RecordEmpty icon={<CalendarDots size={40} />}>{t("field.seasons.chooseSeason")}</RecordEmpty>}
+        {(activeSeasonId || linkedPlotSeason.isLoading || linkedPlotSeason.error) && <RecordFeedback error={detail.error ?? linkedPlotSeason.error} pending={detail.isLoading || linkedPlotSeason.isLoading} label={text("Đang tải chi tiết vụ mùa…", "Loading crop season details…")} />}
         {season && !detail.error && canReadLinks && <>
           <div className="record-card-header">
             <h3 id="season-links-title" className="record-card-title"><MapPin aria-hidden="true" size={18} className="text-accent-primary" />{t("field.seasons.plots")}</h3>
