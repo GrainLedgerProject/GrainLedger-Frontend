@@ -476,7 +476,7 @@ export const EventHistoryPage: React.FC = () => {
                     }
                     setBusinessPage(1);
                   }}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="ALL">
                     {text("Tất cả nhóm nghiệp vụ", "All categories")}
@@ -500,7 +500,7 @@ export const EventHistoryPage: React.FC = () => {
                     setBusinessEventType(e.target.value);
                     setBusinessPage(1);
                   }}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="">{text("Tất cả", "All")}</option>
                   {businessEventOptions.map((eventType) => (
@@ -528,7 +528,7 @@ export const EventHistoryPage: React.FC = () => {
                     setBusinessRef(e.target.value);
                     setBusinessPage(1);
                   }}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 />
               </label>
 
@@ -544,7 +544,7 @@ export const EventHistoryPage: React.FC = () => {
                     setFromDate(e.target.value);
                     setBusinessPage(1);
                   }}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 />
               </label>
 
@@ -560,7 +560,7 @@ export const EventHistoryPage: React.FC = () => {
                     setToDate(e.target.value);
                     setBusinessPage(1);
                   }}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 />
               </label>
             </div>
@@ -732,7 +732,7 @@ export const EventHistoryPage: React.FC = () => {
                   value={searchInput}
                   onChange={(e) => setSearchInput(e.target.value)}
                   onKeyDown={handleKeyDownSearch}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised pe-9 ps-10 placeholder:text-ink-tertiary dark:bg-surface-overlay"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-9 ps-10 text-xs text-ink-primary placeholder:text-ink-tertiary dark:bg-surface-raised"
                 />
                 {searchInput && (
                   <button
@@ -759,7 +759,7 @@ export const EventHistoryPage: React.FC = () => {
                   id={entityFilterId}
                   value={entityFilter}
                   onChange={(e) => setEntityFilter(e.target.value)}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 font-semibold dark:bg-surface-overlay"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="ALL">
                     {t("audit.events.filterAllEntities", "Tất cả đối tượng")}
@@ -790,7 +790,7 @@ export const EventHistoryPage: React.FC = () => {
                     setEventTypeFilter(e.target.value);
                     setPage(1);
                   }}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 font-semibold dark:bg-surface-overlay"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="ALL">
                     {t("audit.events.filterAllTypes", "Tất cả loại sự kiện")}
@@ -818,7 +818,7 @@ export const EventHistoryPage: React.FC = () => {
                     setLedgerFacilityId(e.target.value);
                     setPage(1);
                   }}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="">
                     {text("Tất cả cơ sở", "All facilities")}
@@ -844,7 +844,7 @@ export const EventHistoryPage: React.FC = () => {
                     setLedgerLotId(e.target.value);
                     setPage(1);
                   }}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay font-mono"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="">{text("Tất cả lô hàng", "All lots")}</option>
                   {ledgerLots.map((lot) => (
@@ -871,7 +871,7 @@ export const EventHistoryPage: React.FC = () => {
                     setLedgerSortBy(e.target.value as typeof ledgerSortBy);
                     setPage(1);
                   }}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="occurredAt">
                     {text("Thời gian ghi nhận", "Occurred at")}
@@ -898,7 +898,7 @@ export const EventHistoryPage: React.FC = () => {
                     );
                     setPage(1);
                   }}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="desc">
                     {text("Mới / Giảm dần", "Descending")}

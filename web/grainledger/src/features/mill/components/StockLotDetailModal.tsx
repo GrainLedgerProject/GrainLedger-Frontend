@@ -546,7 +546,7 @@ function LotHistorySection({
             )}
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            className="sm:col-span-2 rounded-lg border border-ink-tertiary/20 bg-surface-base px-2.5 py-1.5 text-xs"
+            className="sm:col-span-2 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
           />
           <select
             aria-label={text("Sắp xếp", "Sort by")}
@@ -555,7 +555,7 @@ function LotHistorySection({
               setSortBy(e.target.value as typeof sortBy);
               setPage(1);
             }}
-            className="rounded-lg border border-ink-tertiary/20 bg-surface-base px-2 py-1.5 text-xs"
+            className="rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
           >
             <option value="occurredAt">
               {text("Thời gian", "Occurred at")}
@@ -570,7 +570,7 @@ function LotHistorySection({
               setSortDirection(e.target.value as typeof sortDirection);
               setPage(1);
             }}
-            className="rounded-lg border border-ink-tertiary/20 bg-surface-base px-2 py-1.5 text-xs"
+            className="rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
           >
             <option value="desc">{text("Mới / Cao trước", "Desc")}</option>
             <option value="asc">{text("Cũ / Thấp trước", "Asc")}</option>

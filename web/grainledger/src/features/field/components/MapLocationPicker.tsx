@@ -468,7 +468,7 @@ export const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
             placeholder="Tìm địa chỉ (VD: Cái Bè, Cai Lậy, Sa Đéc, Tiền Giang, Cần Thơ...)"
             aria-label="Tìm địa chỉ trên bản đồ"
             disabled={disabled}
-            className="w-full pl-8 pr-16 py-1.5 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none text-xs text-ink-primary placeholder:text-ink-tertiary shadow-2xs transition-colors"
+            className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-16 pl-8 text-xs text-ink-primary placeholder:text-ink-tertiary dark:bg-surface-raised"
           />
           <MagnifyingGlass
             size={14}

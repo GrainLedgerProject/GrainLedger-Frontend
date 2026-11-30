@@ -296,4 +296,38 @@ describe("application navigation", () => {
     renderRoute("AUTHORIZED_STOCK_VIEWER", [], auditPaths.events);
     expect(screen.getByText("Không có quyền truy cập màn hình này")).toBeTruthy();
   });
+
+  it("shows residue risk sidebar item only for CUSTOMER_MANAGER and CUSTOMER_EXPORT_OFFICER with all required permissions", () => {
+    const requiredPermissions = [
+      "residue.evaluate",
+      "trace.read.tenant",
+      "export-orders.read",
+    ];
+
+    for (const role of ["CUSTOMER_MANAGER", "CUSTOMER_EXPORT_OFFICER"] as const) {
+      const item = itemsFor(role, requiredPermissions).find(
+        (entry) => entry.path === compliancePaths.residueRisk,
+      );
+      expect(item?.label).toBe("Sự kiện đánh giá lại & Rủi ro dư lượng");
+      expect(
+        itemsFor(role, ["residue.evaluate", "trace.read.tenant"]).some(
+          (entry) => entry.path === compliancePaths.residueRisk,
+        ),
+      ).toBe(false);
+    }
+
+    for (const role of [
+      "MILL_ADMIN",
+      "MILL_MANAGER",
+      "MILL_OPERATOR",
+      "CUSTOMER_PROCUREMENT_OFFICER",
+      "AUTHORIZED_STOCK_VIEWER",
+    ] as const) {
+      expect(
+        itemsFor(role, requiredPermissions).some(
+          (entry) => entry.path === compliancePaths.residueRisk,
+        ),
+      ).toBe(false);
+    }
+  });
 });

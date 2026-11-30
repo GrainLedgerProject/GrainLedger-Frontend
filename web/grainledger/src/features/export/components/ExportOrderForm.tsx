@@ -25,8 +25,14 @@ const newLimit = (): ExportLimitInput => ({
   maxValue: null,
 });
 
+const RICE_VARIETY_REQUIRED_CODES = new Set([
+  "RICE",
+  "POLISHED-RICE",
+  "RICE_POLISHED",
+]);
+
 const inputClass =
-  "w-full px-3 py-2 text-xs rounded-lg bg-surface-raised dark:bg-surface-overlay/50 border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none transition-colors";
+  "w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
 const labelClass = "block text-xs font-semibold text-ink-secondary mb-1.5";
 
 export function ExportOrderForm({
@@ -38,10 +44,19 @@ export function ExportOrderForm({
 }) {
   const text = useWorkflowText();
   const uid = useId();
+  const [selectedCommodityId, setSelectedCommodityId] = useState("");
+  const [requiredRiceVarietyId, setRequiredRiceVarietyId] = useState("");
   const [shippingFrom, setShippingFrom] = useState("");
   const [limits, setLimits] = useState([newLimit()]);
 
   const catalogs = useExportOrderCatalogs();
+  const selectedCommodity = catalogs.data?.commodities.find(
+    (item) => item.id === selectedCommodityId,
+  );
+  const isRiceVarietyRequired = Boolean(
+    selectedCommodity &&
+      RICE_VARIETY_REQUIRED_CODES.has(selectedCommodity.code.toUpperCase()),
+  );
 
   const create = useExportCommand(
     async (operationId, body: Omit<CreateExportOrderRequest, "operationId">) => {
@@ -96,14 +111,35 @@ export function ExportOrderForm({
     );
     if (!event.currentTarget.reportValidity()) return;
 
+    const varietyField = event.currentTarget.elements.namedItem(
+      "requiredRiceVarietyId",
+    ) as HTMLSelectElement | null;
+    const varietyId = value("requiredRiceVarietyId");
+    if (varietyField) {
+      varietyField.setCustomValidity(
+        isRiceVarietyRequired && !varietyId
+          ? text(
+              "Vui lòng chọn giống lúa yêu cầu cho đơn hàng gạo.",
+              "Choose the rice variety required by this order.",
+            )
+          : "",
+      );
+    }
+    if (!event.currentTarget.reportValidity()) return;
+
     create.submit({
       marketId: value("market"),
       commodityId: value("commodity"),
+      requiredRiceVarietyId: varietyId || null,
       requiredMass: value("requiredMass"),
       unit: value("unit"),
       shippingFrom: value("from"),
       shippingTo: value("to"),
-      limits,
+      limits: limits.map((row) => ({
+        attributeId: row.attributeId,
+        minValue: row.minValue?.trim() || null,
+        maxValue: row.maxValue?.trim() || null,
+      })),
       containers: [{ targetMass: value("target"), unit: value("unit") }],
     });
   }
@@ -144,8 +180,10 @@ export function ExportOrderForm({
           onSubmit={submit}
           onInput={(e) =>
             e.currentTarget
-              .querySelectorAll("input")
-              .forEach((input) => input.setCustomValidity(""))
+              .querySelectorAll("input, select")
+              .forEach((field) =>
+                (field as HTMLInputElement | HTMLSelectElement).setCustomValidity(""),
+              )
           }
         >
           <fieldset disabled={create.isPending} className="space-y-6">
@@ -188,7 +226,8 @@ export function ExportOrderForm({
                     <select
                       required
                       name="commodity"
-                      defaultValue=""
+                      value={selectedCommodityId}
+                      onChange={(e) => setSelectedCommodityId(e.target.value)}
                       className={inputClass}
                     >
                       <option value="">
@@ -197,6 +236,39 @@ export function ExportOrderForm({
                       {catalogs.data.commodities.map((x) => (
                         <option key={x.id} value={x.id}>
                           {x.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className={labelClass}>
+                    {text("Giống lúa yêu cầu", "Required rice variety")}
+                    {isRiceVarietyRequired && (
+                      <span className="ms-1 text-accent-danger">*</span>
+                    )}
+                    <select
+                      required={isRiceVarietyRequired}
+                      name="requiredRiceVarietyId"
+                      value={requiredRiceVarietyId}
+                      onChange={(e) => setRequiredRiceVarietyId(e.target.value)}
+                      className={inputClass}
+                    >
+                      <option value="">
+                        {isRiceVarietyRequired
+                          ? text(
+                              "— Chọn giống lúa yêu cầu —",
+                              "— Select required rice variety —",
+                            )
+                          : text(
+                              "— Không bắt buộc / chọn giống lúa —",
+                              "— Optional / select rice variety —",
+                            )}
+                      </option>
+                      {catalogs.data.riceVarieties.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.name} ({x.code})
                         </option>
                       ))}
                     </select>

@@ -32,7 +32,7 @@ const panel =
 const button =
   "p-2.5 rounded-full border border-ink-tertiary/20 bg-surface-base hover:bg-surface-raised text-ink-secondary hover:text-ink-primary transition-colors";
 const field =
-  "w-full pl-9 pr-3 py-3 text-sm rounded-lg bg-surface-raised dark:bg-surface-base border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg";
+  "w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
 const alert =
   "flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger";
 
@@ -372,7 +372,7 @@ export function ResidueProfilesPage() {
               <input
                 id="residue-search"
                 type="search"
-                className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 dark:bg-surface-base"
+                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 text-xs text-ink-primary dark:bg-surface-raised"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder={t(
@@ -397,7 +397,7 @@ export function ResidueProfilesPage() {
               />
               <select
                 id="residue-status"
-                className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 font-semibold dark:bg-surface-base"
+                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                 value={status}
                 onChange={(event) => setStatus(event.target.value)}
               >
@@ -424,7 +424,7 @@ export function ResidueProfilesPage() {
               />
               <select
                 id="residue-scope"
-                className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 font-semibold dark:bg-surface-base"
+                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                 value={scopeFilter}
                 onChange={(event) => setScopeFilter(event.target.value)}
               >
@@ -455,7 +455,7 @@ export function ResidueProfilesPage() {
               />
               <select
                 id="residue-method"
-                className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 font-semibold dark:bg-surface-base"
+                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                 value={methodFilter}
                 onChange={(event) => setMethodFilter(event.target.value)}
               >
@@ -485,7 +485,7 @@ export function ResidueProfilesPage() {
               />
               <select
                 id="residue-operation"
-                className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 font-semibold dark:bg-surface-base"
+                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                 value={operationFilter}
                 onChange={(event) => setOperationFilter(event.target.value)}
               >

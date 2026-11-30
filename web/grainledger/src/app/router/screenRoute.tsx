@@ -13,24 +13,30 @@ interface ScreenOptions {
   roles?: UserRole[];
   permission?: string;
   anyPermissions?: string[];
+  allPermissions?: string[];
   kind?: "placeholder" | "integration-pending";
 }
 
 export function screenRoute(
   path: string,
   screen: ReactElement,
-  { roles, permission, anyPermissions, kind }: ScreenOptions = {},
+  { roles, permission, anyPermissions, allPermissions, kind }: ScreenOptions = {},
 ): RouteObject {
   const content = <Suspense fallback={<GrainLoader />}>{screen}</Suspense>;
   return {
     path,
     handle: { kind: kind ?? "screen" },
-    element: roles || permission || (anyPermissions && anyPermissions.length > 0)
+    element:
+      roles ||
+      permission ||
+      (anyPermissions && anyPermissions.length > 0) ||
+      (allPermissions && allPermissions.length > 0)
       ? (
           <ProtectedRoute
             allowedRoles={roles}
             requiredPermission={permission}
             requiredAnyPermissions={anyPermissions}
+            requiredAllPermissions={allPermissions}
           >
             {content}
           </ProtectedRoute>

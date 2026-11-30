@@ -51,6 +51,8 @@
       "target": "Edit container target",
       "market": "Export market",
       "commodity": "Commodity",
+      "riceVariety": "Required rice variety",
+      "riceVarietyRequired": "Choose the rice variety required by this order.",
       "from": "Shipping from",
       "to": "Shipping to",
       "mass": "Mass",
@@ -268,7 +270,8 @@
       "safetyMargin": "MRL Safety Margin",
       "byproductMixing": "Byproduct Variety Mixing",
       "mrlVersions": "MRL Limit Tables",
-      "residueProfiles": "Residue profiles"
+      "residueProfiles": "Residue profiles",
+      "residueRisk": "Reassessment Events & Residue Risk"
     },
     "export": {
       "orders": "Orders & Dispatch",

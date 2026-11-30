@@ -36,6 +36,8 @@ export interface SprayDeclarationSummary {
   seasonName: string | null;
   appliedOn: string;
   recordedAt: string;
+  recordedBy?: string | null;
+  evidenceRef?: string | null;
   itemCount: number;
 }
 
@@ -47,6 +49,7 @@ export interface SprayDeclarationDetail {
   evidenceRef: string | null;
   capturedAt: string;
   recordedAt: string;
+  recordedBy?: string | null;
   items: (SprayItemInput & { id: string })[];
 }
 
@@ -73,7 +76,10 @@ export interface ProcurementLineResponse {
   plotSeasonId: string;
   plotId: string;
   seasonId: string;
+  riceVarietyId?: string | null;
   riceVariety: string;
+  currentRiceVarietyCode?: string | null;
+  currentRiceVarietyName?: string | null;
   measuredValue: string;
   measuredUnit: string;
   netMassKg: string;
@@ -141,11 +147,20 @@ export interface SourceLotDetail {
   stage: string;
   procurementId: string;
   procurementCode: string;
+  procurementItemId?: string;
+  collectionSiteId?: string;
+  commodityId?: string;
+  receivedAt?: string;
+  initialReceivingLocationId?: string;
+  stockAsOf?: string | null;
   farmerId?: string;
   plotId?: string;
   seasonId?: string;
   plotSeasonId: string;
+  riceVarietyId?: string | null;
   riceVariety: string;
+  currentRiceVarietyCode?: string | null;
+  currentRiceVarietyName?: string | null;
   farmerCode?: string | null;
   plotCode: string | null;
   farmerName: string | null;
@@ -169,6 +184,8 @@ export interface ProcurementReceivingOption {
   collectionSiteName: string;
   receivingLocationId: string;
   receivingLocationCode: string;
+  receivingLocationKind?: string;
+  receivingLocationMixedBulk?: boolean;
 }
 
 export interface ProcurementCommodity {
@@ -347,15 +364,15 @@ export interface CreateCropSeasonRequest {
 }
 
 export interface DeleteCropSeasonRequest {
-  version: number | string;
+  version: number;
 }
 
 export interface DeletePlotSeasonRequest {
-  version: number | string;
+  version: number;
 }
 
 export interface DeleteReferenceRequest {
-  version: number | string;
+  version: number;
 }
 
 export interface FarmerDuplicateRequest {
@@ -424,7 +441,7 @@ export interface ProcurementInput {
 
 export interface ProcurementLineInput {
   itemId: string;
-  lineNo: number | string;
+  lineNo: number;
   plotSeasonId: string;
   measuredValue: null | string;
   measuredUnit: null | string;
@@ -437,7 +454,7 @@ export interface RecordSprayDeclarationRequest {
   deviceId: null | string;
   clientOperationId: string;
   capturedAt: string;
-  payloadSchemaVersion: number | string;
+  payloadSchemaVersion: number;
   payload: null | SprayDeclarationInput;
 }
 
@@ -445,7 +462,7 @@ export interface RegisterFarmerRequest {
   deviceId: null | string;
   clientOperationId: string;
   capturedAt: string;
-  payloadSchemaVersion: number | string;
+  payloadSchemaVersion: number;
   payload: null | FarmerInput;
 }
 
@@ -453,7 +470,7 @@ export interface RegisterPlotRequest {
   deviceId: null | string;
   clientOperationId: string;
   capturedAt: string;
-  payloadSchemaVersion: number | string;
+  payloadSchemaVersion: number;
   payload: null | PlotInput;
 }
 
@@ -461,7 +478,7 @@ export interface RegisterPlotSeasonRequest {
   deviceId: null | string;
   clientOperationId: string;
   capturedAt: string;
-  payloadSchemaVersion: number | string;
+  payloadSchemaVersion: number;
   payload: null | PlotSeasonInput;
 }
 
@@ -469,7 +486,7 @@ export interface RegisterProcurementRequest {
   deviceId: null | string;
   clientOperationId: string;
   capturedAt: string;
-  payloadSchemaVersion: number | string;
+  payloadSchemaVersion: number;
   payload: null | ProcurementInput;
 }
 
@@ -492,14 +509,14 @@ export interface UpdateCropSeasonRequest {
   name: null | string;
   startsOn: string;
   endsOn: string;
-  expectedVersion: number | string;
+  expectedVersion: number;
 }
 
 export interface UpdateFarmerRequest {
   code: null | string;
   name: null | string;
   contact: null | string;
-  expectedVersion: number | string;
+  expectedVersion: number;
 }
 
 export interface UpdatePlotRequest {
@@ -507,13 +524,12 @@ export interface UpdatePlotRequest {
   code: null | string;
   geometry: unknown;
   areaHa: number | string;
-  expectedVersion: number | string;
+  expectedVersion: number;
 }
 
 export interface UpdatePlotSeasonRequest {
   plotId: string;
   seasonId: string;
-  riceVarietyId?: null | string;
-  riceVariety: null | string;
-  expectedVersion: number | string;
+  riceVarietyId: string;
+  expectedVersion: number;
 }

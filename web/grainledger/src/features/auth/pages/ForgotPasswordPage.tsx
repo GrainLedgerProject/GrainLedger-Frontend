@@ -61,7 +61,7 @@ export const ForgotPasswordPage: React.FC = () => {
       setIsSubmitting(false);
     }
   };
-  const fieldClass = "w-full rounded-md border border-ink-tertiary/30 bg-surface-raised px-3 py-2 text-sm focus:border-accent-primary dark:bg-surface-overlay";
+  const fieldClass = "w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
 
   return (
     <div className="min-h-screen bg-parchment-grain flex flex-col justify-center items-center p-4 sm:p-6 selection:bg-accent-primary/20 selection:text-accent-primary">
@@ -184,11 +184,11 @@ export const ForgotPasswordPage: React.FC = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder={t("auth.emailPlaceholder", "ten.ban@congty.com")}
-                  className="w-full pl-9 pr-3 py-2 text-sm rounded-md bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/30 focus:border-accent-primary focus:outline-none transition-colors"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pl-9 text-xs text-ink-primary dark:bg-surface-raised"
                 />
                 <EnvelopeSimple
                   size={16}
-                  className="absolute left-3 top-2.5 text-ink-tertiary"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
                 />
               </div>
             </div>

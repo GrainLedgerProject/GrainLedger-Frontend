@@ -33,6 +33,7 @@ import {
   Package,
   Scales,
   ShieldCheck,
+  ShieldWarning,
   TestTube,
   Truck,
   Users,
@@ -513,6 +514,21 @@ export function getSidebarItems(
       label: t("nav.compliance.residueProfiles", "Hồ sơ dư lượng"),
       path: compliancePaths.profiles,
       icon: Flask,
+    });
+  }
+  if (
+    (role === "CUSTOMER_MANAGER" || role === "CUSTOMER_EXPORT_OFFICER") &&
+    ["residue.evaluate", "trace.read.tenant", "export-orders.read"].every(
+      (permission) => permissions.includes(permission),
+    )
+  ) {
+    navItems.push({
+      label: t(
+        "nav.compliance.residueRisk",
+        "Sự kiện đánh giá lại & Rủi ro dư lượng",
+      ),
+      path: compliancePaths.residueRisk,
+      icon: ShieldWarning,
     });
   }
   if (

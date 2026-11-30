@@ -511,8 +511,9 @@ textarea:focus {
     @apply flex min-w-0 flex-col gap-1.5 text-sm font-semibold text-ink-secondary;
   }
 
-  .record-form :where(input:not([type=checkbox], [type=radio]), select, textarea) {
-    @apply min-h-12 min-w-0 w-full rounded-lg border border-ink-tertiary/20 bg-surface-raised px-3 py-2 text-base font-normal text-ink-primary dark:bg-surface-overlay;
+  .record-form :where(input:not([type=checkbox], [type=radio], [type=file], [type=hidden], [type=range]), select, textarea),
+  .gl-workflow :where(input:not([type=checkbox], [type=radio], [type=file], [type=hidden], [type=range]), select) {
+    @apply min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs font-normal text-ink-primary dark:bg-surface-raised;
   }
 
   .record-form-footer {
@@ -520,7 +521,7 @@ textarea:focus {
   }
 
   .record-filter :where(input[type=search], input[type=text], select) {
-    @apply min-h-11 min-w-0 w-full rounded-full border border-ink-tertiary/20 bg-surface-base px-3 py-2 text-base text-ink-primary focus-visible:rounded-full;
+    @apply min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised;
   }
 
   .record-filter :where(input[type=search], input[type=text]) {
@@ -528,14 +529,7 @@ textarea:focus {
   }
 
   .filter-control {
-    @apply min-h-11 min-w-0 w-full rounded-full border border-ink-tertiary/20 bg-surface-base px-3 py-2 text-base text-ink-primary transition-colors focus:border-accent-primary focus:outline-none focus-visible:rounded-full;
-  }
-
-  @media (pointer: fine) {
-    .record-filter :where(input[type=search], input[type=text], select),
-    .filter-control {
-      @apply text-sm;
-    }
+    @apply min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary transition-colors focus:border-accent-primary focus:outline-none dark:bg-surface-raised;
   }
 
   .record-table-region {

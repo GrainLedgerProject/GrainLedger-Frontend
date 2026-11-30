@@ -320,6 +320,9 @@ describe("Export role workflow", () => {
     vi.spyOn(catalogsEndpoints, "getMeasurementUnits").mockResolvedValue(
       page([]),
     );
+    vi.spyOn(catalogsEndpoints, "getRiceVarieties").mockResolvedValue(
+      page([]),
+    );
     mount(
       <>
         <WorkspaceLocation />
@@ -662,6 +665,9 @@ describe("Export role workflow", () => {
         },
       ]),
     );
+    vi.spyOn(catalogsEndpoints, "getRiceVarieties").mockResolvedValue(
+      page([{ id: "var-st25", code: "ST25", name: "ST25" }]),
+    );
     const send = vi.spyOn(exportEndpoints, "createOrder").mockResolvedValue({
       ...order,
       id: "new-order",
@@ -705,8 +711,15 @@ describe("Export role workflow", () => {
     fireEvent.change(screen.getByLabelText("Giao hàng đến ngày"), {
       target: { value: "2026-12-10" },
     });
+    // Still blocked until required rice variety is chosen for RICE commodity
+    fireEvent.submit(form);
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/Giống lúa yêu cầu/), {
+      target: { value: "var-st25" },
+    });
     fireEvent.submit(form);
     await waitFor(() => expect(saved).toHaveBeenCalledWith("new-order"));
     expect(send.mock.calls[0][0].unit).toBe("KG");
+    expect(send.mock.calls[0][0].requiredRiceVarietyId).toBe("var-st25");
   });
 });

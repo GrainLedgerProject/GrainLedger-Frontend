@@ -11,6 +11,7 @@ import { Link, useInRouterContext } from "react-router-dom";
 import { ledgerEndpoints, type SetupApiResponse } from "@/api/ledger";
 import { useAuthStore } from "@/app/store/authStore";
 import { useUiStore } from "@/app/store/uiStore";
+import { isPendingUserAccess } from "@/features/auth/api/sessionUser";
 import { millPaths } from "@/features/mill/paths";
 import { riskPaths } from "@/features/risk/paths";
 
@@ -18,6 +19,7 @@ export function NotificationCenter({ onOpen }: { onOpen?: () => void }) {
   const { t, i18n } = useTranslation();
   const inRouter = useInRouterContext();
   const user = useAuthStore((s) => s.user);
+  const hasAssignedAccess = Boolean(user && !isPendingUserAccess(user));
   const canIsolate =
     user?.role === "MILL_MANAGER" && Boolean(user.permissions.includes("holds.process"));
   const canTrace = Boolean(
@@ -49,7 +51,7 @@ export function NotificationCenter({ onOpen }: { onOpen?: () => void }) {
       typeof ledgerEndpoints.getLookups === "function"
         ? (ledgerEndpoints.getLookups() as Promise<SetupApiResponse>)
         : Promise.resolve({} as SetupApiResponse),
-    enabled: Boolean(user?.role) && open,
+    enabled: hasAssignedAccess && open,
     retry: false,
     staleTime: 60_000,
   });
@@ -60,7 +62,7 @@ export function NotificationCenter({ onOpen }: { onOpen?: () => void }) {
         { status: "UNREAD", pageSize: 1 },
         { signal },
       ),
-    enabled: Boolean(user?.role),
+    enabled: hasAssignedAccess,
     staleTime: 30_000,
     refetchInterval: 60_000,
     retry: false,
@@ -91,7 +93,7 @@ export function NotificationCenter({ onOpen }: { onOpen?: () => void }) {
         { signal },
       ),
     getNextPageParam: (last) => (last.hasMore ? last.page + 1 : undefined),
-    enabled: Boolean(user?.role) && open,
+    enabled: hasAssignedAccess && open,
     staleTime: 0,
     retry: false,
     gcTime: 0,
@@ -161,14 +163,14 @@ export function NotificationCenter({ onOpen }: { onOpen?: () => void }) {
               placeholder={i18n.language.startsWith("en") ? "Search message, lot..." : "Tìm nội dung thông báo..."}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full rounded-lg border border-ink-tertiary/20 bg-surface-raised px-2.5 py-1.5 text-xs text-ink-primary focus:border-accent-primary focus:outline-none"
+              className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
             />
             <div className="grid grid-cols-2 gap-2">
               <select
                 aria-label={i18n.language.startsWith("en") ? "Sort field" : "Sắp xếp theo"}
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as "createdAt" | "readAt")}
-                className="rounded-lg border border-ink-tertiary/20 bg-surface-raised px-2 py-1.5 text-xs text-ink-primary"
+                className="rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
               >
                 <option value="createdAt">
                   {i18n.language.startsWith("en") ? "Created at" : "Thời gian tạo"}
@@ -181,7 +183,7 @@ export function NotificationCenter({ onOpen }: { onOpen?: () => void }) {
                 aria-label={i18n.language.startsWith("en") ? "Sort direction" : "Chiều sắp xếp"}
                 value={sortDirection}
                 onChange={(e) => setSortDirection(e.target.value as "asc" | "desc")}
-                className="rounded-lg border border-ink-tertiary/20 bg-surface-raised px-2 py-1.5 text-xs text-ink-primary"
+                className="rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
               >
                 <option value="desc">{i18n.language.startsWith("en") ? "Newest" : "Mới nhất"}</option>
                 <option value="asc">{i18n.language.startsWith("en") ? "Oldest" : "Cũ nhất"}</option>
@@ -192,7 +194,7 @@ export function NotificationCenter({ onOpen }: { onOpen?: () => void }) {
                 aria-label={i18n.language.startsWith("en") ? "Owner" : "Chủ sở hữu"}
                 value={ownerIdFilter}
                 onChange={(e) => setOwnerIdFilter(e.target.value)}
-                className="w-full rounded-lg border border-ink-tertiary/20 bg-surface-raised px-2 py-1.5 text-xs text-ink-primary"
+                className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
               >
                 <option value="">
                   {i18n.language.startsWith("en") ? "All owners" : "Tất cả chủ sở hữu"}

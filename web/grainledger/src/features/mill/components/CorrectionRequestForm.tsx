@@ -251,7 +251,7 @@ export function CorrectionRequestForm({
               value={createOperationId}
               onChange={(e) => setCreateOperationId(e.target.value)}
               placeholder="VD: 550e8400-e29b-41d4-a716-446655440000"
-              className="font-mono text-sm"
+              className="font-mono"
             />
             {operations.length === 0 && (
               <p className="text-xs text-ink-tertiary">
@@ -268,7 +268,7 @@ export function CorrectionRequestForm({
             required
             value={createOperationId}
             onChange={(e) => setCreateOperationId(e.target.value)}
-            className="font-mono text-sm"
+            className="font-mono"
           >
             <option value="">
               {t("mill.corrections.chooseOp", "-- Chọn công đoạn cần sửa --")}

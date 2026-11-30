@@ -30,11 +30,19 @@ function formatTimestamp(iso?: string | null): string {
   return new Date(time).toLocaleString();
 }
 
-const TARGET_KINDS: Array<{ value: "" | ResidueRiskTargetKind; vi: string; en: string }> = [
+const TARGET_KINDS: Array<{
+  value: "" | ResidueRiskTargetKind;
+  vi: string;
+  en: string;
+}> = [
   { value: "", vi: "Tất cả đối tượng", en: "All targets" },
   { value: "LOT", vi: "Lô hàng (LOT)", en: "Lot (LOT)" },
   { value: "PLAN", vi: "Phương án (PLAN)", en: "Plan (PLAN)" },
-  { value: "CONTAINER", vi: "Container (CONTAINER)", en: "Container (CONTAINER)" },
+  {
+    value: "CONTAINER",
+    vi: "Container (CONTAINER)",
+    en: "Container (CONTAINER)",
+  },
 ];
 
 const ASSESSMENT_STATUSES: Array<{
@@ -55,7 +63,11 @@ const TARGET_STATES = [
   { value: "PENDING", vi: "Chờ xử lý (PENDING)", en: "Pending" },
   { value: "PROCESSING", vi: "Đang xử lý (PROCESSING)", en: "Processing" },
   { value: "COMPLETED", vi: "Hoàn thành (COMPLETED)", en: "Completed" },
-  { value: "FAILED_RETRYABLE", vi: "Lỗi có thể thử lại", en: "Failed retryable" },
+  {
+    value: "FAILED_RETRYABLE",
+    vi: "Lỗi có thể thử lại",
+    en: "Failed retryable",
+  },
 ] as const;
 
 export function ResidueRiskPage() {
@@ -144,7 +156,8 @@ export function ResidueRiskPage() {
   }
 
   function badgeStatus(status: string) {
-    if (status === "FAIL" || status === "FAILED_RETRYABLE") return "HOLD" as const;
+    if (status === "FAIL" || status === "FAILED_RETRYABLE")
+      return "HOLD" as const;
     if (status === "PASS" || status === "COMPLETE" || status === "COMPLETED")
       return "ACTIVE" as const;
     return "PENDING" as const;
@@ -160,7 +173,7 @@ export function ResidueRiskPage() {
             data-ui-detail="secondary"
             className="text-xs font-semibold uppercase tracking-wider text-accent-primary"
           >
-            {text("GIÁM SÁT RỦI RO DƯ LƯỢNG (PR #27)", "RESIDUE RISK MONITORING")}
+            {text("GIÁM SÁT RỦI RO DƯ LƯỢNG", "RESIDUE RISK MONITORING")}
           </span>
           <h1 className="mt-1 font-display text-2xl font-bold text-ink-primary">
             {text(
@@ -274,10 +287,7 @@ export function ResidueRiskPage() {
           />
         </div>
       )}
-      <Feedback
-        error={riskEvents.error}
-        pending={false}
-      />
+      <Feedback error={riskEvents.error} pending={false} />
 
       {riskEvents.data && (
         <section className="record-card">
@@ -479,7 +489,9 @@ export function ResidueRiskPage() {
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="flex items-center gap-2 text-xs font-semibold text-ink-secondary">
-                <span>{text("Lọc trạng thái target:", "Filter target state:")}</span>
+                <span>
+                  {text("Lọc trạng thái target:", "Filter target state:")}
+                </span>
                 <select
                   value={targetStateFilter}
                   onChange={(e) => {
@@ -532,7 +544,9 @@ export function ResidueRiskPage() {
                       {changeTargets.data.items.map((tgt) => (
                         <tr key={tgt.id}>
                           <td className="px-3 py-2">
-                            <span className="font-semibold">{tgt.targetType}</span>{" "}
+                            <span className="font-semibold">
+                              {tgt.targetType}
+                            </span>{" "}
                             <span className="font-mono text-[11px] text-ink-secondary">
                               {tgt.targetId}
                             </span>
@@ -586,148 +600,168 @@ export function ResidueRiskPage() {
         <Modal
           isOpen
           onClose={() => setSelectedEventId(null)}
-          ariaLabel={text("Chi tiết sự kiện rủi ro dư lượng", "Residue risk event details")}
+          ariaLabel={text(
+            "Chi tiết sự kiện rủi ro dư lượng",
+            "Residue risk event details",
+          )}
         >
           <div className="w-[calc(100vw-2rem)] max-w-2xl max-h-[88vh] overflow-y-auto rounded-2xl border border-ink-tertiary/20 bg-surface-base p-5 text-ink-primary shadow-xl dark:bg-surface-raised space-y-4">
-          <div className="flex items-center justify-between border-b border-ink-tertiary/15 pb-3">
-            <h2 className="font-display text-base font-bold">
-              {text("Chi tiết sự kiện rủi ro dư lượng", "Residue risk event details")}
-            </h2>
-            <button
-              type="button"
-              onClick={() => setSelectedEventId(null)}
-              className="rounded-lg border border-ink-tertiary/20 px-2.5 py-1 text-xs font-semibold text-ink-secondary hover:text-ink-primary"
-            >
-              {text("Đóng", "Close")}
-            </button>
-          </div>
-          {eventDetail.isPending && (
-            <div className="py-6 flex justify-center">
-              <GrainLoader
-                size="sm"
-                label={text("Đang tải đánh giá chi tiết…", "Loading event assessment…")}
-              />
+            <div className="flex items-center justify-between border-b border-ink-tertiary/15 pb-3">
+              <h2 className="font-display text-base font-bold">
+                {text(
+                  "Chi tiết sự kiện rủi ro dư lượng",
+                  "Residue risk event details",
+                )}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setSelectedEventId(null)}
+                className="rounded-lg border border-ink-tertiary/20 px-2.5 py-1 text-xs font-semibold text-ink-secondary hover:text-ink-primary"
+              >
+                {text("Đóng", "Close")}
+              </button>
             </div>
-          )}
-          {eventDetail.error && (
-            <div className="flex items-center gap-2 rounded-lg border border-functional-rejected-border bg-functional-rejected-bg p-3 text-xs text-accent-danger">
-              <WarningCircle size={16} aria-hidden="true" />
-              <Feedback error={eventDetail.error} />
-            </div>
-          )}
-          {eventDetail.data && (
-            <div className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 gap-3 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3.5 sm:grid-cols-2">
-                <div>
-                  <span className="text-ink-tertiary block">Target</span>
-                  <span className="font-mono font-semibold text-ink-primary">
-                    {eventDetail.data.targetType} · {eventDetail.data.targetId}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-ink-tertiary block">
-                    {text("Trạng thái đánh giá", "Assessment status")}
-                  </span>
-                  <StatusBadge
-                    status={badgeStatus(eventDetail.data.assessmentStatus)}
-                    label={eventDetail.data.assessmentStatus}
-                    size="sm"
-                  />
-                </div>
-                <div>
-                  <span className="text-ink-tertiary block">
-                    {text("Động cơ / Căn cứ", "Material basis")}
-                  </span>
-                  <span className="font-mono text-ink-primary">
-                    {eventDetail.data.assessment?.materialBasis || "—"} (
-                    {eventDetail.data.relationshipBasis})
-                  </span>
-                </div>
-                <div>
-                  <span className="text-ink-tertiary block">
-                    {text("Đánh giá lúc", "Evaluated at")}
-                  </span>
-                  <span className="font-mono text-ink-primary">
-                    {formatTimestamp(eventDetail.data.evaluatedAt)}
-                  </span>
-                </div>
+            {eventDetail.isPending && (
+              <div className="py-6 flex justify-center">
+                <GrainLoader
+                  size="sm"
+                  label={text(
+                    "Đang tải đánh giá chi tiết…",
+                    "Loading event assessment…",
+                  )}
+                />
               </div>
-
-              {eventDetail.data.assessment?.findings &&
-                eventDetail.data.assessment.findings.length > 0 && (
-                  <div className="space-y-2">
-                    <h3 className="font-semibold text-ink-primary">
-                      {text("Phát hiện đánh giá (Findings)", "Assessment findings")}
-                    </h3>
-                    <ul className="space-y-1.5">
-                      {eventDetail.data.assessment.findings.map((f, idx) => (
-                        <li
-                          key={`${f.code ?? "finding"}-${idx}`}
-                          className="rounded-lg border border-ink-tertiary/15 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
-                        >
-                          <span className="font-mono font-semibold text-ink-primary">
-                            {f.code || "FINDING"}
-                          </span>
-                          <span className="font-mono text-ink-secondary">
-                            {f.actual ?? "—"} / {f.limit ?? "—"} {f.unit ?? ""}
-                          </span>
-                          {f.status && (
-                            <StatusBadge
-                              status={badgeStatus(f.status)}
-                              label={f.status}
-                              size="sm"
-                            />
-                          )}
-                        </li>
-                      ))}
-                    </ul>
+            )}
+            {eventDetail.error && (
+              <div className="flex items-center gap-2 rounded-lg border border-functional-rejected-border bg-functional-rejected-bg p-3 text-xs text-accent-danger">
+                <WarningCircle size={16} aria-hidden="true" />
+                <Feedback error={eventDetail.error} />
+              </div>
+            )}
+            {eventDetail.data && (
+              <div className="space-y-4 text-xs">
+                <div className="grid grid-cols-1 gap-3 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3.5 sm:grid-cols-2">
+                  <div>
+                    <span className="text-ink-tertiary block">Target</span>
+                    <span className="font-mono font-semibold text-ink-primary">
+                      {eventDetail.data.targetType} ·{" "}
+                      {eventDetail.data.targetId}
+                    </span>
                   </div>
-                )}
+                  <div>
+                    <span className="text-ink-tertiary block">
+                      {text("Trạng thái đánh giá", "Assessment status")}
+                    </span>
+                    <StatusBadge
+                      status={badgeStatus(eventDetail.data.assessmentStatus)}
+                      label={eventDetail.data.assessmentStatus}
+                      size="sm"
+                    />
+                  </div>
+                  <div>
+                    <span className="text-ink-tertiary block">
+                      {text("Động cơ / Căn cứ", "Material basis")}
+                    </span>
+                    <span className="font-mono text-ink-primary">
+                      {eventDetail.data.assessment?.materialBasis || "—"} (
+                      {eventDetail.data.relationshipBasis})
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-ink-tertiary block">
+                      {text("Đánh giá lúc", "Evaluated at")}
+                    </span>
+                    <span className="font-mono text-ink-primary">
+                      {formatTimestamp(eventDetail.data.evaluatedAt)}
+                    </span>
+                  </div>
+                </div>
 
-              {eventDetail.data.assessment?.results &&
-                eventDetail.data.assessment.results.length > 0 && (
-                  <div className="space-y-2">
-                    <h3 className="font-semibold text-ink-primary">
-                      {text("Kết quả ước lượng theo hoạt chất", "Substance assessment results")}
-                    </h3>
-                    <div className="overflow-x-auto rounded-lg border border-ink-tertiary/15">
-                      <table className="min-w-full divide-y divide-ink-tertiary/15 text-xs">
-                        <thead className="bg-surface-raised/60">
-                          <tr>
-                            <th className="px-3 py-2 text-left">Substance</th>
-                            <th className="px-3 py-2 text-left">Status</th>
-                            <th className="px-3 py-2 text-right">Range</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-ink-tertiary/10">
-                          {eventDetail.data.assessment.results.map((r, idx) => (
-                            <tr key={`${r.substanceId ?? "sub"}-${idx}`}>
-                              <td className="px-3 py-2 font-mono">
-                                {r.substanceId || r.profileCode || "—"}
-                              </td>
-                              <td className="px-3 py-2">
-                                {r.status ? (
-                                  <StatusBadge
-                                    status={badgeStatus(r.status)}
-                                    label={r.status}
-                                    size="sm"
-                                  />
-                                ) : (
-                                  "—"
-                                )}
-                              </td>
-                              <td className="px-3 py-2 text-right font-mono">
-                                {r.lower ?? "?"} – {r.upper ?? "?"} {r.unit ?? ""}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                {eventDetail.data.assessment?.findings &&
+                  eventDetail.data.assessment.findings.length > 0 && (
+                    <div className="space-y-2">
+                      <h3 className="font-semibold text-ink-primary">
+                        {text(
+                          "Phát hiện đánh giá (Findings)",
+                          "Assessment findings",
+                        )}
+                      </h3>
+                      <ul className="space-y-1.5">
+                        {eventDetail.data.assessment.findings.map((f, idx) => (
+                          <li
+                            key={`${f.code ?? "finding"}-${idx}`}
+                            className="rounded-lg border border-ink-tertiary/15 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                          >
+                            <span className="font-mono font-semibold text-ink-primary">
+                              {f.code || "FINDING"}
+                            </span>
+                            <span className="font-mono text-ink-secondary">
+                              {f.actual ?? "—"} / {f.limit ?? "—"}{" "}
+                              {f.unit ?? ""}
+                            </span>
+                            {f.status && (
+                              <StatusBadge
+                                status={badgeStatus(f.status)}
+                                label={f.status}
+                                size="sm"
+                              />
+                            )}
+                          </li>
+                        ))}
+                      </ul>
                     </div>
-                  </div>
-                )}
-            </div>
-          )}
+                  )}
+
+                {eventDetail.data.assessment?.results &&
+                  eventDetail.data.assessment.results.length > 0 && (
+                    <div className="space-y-2">
+                      <h3 className="font-semibold text-ink-primary">
+                        {text(
+                          "Kết quả ước lượng theo hoạt chất",
+                          "Substance assessment results",
+                        )}
+                      </h3>
+                      <div className="overflow-x-auto rounded-lg border border-ink-tertiary/15">
+                        <table className="min-w-full divide-y divide-ink-tertiary/15 text-xs">
+                          <thead className="bg-surface-raised/60">
+                            <tr>
+                              <th className="px-3 py-2 text-left">Substance</th>
+                              <th className="px-3 py-2 text-left">Status</th>
+                              <th className="px-3 py-2 text-right">Range</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-ink-tertiary/10">
+                            {eventDetail.data.assessment.results.map(
+                              (r, idx) => (
+                                <tr key={`${r.substanceId ?? "sub"}-${idx}`}>
+                                  <td className="px-3 py-2 font-mono">
+                                    {r.substanceId || r.profileCode || "—"}
+                                  </td>
+                                  <td className="px-3 py-2">
+                                    {r.status ? (
+                                      <StatusBadge
+                                        status={badgeStatus(r.status)}
+                                        label={r.status}
+                                        size="sm"
+                                      />
+                                    ) : (
+                                      "—"
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2 text-right font-mono">
+                                    {r.lower ?? "?"} – {r.upper ?? "?"}{" "}
+                                    {r.unit ?? ""}
+                                  </td>
+                                </tr>
+                              ),
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+              </div>
+            )}
           </div>
         </Modal>
       )}

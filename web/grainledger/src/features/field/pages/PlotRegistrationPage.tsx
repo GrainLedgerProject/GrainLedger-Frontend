@@ -471,7 +471,7 @@ export const PlotRegistrationPage: React.FC = () => {
                 setSearchQuery(e.target.value);
                 setPage(1);
               }}
-              className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 dark:bg-surface-base"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 text-xs text-ink-primary dark:bg-surface-raised"
             />
           </div>
           <div className="min-w-0 flex-1 basis-40 sm:flex-none">
@@ -481,7 +481,7 @@ export const PlotRegistrationPage: React.FC = () => {
                 setSelectedFarmerId(e.target.value);
                 setPage(1);
               }}
-              className="filter-control border-ink-tertiary/20 bg-surface-base font-semibold dark:bg-surface-base"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
             >
               <option value="">
                 {t("field.plot.allFarmers", "Tất cả Nông hộ")}
@@ -720,7 +720,7 @@ export const PlotRegistrationPage: React.FC = () => {
                   onChange={(e) =>
                     setFormData({ ...formData, farmerId: e.target.value })
                   }
-                  className="w-full px-3 py-2 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="">
                     {t("field.plot.selectFarmerOption", "-- Chọn Nông hộ --")}
@@ -760,7 +760,7 @@ export const PlotRegistrationPage: React.FC = () => {
                       areaHa: parseFloat(e.target.value) || 0,
                     })
                   }
-                  className="w-full px-3 py-2 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg font-mono"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                 />
                 <span className="absolute right-3 top-2 text-ink-tertiary">
                   ha

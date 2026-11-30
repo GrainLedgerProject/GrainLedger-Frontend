@@ -607,7 +607,7 @@ export function StockTransferPage() {
                         setSearch(event.target.value);
                         setPage(1);
                       }}
-                      className="!rounded-full !pl-9"
+                      className="!pl-9"
                     />
                   </div>
                 </label>

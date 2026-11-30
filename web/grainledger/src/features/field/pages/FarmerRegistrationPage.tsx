@@ -522,7 +522,7 @@ export const FarmerRegistrationPage: React.FC = () => {
               setSearchQuery(e.target.value);
               setPage(1);
             }}
-            className="filter-control border-ink-tertiary/20 bg-surface-base ps-10 font-body dark:bg-surface-base"
+            className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-body text-xs text-ink-primary dark:bg-surface-raised"
           />
         </div>
 
@@ -928,7 +928,7 @@ export const FarmerRegistrationPage: React.FC = () => {
                   setFormData({ ...formData, name: e.target.value })
                 }
                 placeholder="VD: Nguyễn Văn An"
-                className="w-full px-3 py-2 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg"
+                className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
               />
             </div>
 
@@ -953,7 +953,7 @@ export const FarmerRegistrationPage: React.FC = () => {
                   setFormData({ ...formData, contact: e.target.value })
                 }
                 placeholder="VD: 0912 345 678 · Huyện Cái Bè, Tiền Giang"
-                className="w-full px-3 py-2 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg"
+                className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
               />
             </div>
 

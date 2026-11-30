@@ -169,9 +169,9 @@ export interface ResidueProfileRetirement {
 export interface ResidueProfileVersion {
   id: string;
   code: string;
-  versionNo: number | string;
+  versionNo: number;
   kind: string;
-  schemaVersion: number | string;
+  schemaVersion: number;
   substanceId: string;
   commodityId: null | string;
   residueDefinition: string;
@@ -256,7 +256,7 @@ export interface ResidueReportSelection {
   bindingRequest?: null | string;
   bindingFingerprint?: null | string;
   bindingNote?: null | string;
-  schemaVersion?: number | string;
+  schemaVersion?: number;
   asReceivedConfirmed?: boolean;
   profileCode?: null | string;
   laboratoryMethod?: null | string;
@@ -266,7 +266,7 @@ export interface ResidueSourceGroupVersion {
   id: string;
   companyId: string;
   code: string;
-  versionNo: number | string;
+  versionNo: number;
   substanceId: string;
   sourceIds: Array<string>;
   productStage: string;
@@ -288,7 +288,7 @@ export interface ResidueSourceGroupVersion {
   publishedBy?: null | string;
   publishedAt?: null | string;
   decimalPlaces?: number | string;
-  schemaVersion?: number | string;
+  schemaVersion?: number;
   asReceivedConfirmed?: boolean;
   profileCode?: null | string;
   profileBindings?: null | Array<ResidueProfileBinding>;

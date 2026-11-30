@@ -50,7 +50,7 @@ import { riskPaths } from "../paths";
 const pageSize = 25;
 const uuidRegex = /^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$/;
 const filterField =
-  "filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay";
+  "w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
 const tableClass =
   "overflow-x-auto rounded-2xl border border-ink-tertiary/20 bg-surface-base shadow-xs dark:bg-surface-raised";
 const tableHeader =

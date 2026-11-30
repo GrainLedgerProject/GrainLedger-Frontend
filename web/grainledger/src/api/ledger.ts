@@ -338,10 +338,10 @@ export const ledgerEndpoints = {
       method: "PUT",
       body: JSON.stringify(req),
     }),
-  deleteFacility: (id: string, req: object = {}) =>
+  deleteFacility: (id: string, req: LedgerVersionRequest) =>
     apiFetch<unknown>(`/api/ledger/facilities/${encodeURIComponent(id)}`, {
       method: "DELETE",
-      body: req ? JSON.stringify(req) : undefined,
+      body: JSON.stringify(req),
     }),
 
   createLocation: (req: object) =>
@@ -354,10 +354,10 @@ export const ledgerEndpoints = {
       method: "PUT",
       body: JSON.stringify(req),
     }),
-  deleteLocation: (id: string, req: object = {}) =>
+  deleteLocation: (id: string, req: LedgerVersionRequest) =>
     apiFetch<unknown>(`/api/ledger/locations/${encodeURIComponent(id)}`, {
       method: "DELETE",
-      body: req ? JSON.stringify(req) : undefined,
+      body: JSON.stringify(req),
     }),
   clearLocation: (id: string, req: object = {}) =>
     apiFetch<unknown>(
@@ -378,10 +378,10 @@ export const ledgerEndpoints = {
       method: "PUT",
       body: JSON.stringify(req),
     }),
-  deleteEquipment: (id: string, req: object = {}) =>
+  deleteEquipment: (id: string, req: LedgerVersionRequest) =>
     apiFetch<unknown>(`/api/ledger/equipment/${encodeURIComponent(id)}`, {
       method: "DELETE",
-      body: req ? JSON.stringify(req) : undefined,
+      body: JSON.stringify(req),
     }),
   retireEquipment: (id: string, req: object) =>
     apiFetch<unknown>(
@@ -406,12 +406,12 @@ export const ledgerEndpoints = {
         body: JSON.stringify(req),
       },
     ),
-  deleteAssignment: (userId: string, facilityId: string, req: object = {}) =>
+  deleteAssignment: (userId: string, facilityId: string, req: LedgerVersionRequest) =>
     apiFetch<unknown>(
       `/api/ledger/assignments/${encodeURIComponent(userId)}/${encodeURIComponent(facilityId)}`,
       {
         method: "DELETE",
-        body: req ? JSON.stringify(req) : undefined,
+        body: JSON.stringify(req),
       },
     ),
 
@@ -437,15 +437,15 @@ export const ledgerEndpoints = {
     }),
   getOperation: (id: string) =>
     apiFetch<unknown>(`/api/ledger/operations/${encodeURIComponent(id)}`),
-  updateOperation: (id: string, req: object) =>
+  updateOperation: (id: string, req: LedgerVersionRequest) =>
     apiFetch<unknown>(`/api/ledger/operations/${encodeURIComponent(id)}`, {
       method: "PUT",
       body: JSON.stringify(req),
     }),
-  deleteOperation: (id: string, req: object = {}) =>
+  deleteOperation: (id: string, req: LedgerVersionRequest) =>
     apiFetch<unknown>(`/api/ledger/operations/${encodeURIComponent(id)}`, {
       method: "DELETE",
-      body: req ? JSON.stringify(req) : undefined,
+      body: JSON.stringify(req),
     }),
   confirmOperation: (id: string, req: object) =>
     apiFetch<unknown>(
@@ -658,6 +658,10 @@ export const ledgerEndpoints = {
   // Receiving Thresholds
   getReceivingThresholds: () =>
     apiFetch<unknown>("/api/ledger/receiving-thresholds"),
+  getReceivingThresholdCompanies: (query?: PageQuery & { search?: string }) =>
+    apiFetch<ApiPage<{ companyId: string; companyName: string; percentage: string; version: string }>>(
+      withApiQuery("/api/ledger/receiving-thresholds/companies", query),
+    ),
   getReceivingThresholdHistory: (query?: PageQuery & { scope?: ReceivingThresholdScope; companyId?: string }) =>
     apiFetch<ApiPage<ReceivingThresholdHistoryItem>>(withApiQuery("/api/ledger/receiving-thresholds/history", query)),
   getOwnCompanyReceivingThreshold: () =>
@@ -683,12 +687,15 @@ export const ledgerEndpoints = {
         body: JSON.stringify(req),
       },
     ),
-  deleteCompanyReceivingThreshold: (companyId: string, req: object = {}) =>
+  deleteCompanyReceivingThreshold: (
+    companyId: string,
+    req: LedgerVersionRequest & { reason: string },
+  ) =>
     apiFetch<unknown>(
       `/api/ledger/receiving-thresholds/companies/${encodeURIComponent(companyId)}`,
       {
         method: "DELETE",
-        body: req ? JSON.stringify(req) : undefined,
+        body: JSON.stringify(req),
       },
     ),
 
@@ -763,9 +770,17 @@ export interface ResidueEvaluationSummary {
   engineVersion: string;
 }
 
+export interface LedgerVersionRequest {
+  version: string;
+  [key: string]: unknown;
+}
+
 export interface ResidueEvaluation {
   id?: string;
+  lotId?: string;
+  companyId?: string;
   snapshotAt: string;
+  persistedAt?: string | null;
   engineVersion: string;
   results: {
     substanceId: string;

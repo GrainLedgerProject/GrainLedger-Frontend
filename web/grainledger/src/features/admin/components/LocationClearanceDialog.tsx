@@ -166,7 +166,7 @@ export function LocationClearanceDialog(props: FacilityConfigModel["clearance"])
               value={clearanceEvidenceId}
               onChange={(e) => setClearanceEvidenceId(e.target.value)}
               placeholder="VD: e2dcea67-87e8-4db4-a399-d81eb1e90730"
-              className="w-full px-3 py-2 rounded-lg bg-surface-raised border border-ink-tertiary/20 text-ink-primary font-mono text-xs focus:border-accent-primary focus:outline-none"
+              className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
             />
             <p className="text-[11px] text-ink-tertiary">
               Tải tệp biên bản (nếu vị trí gắn chủ hàng) hoặc nhập UUID biên bản kiểm tra vệ sinh hợp lệ.

@@ -413,7 +413,7 @@ export const MrlComplianceCheckPage: React.FC = () => {
               )}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="filter-control border-ink-tertiary/20 bg-surface-raised pe-9 ps-10 placeholder:text-ink-tertiary dark:bg-surface-overlay"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-9 ps-10 text-xs text-ink-primary placeholder:text-ink-tertiary dark:bg-surface-raised"
             />
             {searchTerm && (
               <button
@@ -431,7 +431,7 @@ export const MrlComplianceCheckPage: React.FC = () => {
             <select
               value={assessmentFilter}
               onChange={(e) => setAssessmentFilter(e.target.value)}
-              className="filter-control border-ink-tertiary/20 bg-surface-raised font-semibold dark:bg-surface-overlay"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
             >
               <option value="ALL">Tất cả kết quả đánh giá</option>
               <option value="COMPLIANT">Đạt chuẩn MRL ({kpiCompliant})</option>

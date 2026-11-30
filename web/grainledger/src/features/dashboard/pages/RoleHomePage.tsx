@@ -293,7 +293,7 @@ export function RoleHomePage() {
                 onChange={(event) =>
                   dashboard.setSelectedFacility(event.target.value)
                 }
-                className="filter-control w-auto max-w-full border-ink-tertiary/20 font-semibold sm:max-w-xs"
+                className="min-w-0 w-auto max-w-full sm:max-w-xs rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
               >
                 <option value="" disabled>
                   {text(["Chọn cơ sở vận hành", "Select a facility"], locale)}

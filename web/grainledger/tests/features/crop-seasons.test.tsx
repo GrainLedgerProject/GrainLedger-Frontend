@@ -73,10 +73,12 @@ it("creates a season for the chosen customer and updates it with the loaded refe
 });
 
 it("links a plot with schema v1, replays the exact request after a lost response, and protects referenced links", async () => {
+  const varietyId = "10000000-0000-4000-8000-000000000004";
   let linked = false;
   calls.mockImplementation(async (input, init) => {
     const endpoint = url(input);
     if (endpoint.pathname === "/api/plots") return page([plot]);
+    if (endpoint.pathname === "/api/rice-varieties") return page([{ id: varietyId, code: "ST25", name: "ST25" }]);
     if (endpoint.pathname === `/api/crop-seasons/${season.id}`) return Response.json(season);
     if (endpoint.pathname === "/api/plot-seasons") {
       if (init?.method === "POST") {
@@ -84,7 +86,7 @@ it("links a plot with schema v1, replays the exact request after a lost response
         linked = true;
         return Response.json({ id: "link", ...JSON.parse(String(init.body)).payload });
       }
-      return page(linked ? [{ id: "link", plotCode: plot.code, riceVariety: "ST25", canEdit: false, canDelete: false }] : []);
+      return page(linked ? [{ id: "link", plotCode: plot.code, riceVarietyId: varietyId, riceVariety: "ST25", canEdit: false, canDelete: false }] : []);
     }
     return page([season]);
   });
@@ -94,7 +96,8 @@ it("links a plot with schema v1, replays the exact request after a lost response
   const dialog = within(screen.getByRole("dialog", { name: "Link plot" }));
   await dialog.findByRole("option", { name: plot.code });
   fireEvent.change(dialog.getByLabelText("Plot code"), { target: { value: plot.id } });
-  fireEvent.change(dialog.getByLabelText("Rice variety"), { target: { value: " ST25 " } });
+  const varietySelect = await dialog.findByRole("combobox", { name: "Rice variety" });
+  fireEvent.change(varietySelect, { target: { value: varietyId } });
   fireEvent.click(dialog.getByRole("button", { name: "Save changes" }));
   fireEvent.click(await dialog.findByRole("button", { name: "Retry" }));
   expect(await screen.findByText("Plot linked to the season.")).toBeTruthy();
@@ -105,7 +108,7 @@ it("links a plot with schema v1, replays the exact request after a lost response
   const [first, retry] = requests("POST");
   expect(retry[1]?.body).toBe(first[1]?.body);
   expect(JSON.parse(String(first[1]?.body))).toMatchObject({
-    payloadSchemaVersion: 1, payload: { plotId: plot.id, seasonId: season.id, riceVariety: "ST25" },
+    payloadSchemaVersion: 1, payload: { plotId: plot.id, seasonId: season.id, riceVarietyId: varietyId, riceVariety: null },
   });
 });
 

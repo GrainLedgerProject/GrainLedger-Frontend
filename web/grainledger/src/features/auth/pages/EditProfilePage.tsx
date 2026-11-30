@@ -168,15 +168,15 @@ export const EditProfilePage: React.FC = () => {
                 <input
                   type="text"
                   {...register("displayName")}
-                  className={`w-full pl-9 pr-3 py-2 text-sm rounded-md bg-surface-base dark:bg-surface-raised border ${
+                  className={`w-full rounded-lg border bg-surface-base py-2 pl-9 pr-3 text-xs text-ink-primary transition-colors focus:border-accent-primary focus:outline-none dark:bg-surface-raised ${
                     errors.displayName
                       ? "border-accent-danger"
-                      : "border-ink-tertiary/30"
-                  } focus:border-accent-primary focus:outline-none transition-colors`}
+                      : "border-ink-tertiary/25"
+                  }`}
                 />
                 <User
                   size={16}
-                  className="absolute left-3 top-2.5 text-ink-tertiary"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
                 />
               </div>
               {errors.displayName && (
@@ -196,14 +196,14 @@ export const EditProfilePage: React.FC = () => {
               <div className="relative">
                 <select
                   {...register("language")}
-                  className="w-full pl-9 pr-3 py-2 text-sm rounded-md bg-surface-base dark:bg-surface-raised border border-ink-tertiary/30 focus:border-accent-primary focus:outline-none transition-colors"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pl-9 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="vi">Tiếng Việt (Mặc định)</option>
                   <option value="en">English (Export Compliance)</option>
                 </select>
                 <Globe
                   size={16}
-                  className="absolute left-3 top-2.5 text-ink-tertiary"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
                 />
               </div>
             </div>
@@ -217,15 +217,15 @@ export const EditProfilePage: React.FC = () => {
                   type="tel"
                   {...register("phoneNumber")}
                   placeholder="09xx xxx xxx"
-                  className={`w-full pl-9 pr-3 py-2 text-sm rounded-md bg-surface-base dark:bg-surface-raised border ${
+                  className={`w-full rounded-lg border bg-surface-base py-2 pl-9 pr-3 font-mono text-xs text-ink-primary transition-colors focus:border-accent-primary focus:outline-none dark:bg-surface-raised ${
                     errors.phoneNumber
                       ? "border-accent-danger"
-                      : "border-ink-tertiary/30"
-                  } focus:border-accent-primary focus:outline-none transition-colors font-mono`}
+                      : "border-ink-tertiary/25"
+                  }`}
                 />
                 <Phone
                   size={16}
-                  className="absolute left-3 top-2.5 text-ink-tertiary"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
                 />
               </div>
               {errors.phoneNumber && (

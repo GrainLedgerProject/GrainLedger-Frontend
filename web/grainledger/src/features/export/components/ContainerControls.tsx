@@ -252,6 +252,15 @@ function ContainerControlForms({
   function draft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!position || !destination || !occurredAt) return;
+    const rawRevision = position.poolRevision;
+    const parsedRevision =
+      rawRevision !== null && rawRevision !== undefined && rawRevision !== ""
+        ? Number(rawRevision)
+        : null;
+    const poolRevision =
+      parsedRevision !== null && Number.isSafeInteger(parsedRevision)
+        ? parsedRevision
+        : null;
     submit({
       action: "draft",
       body: {
@@ -264,7 +273,7 @@ function ContainerControlForms({
           toLocationId: destination,
           quantityKg: quantity,
           occurredAt: new Date(occurredAt).toISOString(),
-          poolRevision: position.poolRevision ?? null,
+          poolRevision,
           ...(kind === "BAGGING" && {
             equipmentId,
             outputKg: quantity,
@@ -747,16 +756,20 @@ function ContainerControlForms({
               {text("Phản hồi", "Response")}
               <select
                 value={responseAction}
-                onChange={(event) =>
+                onChange={(event) => {
+                  const next = event.target.value;
                   setResponseAction(
-                    event.target.value === "RECORD_RESPONSE"
-                      ? "RECORD_RESPONSE"
+                    next === "RECORD_RESPONSE" || next === "ISOLATE"
+                      ? next
                       : "ACKNOWLEDGE",
-                  )
-                }
+                  );
+                }}
               >
                 <option value="ACKNOWLEDGE">
                   {text("Xác nhận đã nhận", "Acknowledge")}
+                </option>
+                <option value="ISOLATE">
+                  {text("Cách ly lô hàng", "Isolate stock")}
                 </option>
                 <option value="RECORD_RESPONSE">
                   {text("Ghi nhận xử lý", "Record response")}

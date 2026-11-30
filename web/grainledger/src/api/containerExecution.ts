@@ -156,7 +156,7 @@ export interface ContainerHandoffContent {
   toLocationId: string;
   quantityKg: string;
   occurredAt: string;
-  poolRevision?: number | string | null;
+  poolRevision?: number | null;
   equipmentId?: string;
   outputKg?: string;
   declaredLossKg?: string;
@@ -179,7 +179,7 @@ export interface ContainerScopeReviewRequest extends ContainerVersionRequest {
 export interface ContainerHoldResponseRequest extends ContainerVersionRequest {
   holdId: string;
   facilityId: string;
-  responseAction: "ACKNOWLEDGE" | "RECORD_RESPONSE";
+  responseAction: "ACKNOWLEDGE" | "ISOLATE" | "RECORD_RESPONSE";
   evidenceId: string;
   reason: string;
 }
@@ -193,17 +193,18 @@ export interface ContainerDossier {
   closedAt: string;
   closedBy: string;
   redacted?: boolean;
-  assessment: {
+  assessment?: {
     assessmentStatus: string;
     checkedAt: string;
     findings: string[];
-  };
-  lines: {
+  } | null;
+  lines?: {
     id: string;
     lot_id: string;
     location_id: string;
     quantity_kg: string | number;
   }[];
+  loads?: unknown[];
   sourceContributions?: {
     sourceLotId: string;
     quantityKg: string;

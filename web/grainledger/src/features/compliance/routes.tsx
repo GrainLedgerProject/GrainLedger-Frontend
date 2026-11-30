@@ -57,6 +57,11 @@ export const complianceRoutes = [
   }),
   screenRoute(compliancePaths.residueRisk, residueRiskPage, {
     roles: ["CUSTOMER_MANAGER", "CUSTOMER_EXPORT_OFFICER"],
+    allPermissions: [
+      "residue.evaluate",
+      "trace.read.tenant",
+      "export-orders.read",
+    ],
   }),
   screenRoute(compliancePaths.residueEvidence, lazyScreen(() => import("./pages/ResidueEvidencePage").then(module => ({ default: module.ResidueEvidencePage }))), { roles: ["CUSTOMER_MANAGER"], permission: "residue.evidence.manage" }),
   screenRoute(compliancePaths.companyPolicies, companyResiduePoliciesPage, {

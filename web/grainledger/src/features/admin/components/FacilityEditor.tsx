@@ -105,7 +105,7 @@ export function FacilityEditor(props: FacilityConfigModel["editor"]) {
                 required
                 value={formFacilityId}
                 onChange={(e) => setFormFacilityId(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-surface-raised border border-ink-tertiary/20 text-ink-primary text-xs focus:border-accent-primary focus:outline-none"
+                className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
               >
                 <option value="">-- Chọn Nhà máy --</option>
                 {facilities.map((f) => (
@@ -142,7 +142,7 @@ export function FacilityEditor(props: FacilityConfigModel["editor"]) {
                     ? "VD: Silo Lúa khô S1, Kho Gạo thành phẩm A1, Khu cách ly Q1"
                     : "VD: Lò sấy tháp 50T/mẻ, Dây chuyền xát trắng A"
               }
-              className="w-full px-3 py-2 rounded-lg bg-surface-raised border border-ink-tertiary/20 text-ink-primary text-xs focus:border-accent-primary focus:outline-none"
+              className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
             />
           </div>
 
@@ -163,7 +163,7 @@ export function FacilityEditor(props: FacilityConfigModel["editor"]) {
                   onChange={(e) =>
                     setFormKind(e.target.value as LocationKind)
                   }
-                  className="w-full px-3 py-2 rounded-lg bg-surface-raised border border-ink-tertiary/20 text-ink-primary text-xs focus:border-accent-primary focus:outline-none"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="STORE">
                     Kho chứa thông thường (STORE)

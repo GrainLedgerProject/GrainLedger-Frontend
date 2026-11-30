@@ -547,7 +547,7 @@ export function ContainerTracePage() {
                       value={input}
                       placeholder="11111111-1111-4111-8111-111111111111"
                       onChange={(event) => setInput(event.target.value)}
-                      className="filter-control border-ink-tertiary/20 bg-surface-raised pe-9 ps-10 font-mono placeholder:text-ink-tertiary dark:bg-surface-overlay"
+                      className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-9 ps-10 font-mono text-xs text-ink-primary placeholder:text-ink-tertiary dark:bg-surface-raised"
                     />
                     {input && (
                       <button
@@ -1528,7 +1528,7 @@ function LoadedLotResidue({
               "Evaluate residue bounds for a container lot",
             )}
             onChange={(e) => onSelect(e.target.value)}
-            className="min-h-11 w-full rounded-lg border border-ink-tertiary/20 bg-surface-raised px-3 py-2 font-mono text-xs text-ink-primary transition-colors focus:border-accent-primary focus:outline-none dark:bg-surface-overlay"
+            className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
           >
             {lotIds.map((lotId) => (
               <option key={lotId} value={lotId}>

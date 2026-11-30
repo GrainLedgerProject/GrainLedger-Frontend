@@ -290,7 +290,7 @@ export function CorrectionRequestPage() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label={text("Tìm yêu cầu sửa", "Search correction requests")}
                 placeholder={text("Tìm mã yêu cầu, mã công đoạn, lý do...", "Search request ID, operation ID, reason...")}
-                className="filter-control border-ink-tertiary/20 bg-surface-raised pe-9 ps-10 placeholder:text-ink-tertiary dark:bg-surface-overlay"
+                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-9 ps-10 text-xs text-ink-primary placeholder:text-ink-tertiary dark:bg-surface-raised"
               />
               {searchQuery && (
                 <button

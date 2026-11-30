@@ -241,9 +241,9 @@ export const LiveSimulatorSection: React.FC = () => {
                       type="number"
                       value={simInputKg}
                       onChange={(e) => setSimInputKg(Number(e.target.value))}
-                      className="w-full px-4 py-2.5 text-sm font-mono font-bold text-right rounded-2xl bg-black/[0.02] dark:bg-white/[0.04] border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-all"
+                      className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-10 font-mono font-bold text-right text-xs text-ink-primary dark:bg-surface-raised"
                     />
-                    <span className="absolute right-4 top-2.5 text-xs text-ink-tertiary">
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-tertiary">
                       kg
                     </span>
                   </div>
@@ -258,9 +258,9 @@ export const LiveSimulatorSection: React.FC = () => {
                       type="number"
                       value={simOutputKg}
                       onChange={(e) => setSimOutputKg(Number(e.target.value))}
-                      className="w-full px-4 py-2.5 text-sm font-mono font-bold text-right rounded-2xl bg-black/[0.02] dark:bg-white/[0.04] border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-all"
+                      className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-10 font-mono font-bold text-right text-xs text-ink-primary dark:bg-surface-raised"
                     />
-                    <span className="absolute right-4 top-2.5 text-xs text-ink-tertiary">
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-tertiary">
                       kg
                     </span>
                   </div>
@@ -275,9 +275,9 @@ export const LiveSimulatorSection: React.FC = () => {
                       type="number"
                       value={simLossKg}
                       onChange={(e) => setSimLossKg(Number(e.target.value))}
-                      className="w-full px-4 py-2.5 text-sm font-mono font-bold text-right rounded-2xl bg-black/[0.02] dark:bg-white/[0.04] border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:ring-2 focus:ring-accent-primary/20 transition-all"
+                      className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-10 font-mono font-bold text-right text-xs text-ink-primary dark:bg-surface-raised"
                     />
-                    <span className="absolute right-4 top-2.5 text-xs text-ink-tertiary">
+                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-tertiary">
                       kg
                     </span>
                   </div>

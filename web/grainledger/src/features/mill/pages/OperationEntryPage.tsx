@@ -118,6 +118,7 @@ interface LookupData {
 interface CreateOperationResponse {
   id?: string;
   operationId?: string;
+  version?: string;
 }
 
 interface CommitOperationResponse {
@@ -197,7 +198,13 @@ export const OperationEntryPage: React.FC = () => {
   const [equipmentId, setEquipmentId] = useState("");
   const [outputLocationId, setOutputLocationId] = useState("");
   const [blendCommodityId, setBlendCommodityId] = useState("");
-  const attempt = useRef<{ fingerprint: string; body: object; id: string; draftSaved: boolean } | null>(null);
+  const attempt = useRef<{
+    fingerprint: string;
+    body: object;
+    id: string;
+    draftSaved: boolean;
+    version?: string;
+  } | null>(null);
 
   const [selectedPositionLocId, setSelectedPositionLocId] = useState<string>("");
 
@@ -441,10 +448,28 @@ export const OperationEntryPage: React.FC = () => {
     });
   };
 
+  const cleanupOrphanDraft = (orphanId: string, knownVersion?: string) => {
+    void (async () => {
+      try {
+        let version = knownVersion;
+        if (!version) {
+          const detail = (await ledgerEndpoints.getOperation(orphanId)) as {
+            version?: string;
+          } | null;
+          version = detail?.version;
+        }
+        if (version) {
+          await ledgerEndpoints.deleteOperation(orphanId, { version });
+        }
+      } catch {
+        // Best-effort orphan draft cleanup
+      }
+    })();
+  };
+
   const handleClearDraft = () => {
     if (attempt.current?.draftSaved) {
-      const orphanId = attempt.current.id;
-      void ledgerEndpoints.deleteOperation(orphanId).catch(() => undefined);
+      cleanupOrphanDraft(attempt.current.id, attempt.current.version);
     }
     attempt.current = null;
     clearDraft(DRAFT_KEY);
@@ -541,7 +566,11 @@ export const OperationEntryPage: React.FC = () => {
       if (attempt.current?.fingerprint === fingerprint) {
         if (!attempt.current.draftSaved) {
           const found = await ledgerEndpoints.getOperations({ ids: attempt.current.id, pageSize: 1 });
-          attempt.current.draftSaved = pageItems<CorrectionOperation>(found).some(item => item.id === attempt.current?.id);
+          const existing = pageItems<CorrectionOperation & { version?: string }>(found).find(
+            (item) => item.id === attempt.current?.id,
+          );
+          attempt.current.draftSaved = Boolean(existing);
+          if (existing?.version) attempt.current.version = existing.version;
         }
       } else {
         const id = crypto.randomUUID();
@@ -557,6 +586,7 @@ export const OperationEntryPage: React.FC = () => {
         const result = await ledgerEndpoints.recordOperation(current.body) as CreateOperationResponse | null;
         if ((result?.id ?? result?.operationId) !== current.id) throw new Error("Máy chủ không trả về đúng ID bút toán vừa tạo.");
         current.draftSaved = true;
+        if (result?.version) current.version = result.version;
       }
       if (!balanceResult.varianceKg.isZero()) {
         setSubmissionStatus("AWAITING_CONFIRMATION");
@@ -584,8 +614,9 @@ export const OperationEntryPage: React.FC = () => {
         err.status !== 408
       ) {
         const orphanId = attempt.current.id;
+        const orphanVersion = attempt.current.version;
         attempt.current = null;
-        void ledgerEndpoints.deleteOperation(orphanId).catch(() => undefined);
+        cleanupOrphanDraft(orphanId, orphanVersion);
       }
       const msg =
         err instanceof Error
@@ -885,7 +916,7 @@ export const OperationEntryPage: React.FC = () => {
                     }
                     handleFieldChange();
                   }}
-                  className="w-full px-3 py-2 text-xs rounded-lg bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none font-mono text-ink-primary transition-colors disabled:opacity-60"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
                 >
                   {lots.length === 0 && (
                     <option value="">Không có lô khả dụng</option>
@@ -922,7 +953,7 @@ export const OperationEntryPage: React.FC = () => {
                       setInputMassKg(e.target.value);
                       handleFieldChange();
                     }}
-                    className="w-full px-3 py-2 text-xs text-right rounded-lg bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none font-mono font-bold text-ink-primary transition-colors pr-8"
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono font-bold text-right text-xs text-ink-primary dark:bg-surface-raised"
                   />
                   <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
                     kg
@@ -964,7 +995,7 @@ export const OperationEntryPage: React.FC = () => {
                           setInputMassKg(chosen.availableKg);
                         }
                       }}
-                      className="mt-1 w-full rounded border border-ink-tertiary/25 bg-surface-raised px-2 py-1 text-[11px] font-mono text-ink-primary"
+                      className="mt-1 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                     >
                       {activeLot.positions!.map((pos) => (
                         <option key={pos.locationId} value={pos.locationId}>
@@ -1046,21 +1077,21 @@ export const OperationEntryPage: React.FC = () => {
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="grid gap-1 text-xs font-semibold">
               {t("mill.operations.equipmentLabel", "Thiết bị chế biến")}
-              <select required className="min-w-0 rounded-lg border border-ink-tertiary/20 bg-surface-base p-2" value={equipmentId} onChange={event => setEquipmentId(event.target.value)}>
+              <select required className="min-w-0 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised" value={equipmentId} onChange={event => setEquipmentId(event.target.value)}>
                 <option value="">{t("mill.operations.selectEquipment", "Chọn thiết bị")}</option>
                 {equipment.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
             </label>
             <label className="grid gap-1 text-xs font-semibold">
               {t("mill.operations.outputLocationLabel", "Vị trí lưu đầu ra")}
-              <select required className="min-w-0 rounded-lg border border-ink-tertiary/20 bg-surface-base p-2" value={outputLocationId} onChange={event => setOutputLocationId(event.target.value)}>
+              <select required className="min-w-0 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised" value={outputLocationId} onChange={event => setOutputLocationId(event.target.value)}>
                 <option value="">{t("mill.operations.selectOutputLocation", "Chọn vị trí đầu ra")}</option>
                 {outputLocations.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
             </label>
             {processType === "BLENDING" && <label className="grid gap-1 text-xs font-semibold">
               {t("mill.operations.outputCommodityLabel", "Loại hàng đầu ra")}
-              <select required className="min-w-0 rounded-lg border border-ink-tertiary/20 bg-surface-base p-2" value={blendCommodityId} onChange={event => setBlendCommodityId(event.target.value)}>
+              <select required className="min-w-0 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised" value={blendCommodityId} onChange={event => setBlendCommodityId(event.target.value)}>
                 <option value="">{t("mill.operations.selectOutputCommodity", "Chọn loại hàng đầu ra")}</option>
                 {blendCommodities.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
@@ -1105,7 +1136,7 @@ export const OperationEntryPage: React.FC = () => {
                       setHeadRiceKg(e.target.value);
                       handleFieldChange();
                     }}
-                    className="w-full px-3 py-2 text-xs text-right rounded-lg bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 text-ink-primary font-mono focus:border-accent-primary focus:outline-none transition-colors pr-8"
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-right text-xs text-ink-primary dark:bg-surface-raised"
                   />
                   <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
                     kg
@@ -1129,7 +1160,7 @@ export const OperationEntryPage: React.FC = () => {
                       setBrokenRiceKg(e.target.value);
                       handleFieldChange();
                     }}
-                    className="w-full px-3 py-2 text-xs text-right rounded-lg bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 text-ink-primary font-mono focus:border-accent-primary focus:outline-none transition-colors pr-8"
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-right text-xs text-ink-primary dark:bg-surface-raised"
                   />
                   <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
                     kg
@@ -1153,7 +1184,7 @@ export const OperationEntryPage: React.FC = () => {
                       setBranKg(e.target.value);
                       handleFieldChange();
                     }}
-                    className="w-full px-3 py-2 text-xs text-right rounded-lg bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 text-ink-primary font-mono focus:border-accent-primary focus:outline-none transition-colors pr-8"
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-right text-xs text-ink-primary dark:bg-surface-raised"
                   />
                   <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
                     kg
@@ -1177,7 +1208,7 @@ export const OperationEntryPage: React.FC = () => {
                       setHuskKg(e.target.value);
                       handleFieldChange();
                     }}
-                    className="w-full px-3 py-2 text-xs text-right rounded-lg bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 text-ink-primary font-mono focus:border-accent-primary focus:outline-none transition-colors pr-8"
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-right text-xs text-ink-primary dark:bg-surface-raised"
                   />
                   <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
                     kg
@@ -1203,7 +1234,7 @@ export const OperationEntryPage: React.FC = () => {
                       setDeclaredLossKg(e.target.value);
                       handleFieldChange();
                     }}
-                    className="w-full px-3 py-2 text-xs text-right rounded-lg bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 text-ink-primary font-mono focus:border-accent-primary focus:outline-none transition-colors pr-8"
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-right text-xs text-ink-primary dark:bg-surface-raised"
                   />
                   <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
                     kg
@@ -1226,7 +1257,7 @@ export const OperationEntryPage: React.FC = () => {
                     setLossReason(e.target.value);
                     handleFieldChange();
                   }}
-                  className="w-full px-3 py-2 text-xs rounded-lg bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 text-ink-primary focus:border-accent-primary focus:outline-none transition-colors"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 />
               </div>
             </div>

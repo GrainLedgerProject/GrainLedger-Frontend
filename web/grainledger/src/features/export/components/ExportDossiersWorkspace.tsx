@@ -339,14 +339,18 @@ function DossierPreview({ container }: { container: ExportContainerDto }) {
                   <StatusBadge
                     size="sm"
                     status={
-                      d.assessment.assessmentStatus === "PASS"
-                        ? "COMPLIANT"
-                        : "HOLD"
+                      d.assessment && !d.redacted
+                        ? d.assessment.assessmentStatus === "PASS"
+                          ? "COMPLIANT"
+                          : "HOLD"
+                        : "PENDING"
                     }
                     label={
-                      d.assessment.assessmentStatus === "PASS"
-                        ? text("Đạt khi đóng niêm", "Passed at closure")
-                        : d.assessment.assessmentStatus
+                      d.assessment && !d.redacted
+                        ? d.assessment.assessmentStatus === "PASS"
+                          ? text("Đạt khi đóng niêm", "Passed at closure")
+                          : d.assessment.assessmentStatus
+                        : text("Ẩn theo phạm vi quyền", "Redacted")
                     }
                   />
                 </div>
@@ -503,7 +507,7 @@ function DossierPreview({ container }: { container: ExportContainerDto }) {
                   </label>
                   <ExportIconField icon={FileText}>
                     <select
-                      className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 font-semibold dark:bg-surface-base"
+                      className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                       id={id}
                       value={type}
                       onChange={(e) => setType(e.target.value)}

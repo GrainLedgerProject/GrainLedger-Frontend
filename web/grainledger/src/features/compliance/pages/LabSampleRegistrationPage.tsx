@@ -576,7 +576,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
               )}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="filter-control border-ink-tertiary/20 bg-surface-raised pe-9 ps-10 placeholder:text-ink-tertiary dark:bg-surface-overlay"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-9 ps-10 text-xs text-ink-primary placeholder:text-ink-tertiary dark:bg-surface-raised"
             />
             {searchTerm && (
               <button
@@ -598,7 +598,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                   e.target.value as "ALL" | "HANDED_OVER" | "IN_STORE",
                 )
               }
-              className="filter-control border-ink-tertiary/20 bg-surface-raised font-semibold dark:bg-surface-overlay"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
             >
               <option value="ALL">Tất cả tình trạng bàn giao</option>
               <option value="HANDED_OVER">
@@ -1082,7 +1082,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                   placeholder="Ví dụ: 550e8400-e29b-41d4-a716-446655440000"
                   value={createSourceLotId}
                   onChange={(e) => setCreateSourceLotId(e.target.value)}
-                  className="w-full py-2 px-3 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 text-ink-primary font-mono focus:border-accent-primary focus:outline-none transition-colors"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                 />
                 <p className="text-[11px] text-ink-tertiary mt-1">
                   Nhập định danh UUID của lô nguồn trong sổ cái để gắn mẫu niêm phong.
@@ -1099,7 +1099,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                   placeholder="Ví dụ: SEAL-VN-984321"
                   value={createSealCode}
                   onChange={(e) => setCreateSealCode(e.target.value)}
-                  className="w-full py-2 px-3 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 text-ink-primary font-mono focus:border-accent-primary focus:outline-none transition-colors"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                 />
                 <p className="text-[11px] text-ink-tertiary mt-1">
                   Số seri trên seal kim loại hoặc nhựa dùng để niêm phong túi
@@ -1116,7 +1116,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                   placeholder="Ví dụ: Lúa tươi ST25 - Độ ẩm 14.5% - Trọng lượng 1.0kg"
                   value={createMaterialDesc}
                   onChange={(e) => setCreateMaterialDesc(e.target.value)}
-                  className="w-full py-2 px-3 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 text-ink-primary focus:border-accent-primary focus:outline-none transition-colors"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 />
               </div>
             </div>
@@ -1220,7 +1220,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                 <select
                   value={handoverLab}
                   onChange={(e) => setHandoverLab(e.target.value)}
-                  className="w-full py-2 px-3 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 text-ink-primary focus:border-accent-primary focus:outline-none transition-colors"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="Eurofins Sắc Ký Hải Đăng">
                     Eurofins Sắc Ký Hải Đăng (ISO 17025)
@@ -1250,7 +1250,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                     required
                     value={handoverFrom}
                     onChange={(e) => setHandoverFrom(e.target.value)}
-                    className="w-full py-2 px-3 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 text-ink-primary focus:border-accent-primary focus:outline-none transition-colors"
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                   />
                 </div>
 
@@ -1264,7 +1264,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                     placeholder="Ví dụ: Nguyễn Văn A (Eurofins)"
                     value={handoverTo}
                     onChange={(e) => setHandoverTo(e.target.value)}
-                    className="w-full py-2 px-3 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 text-ink-primary focus:border-accent-primary focus:outline-none transition-colors"
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                   />
                 </div>
               </div>
@@ -1278,7 +1278,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                   required
                   value={handoverSealCondition}
                   onChange={(e) => setHandoverSealCondition(e.target.value)}
-                  className="w-full py-2 px-3 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 text-ink-primary focus:border-accent-primary focus:outline-none transition-colors"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 />
               </div>
 
@@ -1291,7 +1291,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                   placeholder="Ví dụ: BBGN-2026/04/EF-09"
                   value={handoverEvidenceRef}
                   onChange={(e) => setHandoverEvidenceRef(e.target.value)}
-                  className="w-full py-2 px-3 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 text-ink-primary font-mono focus:border-accent-primary focus:outline-none transition-colors"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                 />
               </div>
             </div>

@@ -105,7 +105,7 @@ export function ExportContainerList({
               {text("Trạng thái container", "Container status")}
             </label>
             <select
-              className="filter-control border-ink-tertiary/20 bg-surface-raised font-semibold dark:bg-surface-base"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
               id={id}
               value={status}
               onChange={(e) => setStatus(e.target.value)}

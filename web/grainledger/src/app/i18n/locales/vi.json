@@ -51,6 +51,8 @@
       "target": "Sửa mục tiêu container",
       "market": "Thị trường xuất khẩu",
       "commodity": "Mặt hàng",
+      "riceVariety": "Giống lúa yêu cầu",
+      "riceVarietyRequired": "Vui lòng chọn giống lúa yêu cầu cho đơn hàng gạo.",
       "from": "Ngày giao hàng từ",
       "to": "Ngày giao hàng đến",
       "mass": "Khối lượng",
@@ -268,7 +270,8 @@
       "safetyMargin": "Biên an toàn",
       "byproductMixing": "Trộn phụ phẩm theo giống",
       "mrlVersions": "Phiên bản MRL",
-      "residueProfiles": "Hồ sơ dư lượng"
+      "residueProfiles": "Hồ sơ dư lượng",
+      "residueRisk": "Sự kiện đánh giá lại & Rủi ro dư lượng"
     },
     "export": {
       "orders": "Đơn hàng & Điều phối",
@@ -991,7 +994,7 @@
       "successCreate": "Đã ghi nhận mẫu niêm phong mới thành công!",
       "missingRequiredFields": "Vui lòng điền đầy đủ mã niêm chì và UUID lô nguyên liệu.",
       "invalidSourceLotUuid": "ID lô nguyên liệu nguồn phải đúng định dạng UUID (ví dụ: 550e8400-e29b-41d4-a716-446655440000).",
-      "sampleTitle": "Mẫu Niêm Phong (Lab Samples)",
+      "sampleTitle": "Mẫu Niêm Phong",
       "sampleSubtitle": "Theo dõi mẫu lưu, mã niêm chì, nguồn gốc lô lúa và chuỗi hành trình bàn giao mẫu đến các đơn vị kiểm định độc lập.",
       "createHint": "Bạn đang ở chế độ đăng ký mẫu niêm chì. Bạn có thể tạo mẫu đại diện mới hoặc kiểm tra danh sách hiện có bên dưới.",
       "viewAll": "Xem toàn bộ",

@@ -54,7 +54,7 @@ export function MrlVersionEditor(props: MrlWorkspaceModel["editorDialog"]) {
               />
               <select
                 autoFocus
-                className={field}
+                className={`${field} pl-9`}
                 required
                 disabled={editor === "edit" || busy}
                 value={form.marketId}

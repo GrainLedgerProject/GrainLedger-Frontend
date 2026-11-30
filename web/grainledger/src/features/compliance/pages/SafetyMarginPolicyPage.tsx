@@ -523,7 +523,7 @@ function MarketPolicyEditor({
                     value={substanceSearch}
                     onChange={(e) => setSubstanceSearch(e.target.value)}
                     placeholder={text("Tìm theo mã hoặc tên hoạt chất...", "Search substance code or name...")}
-                    className="filter-control border-ink-tertiary/20 pe-9 ps-10"
+                    className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-9 ps-10 text-xs text-ink-primary dark:bg-surface-raised"
                   />
                   {substanceSearch && (
                     <button

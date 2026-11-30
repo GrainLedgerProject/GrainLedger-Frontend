@@ -135,7 +135,7 @@ function CompanySeasons({ userId, companyId, scope, canConfigure, canReadLinks, 
         <div className="min-w-0 flex-1 basis-40 sm:flex-none">
           <label htmlFor="season-sort" className="sr-only">{text("Sắp xếp", "Sort by")}</label>
           <select id="season-sort" name="sort" value={sort}
-            className="rounded-full font-semibold focus-visible:rounded-full"
+            className="font-semibold"
             onChange={event => {
               setSort(event.target.value as typeof sort);
               setPage(1);

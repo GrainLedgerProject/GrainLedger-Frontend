@@ -56,7 +56,7 @@ export function ExportPlansWorkspace({
           (filter === "PROPOSED"
             ? p.hasProposal
             : filter === "STALE"
-              ? !p.demandCurrent && p.status !== "CANCELLED"
+              ? (p.demandChanged ?? !p.demandCurrent) && p.status !== "CANCELLED"
               : filter === "CANCELLED"
                 ? p.status === "CANCELLED"
                 : p.status === "DRAFT" && !p.hasProposal && p.demandCurrent),
@@ -89,7 +89,7 @@ export function ExportPlansWorkspace({
               {text("Container", "Container")}
             </label>
             <select
-              className="filter-control border-ink-tertiary/20 bg-surface-raised font-semibold dark:bg-surface-base"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
               id={id}
               value={selected?.id ?? ""}
               onChange={(e) => {
@@ -211,7 +211,7 @@ export function ExportPlansWorkspace({
               {text("Lọc phiên bản", "Filter versions")}
             </label>
             <select
-              className="filter-control border-ink-tertiary/20 bg-surface-raised font-semibold dark:bg-surface-base"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
               id={`${id}-state`}
               value={filter}
               onChange={(e) => setFilter(e.target.value)}

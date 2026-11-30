@@ -304,7 +304,7 @@ export function ContainerLotFlow({
           <select
             value={active}
             onChange={(e) => setPicked(e.target.value)}
-            className="min-h-11 w-full rounded-lg border border-ink-tertiary/20 bg-surface-raised px-3 py-2 font-mono text-xs text-ink-primary transition-colors focus:border-accent-primary focus:outline-none dark:bg-surface-overlay"
+            className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
           >
             {[...names].map(([id, code]) => (
               <option key={id} value={id}>

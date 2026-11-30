@@ -112,6 +112,7 @@ it("uses the container ETag and preserves its mass unit when changing the target
   vi.spyOn(catalogsEndpoints, "getMarkets").mockResolvedValue(page([]));
   vi.spyOn(catalogsEndpoints, "getCommodities").mockResolvedValue(page([]));
   vi.spyOn(catalogsEndpoints, "getQualityAttributes").mockResolvedValue(page([]));
+  vi.spyOn(catalogsEndpoints, "getRiceVarieties").mockResolvedValue(page([]));
   vi.spyOn(catalogsEndpoints, "getMeasurementUnits").mockResolvedValue(page([{ id: "tonne", code: "T", name: "Tonne", quantityKind: "MASS", isDeleted: false } as Awaited<ReturnType<typeof catalogsEndpoints.getMeasurementUnits>>["items"][number]]));
   const submit = vi.spyOn(exportEndpoints, "updateContainer").mockResolvedValue(container);
   const saved = vi.fn().mockResolvedValue(undefined);

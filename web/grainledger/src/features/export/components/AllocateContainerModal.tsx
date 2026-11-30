@@ -244,7 +244,7 @@ export function AllocateContainerModal({
                         setMass(e.target.value);
                         e.target.setCustomValidity("");
                       }}
-                      className="w-full rounded-xl border border-ink-tertiary/20 bg-surface-base px-3.5 py-2.5 font-mono text-sm text-ink-primary shadow-xs outline-none focus:border-accent-primary focus:ring-1 focus:ring-accent-primary"
+                      className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                     />
                   </div>
 

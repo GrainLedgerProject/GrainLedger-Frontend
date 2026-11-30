@@ -13,6 +13,7 @@ interface ProtectedRouteProps {
   allowedRoles?: UserRole[];
   requiredPermission?: string;
   requiredAnyPermissions?: string[];
+  requiredAllPermissions?: string[];
 }
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
@@ -20,6 +21,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   allowedRoles,
   requiredPermission,
   requiredAnyPermissions,
+  requiredAllPermissions,
 }) => {
   const { isAuthenticated, user, accessToken, cookieSession, isLoading } = useAuthStore();
   const { t } = useTranslation();
@@ -42,7 +44,8 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   const requiresAuthorization = Boolean(
     (allowedRoles && allowedRoles.length > 0) ||
       requiredPermission ||
-      (requiredAnyPermissions && requiredAnyPermissions.length > 0),
+      (requiredAnyPermissions && requiredAnyPermissions.length > 0) ||
+      (requiredAllPermissions && requiredAllPermissions.length > 0),
   );
 
   if (requiresAuthorization && isPendingUserAccess(user)) {
@@ -80,6 +83,11 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
       (requiredAnyPermissions &&
         requiredAnyPermissions.length > 0 &&
         !requiredAnyPermissions.some((permission) =>
+          user.permissions.includes(permission),
+        )) ||
+      (requiredAllPermissions &&
+        requiredAllPermissions.length > 0 &&
+        !requiredAllPermissions.every((permission) =>
           user.permissions.includes(permission),
         ))) {
     return (

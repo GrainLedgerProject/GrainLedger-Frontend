@@ -30,7 +30,7 @@ import {
 const panelClass =
   "rounded-2xl border border-ink-tertiary/20 bg-surface-base dark:bg-surface-raised p-5 shadow-xs space-y-4";
 const inputClass =
-  "w-full px-3 py-2 text-xs rounded-lg bg-surface-raised dark:bg-surface-base border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none transition-colors";
+  "w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
 const labelClass = "block text-xs font-semibold text-ink-secondary mb-1.5";
 
 export function ContainerDossierPanel({
@@ -149,16 +149,25 @@ export function ContainerDossierPanel({
               </div>
 
               <div>
-                <p>
-                  {text(
-                    "Kết quả tại thời điểm phát hành",
-                    "Assessment at issuance",
-                  )}
-                  :{" "}
-                  <strong className="text-accent-primary">
-                    {d.assessment.assessmentStatus}
-                  </strong>
-                </p>
+                {d.assessment && !d.redacted ? (
+                  <p>
+                    {text(
+                      "Kết quả tại thời điểm phát hành",
+                      "Assessment at issuance",
+                    )}
+                    :{" "}
+                    <strong className="text-accent-primary">
+                      {d.assessment.assessmentStatus}
+                    </strong>
+                  </p>
+                ) : (
+                  <p className="font-medium text-ink-secondary">
+                    {text(
+                      "Chi tiết thẩm định và nguồn gốc được ẩn theo phạm vi quyền (redacted).",
+                      "Assessment and source details are redacted for your permission scope.",
+                    )}
+                  </p>
+                )}
                 {d.redacted && (
                   <p className="mt-1 text-ink-tertiary">
                     {text(

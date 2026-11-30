@@ -219,7 +219,7 @@ export const UserAccessManagementPage: React.FC = () => {
             )}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 dark:bg-surface-base"
+            className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 text-xs text-ink-primary dark:bg-surface-raised"
           />
         </div>
 
@@ -403,7 +403,7 @@ export const UserAccessManagementPage: React.FC = () => {
                   disabled={isEditingSelf || !organizationId}
                   value={role}
                   onChange={(e) => setRole(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg disabled:opacity-60"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
                 >
                   <option value="" disabled={Boolean(organizationId)}>{text("Chọn vai trò", "Choose a role")}</option>
                   {availableRoles.map(entry => {
@@ -428,7 +428,7 @@ export const UserAccessManagementPage: React.FC = () => {
                     setOrganizationId(e.target.value);
                     setRole("");
                   }}
-                  className="w-full px-3 py-2 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg disabled:opacity-60"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
                 >
                   <option value="">
                     {t("admin.users.noOrgSelect", "-- Chưa gán tổ chức --")}

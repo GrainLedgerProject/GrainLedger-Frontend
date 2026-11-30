@@ -940,7 +940,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                 setSearchQuery(e.target.value);
                 setPage(1);
               }}
-              className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 dark:bg-surface-base"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 text-xs text-ink-primary dark:bg-surface-raised"
             />
           </div>
 
@@ -951,7 +951,7 @@ export const ProcurementReceiptPage: React.FC = () => {
               setFarmerFilter(e.target.value);
               setPage(1);
             }}
-            className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-base"
+            className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
           >
             <option value="">Tất cả nông hộ</option>
             {farmers.map((f) => (
@@ -969,7 +969,7 @@ export const ProcurementReceiptPage: React.FC = () => {
               setFromDate(e.target.value);
               setPage(1);
             }}
-            className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-base"
+            className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
           />
 
           <input
@@ -980,7 +980,7 @@ export const ProcurementReceiptPage: React.FC = () => {
               setToDate(e.target.value);
               setPage(1);
             }}
-            className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-base"
+            className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
           />
 
           <div className="flex items-center gap-2">
@@ -991,7 +991,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                 setSortBy(e.target.value as typeof sortBy);
                 setPage(1);
               }}
-              className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-base"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
             >
               <option value="receivedAt">Ngày cân</option>
               <option value="code">Mã phiếu</option>
@@ -1004,7 +1004,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                 setSortDirection(e.target.value as "asc" | "desc");
                 setPage(1);
               }}
-              className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-base"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
             >
               <option value="desc">Giảm</option>
               <option value="asc">Tăng</option>
@@ -1280,7 +1280,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                   required
                   value={formData.farmerId}
                   onChange={(e) => handleFarmerChange(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="">
                     {t(
@@ -1310,7 +1310,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                       receivedAt: e.target.value,
                     }))
                   }
-                  className="w-full px-3 py-2 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 />
               </div>
             </div>
@@ -1335,7 +1335,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                       receivingLocationId: locId,
                     }));
                   }}
-                  className="w-full px-3 py-2 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   {receivingOptions.map((opt) => (
                     <option
@@ -1419,7 +1419,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                             plotSeasonId: e.target.value,
                           })
                         }
-                        className="w-full px-3 py-2 rounded-lg bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none"
+                        className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                       >
                         <option value="">-- Chọn thửa ruộng / vụ mùa --</option>
                         {currentPlotSeasons.map((ps) => (
@@ -1448,7 +1448,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                               measuredValue: e.target.value,
                             })
                           }
-                          className="w-full px-3 py-2 rounded-lg bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none font-mono font-bold"
+                          className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono font-bold text-xs text-ink-primary dark:bg-surface-raised"
                         />
                       </div>
 
@@ -1464,7 +1464,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                               measuredUnit: e.target.value,
                             })
                           }
-                          className="w-full px-3 py-2 rounded-lg bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none font-mono font-semibold"
+                          className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                         >
                           {unitOptions.map((u) => (
                             <option key={u.code} value={u.code}>
@@ -1492,7 +1492,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                                 moisturePercent: e.target.value,
                               })
                             }
-                            className="w-full px-3 py-2 pe-8 rounded-lg bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none font-mono text-accent-info font-bold"
+                            className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-8 font-mono font-bold text-xs text-accent-info dark:bg-surface-raised"
                           />
                           <span className="absolute right-3 top-2 text-ink-tertiary font-bold">
                             %
