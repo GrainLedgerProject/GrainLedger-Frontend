@@ -32,7 +32,7 @@ const panel =
 const button =
   "p-2.5 rounded-full border border-ink-tertiary/20 bg-surface-base hover:bg-surface-raised text-ink-secondary hover:text-ink-primary transition-colors";
 const field =
-  "w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
+  "w-full rounded-full border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
 const alert =
   "flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger";
 
@@ -50,7 +50,10 @@ export function ResidueProfilesPage() {
   const [retiring, setRetiring] = useState(false);
   const [reason, setReason] = useState("");
   const [notice, setNotice] = useState("");
-  const [editor, setEditor] = useState<{ source: ResidueProfileVersion | null; clone?: boolean } | null>(null);
+  const [editor, setEditor] = useState<{
+    source: ResidueProfileVersion | null;
+    clone?: boolean;
+  } | null>(null);
   const scope = [
     user?.id,
     user?.organizationId,
@@ -75,9 +78,17 @@ export function ResidueProfilesPage() {
     retry: false,
   });
   const selected = detail.data;
-  const mayPublish = user?.permissions.includes("residue.policy.manage") ||
-    Boolean(user?.organizationId && user.permissions.includes("residue.company-policy.manage"));
-  const publicationCompanyId = user?.permissions.includes("residue.policy.manage") ? null : user?.organizationId ?? null;
+  const mayPublish =
+    user?.permissions.includes("residue.policy.manage") ||
+    Boolean(
+      user?.organizationId &&
+      user.permissions.includes("residue.company-policy.manage"),
+    );
+  const publicationCompanyId = user?.permissions.includes(
+    "residue.policy.manage",
+  )
+    ? null
+    : (user?.organizationId ?? null);
   const mayRetire =
     selected &&
     !selected.retirement &&
@@ -148,10 +159,12 @@ export function ResidueProfilesPage() {
     user?.permissions.includes("residue.company-policy.manage") &&
     !allProfiles.some(
       (item) =>
-        item.code === selected.code && (item.companyId ?? null) === userCompanyId,
+        item.code === selected.code &&
+        (item.companyId ?? null) === userCompanyId,
     ) &&
     !allProfiles.some(
-      (item) => item.supersedesId === selected.id && (item.companyId ?? null) === null,
+      (item) =>
+        item.supersedesId === selected.id && (item.companyId ?? null) === null,
     ),
   );
   const availableMethods = Array.from(
@@ -242,30 +255,41 @@ export function ResidueProfilesPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-        {(user?.role === "CUSTOMER_MANAGER" || user?.role === "CUSTOMER_EXPORT_OFFICER") && (
-          <Link
-            to={compliancePaths.residueRisk}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-accent-primary/30 bg-accent-primary/10 px-3 py-2 text-xs font-semibold text-accent-primary hover:bg-accent-primary/20"
+          {(user?.role === "CUSTOMER_MANAGER" ||
+            user?.role === "CUSTOMER_EXPORT_OFFICER") && (
+            <Link
+              to={compliancePaths.residueRisk}
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-accent-primary/30 bg-accent-primary/10 px-3.5 text-xs font-semibold text-accent-primary transition-colors hover:bg-accent-primary/20"
+            >
+              <span>
+                {text("Sự kiện rủi ro dư lượng", "Residue risk events")}
+              </span>
+            </Link>
+          )}
+          {mayPublish && (
+            <button
+              type="button"
+              className="inline-flex h-10 items-center justify-center rounded-full bg-accent-primary px-4 text-xs font-semibold text-white transition-colors hover:bg-accent-primary-dim dark:text-ink-inverse"
+              onClick={() => setEditor({ source: null })}
+            >
+              {text("Tạo hồ sơ", "New profile")}
+            </button>
+          )}
+          <button
+            type="button"
+            aria-label={text("Tải lại", "Refresh")}
+            className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-ink-tertiary/20 bg-surface-base text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-primary disabled:opacity-50 dark:bg-surface-raised"
+            disabled={profiles.isFetching}
+            onClick={() => void profiles.refetch()}
           >
-            <span>{text("Sự kiện rủi ro dư lượng", "Residue risk events")}</span>
-          </Link>
-        )}
-        {mayPublish && <button type="button" className="rounded-lg bg-accent-primary px-4 py-2 text-sm font-semibold text-white"
-          onClick={() => setEditor({ source: null })}>{text("Tạo hồ sơ", "New profile")}</button>}
-        <button
-          type="button"
-          className={`${button} shrink-0 self-start bg-surface-base sm:self-auto rounded-full`}
-          disabled={profiles.isFetching}
-          onClick={() => void profiles.refetch()}
-        >
-          <ArrowsClockwise
-            size={16}
-            aria-hidden="true"
-            className={
-              profiles.isFetching ? "motion-safe:animate-spin" : undefined
-            }
-          />
-        </button>
+            <ArrowsClockwise
+              size={16}
+              aria-hidden="true"
+              className={
+                profiles.isFetching ? "motion-safe:animate-spin" : undefined
+              }
+            />
+          </button>
         </div>
       </header>
       {notice && (
@@ -372,7 +396,7 @@ export function ResidueProfilesPage() {
               <input
                 id="residue-search"
                 type="search"
-                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 text-xs text-ink-primary dark:bg-surface-raised"
+                className="min-w-0 w-full rounded-full border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 text-xs text-ink-primary dark:bg-surface-raised"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder={t(
@@ -397,7 +421,7 @@ export function ResidueProfilesPage() {
               />
               <select
                 id="residue-status"
-                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
+                className="min-w-0 w-full rounded-full border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                 value={status}
                 onChange={(event) => setStatus(event.target.value)}
               >
@@ -424,7 +448,7 @@ export function ResidueProfilesPage() {
               />
               <select
                 id="residue-scope"
-                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
+                className="min-w-0 w-full rounded-full border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                 value={scopeFilter}
                 onChange={(event) => setScopeFilter(event.target.value)}
               >
@@ -455,7 +479,7 @@ export function ResidueProfilesPage() {
               />
               <select
                 id="residue-method"
-                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
+                className="min-w-0 w-full rounded-full border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                 value={methodFilter}
                 onChange={(event) => setMethodFilter(event.target.value)}
               >
@@ -485,7 +509,7 @@ export function ResidueProfilesPage() {
               />
               <select
                 id="residue-operation"
-                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
+                className="min-w-0 w-full rounded-full border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                 value={operationFilter}
                 onChange={(event) => setOperationFilter(event.target.value)}
               >
@@ -512,7 +536,7 @@ export function ResidueProfilesPage() {
           {filtered && (
             <button
               type="button"
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-accent-primary hover:bg-accent-primary/5"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full px-2 text-xs font-semibold text-accent-primary hover:bg-accent-primary/5"
               onClick={clearFilters}
             >
               <X size={14} aria-hidden="true" />
@@ -616,12 +640,12 @@ export function ResidueProfilesPage() {
               data-ui-detail="secondary"
               className="mt-4 flex flex-wrap gap-2 text-xs text-ink-secondary"
             >
-              <span className="rounded-lg bg-surface-raised px-2 py-1">
+              <span className="rounded-full bg-surface-raised px-2 py-1">
                 {t("residueProfiles.methodCount", "{{count}} phương pháp", {
                   count: profile.laboratory.length,
                 })}
               </span>
-              <span className="rounded-lg bg-surface-raised px-2 py-1">
+              <span className="rounded-full bg-surface-raised px-2 py-1">
                 {t("residueProfiles.stepCount", "{{count}} bước xử lý", {
                   count: profile.steps.length,
                 })}
@@ -980,15 +1004,33 @@ export function ResidueProfilesPage() {
                         type="button"
                         className={button}
                         disabled={detail.isFetching}
-                        onClick={() => setEditor({ source: selected, clone: true })}
+                        onClick={() =>
+                          setEditor({ source: selected, clone: true })
+                        }
                       >
-                        {text("Nhân bản cho doanh nghiệp", "Clone as company profile")}
+                        {text(
+                          "Nhân bản cho doanh nghiệp",
+                          "Clone as company profile",
+                        )}
                       </button>
                     )}
-                    {mayRetire && !profiles.data?.items.some(item => item.code === selected.code &&
-                      (item.companyId ?? null) === (selected.companyId ?? null) && Number(item.versionNo) > Number(selected.versionNo)) &&
-                      <button type="button" className={button} disabled={detail.isFetching}
-                        onClick={() => setEditor({ source: selected })}>{text("Tạo phiên bản kế tiếp", "Create next version")}</button>}
+                    {mayRetire &&
+                      !profiles.data?.items.some(
+                        (item) =>
+                          item.code === selected.code &&
+                          (item.companyId ?? null) ===
+                            (selected.companyId ?? null) &&
+                          Number(item.versionNo) > Number(selected.versionNo),
+                      ) && (
+                        <button
+                          type="button"
+                          className={button}
+                          disabled={detail.isFetching}
+                          onClick={() => setEditor({ source: selected })}
+                        >
+                          {text("Tạo phiên bản kế tiếp", "Create next version")}
+                        </button>
+                      )}
                     {mayRetire && (
                       <button
                         type="button"
@@ -1074,15 +1116,29 @@ export function ResidueProfilesPage() {
           </div>
         </div>
       </Modal>
-      {editor && <ResidueProfileEditor source={editor.source}
-        companyId={editor.clone ? userCompanyId : editor.source ? editor.source.companyId ?? null : publicationCompanyId}
-        clone={Boolean(editor.clone)}
-        onClose={() => setEditor(null)} onSaved={record => {
-          cache.setQueryData(["residue-profile", ...scope, record.id], record);
-          setEditor(null);
-          setSelectedId(record.id);
-          void cache.invalidateQueries({ queryKey: listKey });
-        }} />}
+      {editor && (
+        <ResidueProfileEditor
+          source={editor.source}
+          companyId={
+            editor.clone
+              ? userCompanyId
+              : editor.source
+                ? (editor.source.companyId ?? null)
+                : publicationCompanyId
+          }
+          clone={Boolean(editor.clone)}
+          onClose={() => setEditor(null)}
+          onSaved={(record) => {
+            cache.setQueryData(
+              ["residue-profile", ...scope, record.id],
+              record,
+            );
+            setEditor(null);
+            setSelectedId(record.id);
+            void cache.invalidateQueries({ queryKey: listKey });
+          }}
+        />
+      )}
     </div>
   );
 }
