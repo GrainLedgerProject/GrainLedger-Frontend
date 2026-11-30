@@ -56,7 +56,7 @@ export const AppSidebar: React.FC = () => {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 lg:sticky lg:top-0 h-screen shrink-0 overflow-hidden backdrop-blur-2xl bg-surface-base/95 lg:bg-surface-base/80 dark:bg-surface-base dark:shadow-lg border-r border-ink-tertiary/20 dark:border-surface-overlay flex flex-col justify-between transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width,transform] z-50 lg:z-40 shadow-[1px_0_3px_0_rgba(0,0,0,0.02)] ${
+        className={`fixed inset-y-0 left-0 lg:sticky lg:top-0 h-dvh shrink-0 overflow-hidden backdrop-blur-2xl bg-surface-base/95 lg:bg-surface-base/80 dark:bg-surface-base dark:shadow-lg border-r border-ink-tertiary/20 dark:border-surface-overlay flex flex-col transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width,transform] z-50 lg:z-40 shadow-[1px_0_3px_0_rgba(0,0,0,0.02)] ${
           isMobileSidebarOpen
             ? "translate-x-0"
             : "-translate-x-full lg:translate-x-0"
@@ -64,8 +64,8 @@ export const AppSidebar: React.FC = () => {
         aria-label="Sidebar Navigation"
       >
         {/* Top Branding Section */}
-        <div className="min-w-0">
-          <div className="h-16 px-[18px] flex items-center justify-between border-b border-ink-tertiary/20 dark:border-surface-overlay">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="h-16 shrink-0 px-[18px] flex items-center justify-between border-b border-ink-tertiary/20 dark:border-surface-overlay">
             <Link
               to={dashboardPaths.home}
               onClick={() => setMobileSidebarOpen(false)}
@@ -105,7 +105,7 @@ export const AppSidebar: React.FC = () => {
 
           {/* Navigation Links */}
 
-          <nav className="p-3 space-y-1.5 overflow-y-auto overflow-x-hidden max-h-[calc(100vh-140px)]">
+          <nav className="min-h-0 flex-1 p-3 space-y-1.5 overflow-y-auto overflow-x-hidden">
             {(() => {
               const showExpanded = !isSidebarCollapsed || isMobileSidebarOpen;
               const groupLabels: Record<NavGroup, string> = {
@@ -229,7 +229,7 @@ export const AppSidebar: React.FC = () => {
         </div>
 
         {/* Bottom Section: Role Chip & Collapse Toggle */}
-        <div className="p-3 border-t border-ink-tertiary/20 dark:border-surface-overlay">
+        <div className="shrink-0 p-3 border-t border-ink-tertiary/20 dark:border-surface-overlay">
           <div
             className={`overflow-hidden transition-[opacity,max-height,margin] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               isSidebarCollapsed && !isMobileSidebarOpen

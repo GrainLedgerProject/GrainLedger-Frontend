@@ -32,15 +32,6 @@ export const CompanyContextBar: React.FC = () => {
             title={`${t("common.colorIndicator", "Mã màu đại diện")}: ${companyName}`}
           />
           <span className="font-semibold text-accent-info">{companyName}</span>
-          <span data-ui-detail="secondary" className="text-ink-secondary">
-            |
-          </span>
-          <span data-ui-detail="secondary" className="text-ink-secondary">
-            {t(
-              "common.tenantNotice",
-              "Phạm vi dữ liệu cách ly theo chuẩn ISO 22095",
-            )}
-          </span>
         </div>
 
         <div
