@@ -39,10 +39,13 @@ import {
   Users,
 } from "@phosphor-icons/react";
 
+export type NavGroup = "overview" | "operations" | "compliance" | "risk" | "config";
+
 export interface NavItem {
   label: string;
   permission?: string;
   path: string;
+  group?: NavGroup;
   icon: ComponentType<{
     size?: number;
     weight?: "bold" | "fill" | "regular";
@@ -52,6 +55,22 @@ export interface NavItem {
   badgeTone?: "danger" | "warning" | "primary";
   isPrimary?: boolean;
   activeMatch?: (pathname: string) => boolean;
+}
+
+const NAV_GROUP_ORDER: Record<NavGroup, number> = {
+  overview: 0,
+  operations: 1,
+  compliance: 2,
+  risk: 3,
+  config: 4,
+};
+
+export function inferNavGroup(path: string): NavGroup {
+  if (path === dashboardPaths.home || path === authPaths.profile) return "overview";
+  if (path.startsWith("/admin") || path.startsWith("/catalogs")) return "config";
+  if (path.startsWith("/compliance")) return "compliance";
+  if (path.startsWith("/risk") || path.startsWith("/events")) return "risk";
+  return "operations";
 }
 
 const isMillOperationPath = (pathname: string) =>
@@ -547,5 +566,11 @@ export function getSidebarItems(
     });
   }
 
-  return navItems.filter(item => !item.permission || permissions.includes(item.permission));
+  return navItems
+    .filter((item) => !item.permission || permissions.includes(item.permission))
+    .map((item) => ({ ...item, group: item.group ?? inferNavGroup(item.path) }))
+    .sort(
+      (a, b) =>
+        NAV_GROUP_ORDER[a.group!] - NAV_GROUP_ORDER[b.group!],
+    );
 }

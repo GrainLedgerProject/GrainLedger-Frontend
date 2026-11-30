@@ -1,5 +1,6 @@
 import { Copy, PencilSimple, Power, Trash, Wrench } from "@phosphor-icons/react";
 import type { EquipmentDto } from "@/api/ledger";
+import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import type { FacilityConfigModel } from "../hooks/useFacilityConfig";
 
 export function FacilityEquipment({ canConfigure = true, displayEquipment, handleOpenEditEquipment, handleDeleteEquipment, handleRetireEquipment, handleCopyId }: {
@@ -10,6 +11,7 @@ export function FacilityEquipment({ canConfigure = true, displayEquipment, handl
   handleRetireEquipment: FacilityConfigModel["facilities"]["handleRetireEquipment"];
   handleCopyId: FacilityConfigModel["facilities"]["handleCopyId"];
 }) {
+  const text = useWorkflowText();
   return (
     <div className="space-y-4">
       {displayEquipment.length === 0 ? (
@@ -19,14 +21,17 @@ export function FacilityEquipment({ canConfigure = true, displayEquipment, handl
             className="mx-auto text-ink-tertiary"
           />
           <p>
-            Chưa có thiết bị máy móc nào được đăng ký cho cơ sở
-            này.
+            {text(
+              "Chưa có thiết bị máy móc nào được đăng ký cho cơ sở này.",
+              "No equipment has been registered for this facility yet.",
+            )}
           </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {displayEquipment.map((eq) => {
-            const isActive = eq.canRetire !== false;
+            const canRetire = eq.canRetire === true;
+            const inActiveUse = eq.canDelete === false && eq.canRetire === false;
             return (
               <div
                 key={eq.id}
@@ -45,10 +50,10 @@ export function FacilityEquipment({ canConfigure = true, displayEquipment, handl
                         <button
                           type="button"
                           onClick={() =>
-                            handleCopyId(eq.id, "Thiết bị")
+                            handleCopyId(eq.id, text("Thiết bị", "Equipment"))
                           }
                           className="inline-flex items-center gap-1 font-mono text-[10px] text-ink-tertiary hover:text-ink-primary"
-                          title="Bấm để sao chép UUID"
+                          title={text("Bấm để sao chép UUID", "Click to copy UUID")}
                         >
                           <span>{eq.id.slice(0, 8)}...</span>
                           <Copy size={10} />
@@ -57,15 +62,17 @@ export function FacilityEquipment({ canConfigure = true, displayEquipment, handl
                     </div>
 
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
-                        isActive
-                          ? "bg-functional-balanced-bg text-functional-balanced border-functional-balanced/30"
-                          : "bg-surface-overlay text-ink-tertiary border-ink-tertiary/20"
-                      }`}
+                      className="px-2 py-0.5 rounded-full text-[10px] font-bold border bg-functional-balanced-bg text-accent-primary border-functional-balanced-border/30"
+                      title={
+                        inActiveUse
+                          ? text(
+                              "Thiết bị đang gắn với bản nháp hoặc yêu cầu hiệu chỉnh đang mở",
+                              "Equipment is referenced by active drafts or pending corrections",
+                            )
+                          : undefined
+                      }
                     >
-                      {isActive
-                        ? "ĐANG VẬN HÀNH"
-                        : "NGỪNG HOẠT ĐỘNG"}
+                      {text("ĐANG HOẠT ĐỘNG", "ACTIVE")}
                     </span>
                   </div>
                 </div>
@@ -73,18 +80,19 @@ export function FacilityEquipment({ canConfigure = true, displayEquipment, handl
                 {/* Equipment Actions Footer */}
                 {canConfigure && (
                   <div className="pt-2 border-t border-ink-tertiary/10 flex items-center justify-between text-xs">
-                    {isActive && (
+                    {canRetire ? (
                       <button
                         type="button"
                         onClick={() => handleRetireEquipment(eq)}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 hover:text-amber-800 p-1 rounded hover:bg-amber-50"
-                        title="Ngừng vận hành thiết bị"
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 hover:text-amber-800 p-1 rounded hover:bg-amber-50 dark:text-accent-warning dark:hover:bg-surface-overlay"
+                        title={text("Ngừng vận hành thiết bị", "Retire equipment")}
                       >
                         <Power size={13} />
-                        <span>Ngừng vận hành</span>
+                        <span>{text("Ngừng vận hành", "Retire")}</span>
                       </button>
+                    ) : (
+                      <div />
                     )}
-                    {!isActive && <div />}
 
                     <div className="flex items-center gap-1">
                       {eq.canEdit !== false && (
@@ -92,7 +100,8 @@ export function FacilityEquipment({ canConfigure = true, displayEquipment, handl
                           type="button"
                           onClick={() => handleOpenEditEquipment(eq)}
                           className="p-1 rounded text-ink-tertiary hover:text-ink-primary hover:bg-surface-base transition-colors"
-                          title="Sửa thiết bị"
+                          title={text("Sửa thiết bị", "Edit equipment")}
+                          aria-label={text("Sửa thiết bị", "Edit equipment")}
                         >
                           <PencilSimple size={14} />
                         </button>
@@ -102,7 +111,8 @@ export function FacilityEquipment({ canConfigure = true, displayEquipment, handl
                           type="button"
                           onClick={() => handleDeleteEquipment(eq)}
                           className="p-1 rounded text-ink-tertiary hover:text-accent-danger hover:bg-surface-base transition-colors"
-                          title="Xóa thiết bị"
+                          title={text("Xóa thiết bị", "Delete equipment")}
+                          aria-label={text("Xóa thiết bị", "Delete equipment")}
                         >
                           <Trash size={14} />
                         </button>

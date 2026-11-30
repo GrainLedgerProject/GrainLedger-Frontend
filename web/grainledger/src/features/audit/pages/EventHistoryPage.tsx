@@ -739,7 +739,8 @@ export const EventHistoryPage: React.FC = () => {
                     type="button"
                     onClick={handleClearSearch}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-ink-tertiary hover:text-ink-primary transition-colors"
-                    title="Xóa tìm kiếm"
+                    aria-label={t("common.clearSearch", "Xóa tìm kiếm")}
+                    title={t("common.clearSearch", "Xóa tìm kiếm")}
                   >
                     <X size={14} />
                   </button>

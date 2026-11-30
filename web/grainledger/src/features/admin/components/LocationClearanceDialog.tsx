@@ -168,8 +168,16 @@ export function LocationClearanceDialog(props: FacilityConfigModel["clearance"])
               placeholder="VD: e2dcea67-87e8-4db4-a399-d81eb1e90730"
               className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
             />
+            {clearanceEvidenceId.trim() &&
+              !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(
+                clearanceEvidenceId.trim(),
+              ) && (
+                <p role="alert" className="text-[11px] text-accent-danger">
+                  Mã chứng cứ phải đúng định dạng UUID (8-4-4-4-12 ký tự hex).
+                </p>
+              )}
             <p className="text-[11px] text-ink-tertiary">
-              Tải tệp biên bản (nếu vị trí gắn chủ hàng) hoặc nhập UUID biên bản kiểm tra vệ sinh hợp lệ.
+              Ưu tiên tải tệp biên bản trực tiếp ở trên (khi vị trí gắn chủ hàng). Chỉ nhập UUID thủ công nếu bạn đã có mã chứng cứ hợp lệ từ hệ thống.
             </p>
           </div>
 

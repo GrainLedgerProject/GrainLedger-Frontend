@@ -1,4 +1,8 @@
+import { Link, useInRouterContext } from "react-router-dom";
 import { Globe, NotePencil, Plus } from "@phosphor-icons/react";
+import { useAuthStore } from "@/app/store/authStore";
+import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+import { catalogsPaths } from "../paths";
 import { field, button, primary, fieldLabel } from "./mrlStyles";
 import { MrlDialog } from "./MrlDialog";
 import { MrlAlerts } from "./MrlAlerts";
@@ -19,6 +23,17 @@ export function MrlVersionEditor(props: MrlWorkspaceModel["editorDialog"]) {
     editable,
     saveVersion,
   } = props;
+  const text = useWorkflowText();
+  const inRouter = useInRouterContext();
+  const user = useAuthStore((s) => s.user);
+  const canConfigureCatalogs = Boolean(
+    user?.role === "MILL_ADMIN" ||
+      user?.permissions.includes("catalogs.manage") ||
+      user?.permissions.includes("platform.configure"),
+  );
+  const missingCatalogs: string[] = [];
+  if (data && !data.markets.length) missingCatalogs.push(text("Thị trường", "Markets"));
+  if (data && !data.commodities.length) missingCatalogs.push(text("Hàng hóa", "Commodities"));
   return (
     <MrlDialog
       open={Boolean(editor)}
@@ -42,6 +57,41 @@ export function MrlVersionEditor(props: MrlWorkspaceModel["editorDialog"]) {
       className="w-[40rem]"
     >
       {<MrlAlerts error={error} notice={notice} />}
+      {missingCatalogs.length > 0 && (
+        <div
+          role="status"
+          className="rounded-xl border border-functional-stale-border/40 bg-functional-stale-bg p-3 text-xs text-accent-warning"
+        >
+          <p className="font-semibold">
+            {text(
+              `Danh mục bắt buộc đang trống: ${missingCatalogs.join(", ")}.`,
+              `Required catalogs are empty: ${missingCatalogs.join(", ")}.`,
+            )}
+          </p>
+          <p className="mt-1 text-ink-secondary">
+            {canConfigureCatalogs ? (
+              <>
+                {text("Vui lòng bổ sung tại ", "Please add them in ")}
+                {inRouter ? (
+                  <Link to={catalogsPaths.masterData} className="font-semibold text-accent-primary underline">
+                    {text("Danh mục chuẩn", "Master Data")}
+                  </Link>
+                ) : (
+                  <a href={catalogsPaths.masterData} className="font-semibold text-accent-primary underline">
+                    {text("Danh mục chuẩn", "Master Data")}
+                  </a>
+                )}
+                .
+              </>
+            ) : (
+              text(
+                "Vui lòng liên hệ quản trị viên để cấu hình thị trường/hàng hóa trước khi tạo bảng MRL.",
+                "Please contact an administrator to configure markets and commodities first.",
+              )
+            )}
+          </p>
+        </div>
+      )}
       <form onSubmit={saveVersion} className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={fieldLabel}>

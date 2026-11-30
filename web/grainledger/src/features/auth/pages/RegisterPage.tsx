@@ -22,6 +22,7 @@ import {
   type RegistrationPendingDto,
   type SessionUserDto,
 } from "@/api/auth";
+import { localizeAuthError } from "../utils/localizeAuthError";
 import { useUiStore } from "@/app/store/uiStore";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
@@ -76,7 +77,18 @@ export function RegisterPage() {
         );
       }
     } catch (cause) {
-      setError(cause);
+      setError(
+        new Error(
+          localizeAuthError(
+            cause,
+            language,
+            text(
+              "Không thể hoàn tất đăng ký. Vui lòng thử lại.",
+              "Could not complete registration. Please try again.",
+            ),
+          ),
+        ),
+      );
     } finally {
       setPending(false);
     }
@@ -97,7 +109,18 @@ export function RegisterPage() {
       setOtp("");
       setResent(true);
     } catch (cause) {
-      setError(cause);
+      setError(
+        new Error(
+          localizeAuthError(
+            cause,
+            language,
+            text(
+              "Không thể gửi lại mã xác nhận. Vui lòng thử lại.",
+              "Could not resend verification code. Please try again.",
+            ),
+          ),
+        ),
+      );
     } finally {
       setPending(false);
     }

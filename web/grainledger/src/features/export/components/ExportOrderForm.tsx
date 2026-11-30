@@ -1,10 +1,13 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { Link, useInRouterContext } from "react-router-dom";
 import { Decimal } from "@/shared/utils/decimalMass";
 import {
   exportEndpoints,
   type CreateExportOrderRequest,
   type ExportLimitInput,
 } from "@/api/exports";
+import { useAuthStore } from "@/app/store/authStore";
+import { catalogsPaths } from "@/features/catalogs/paths";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { useExportCommand } from "../hooks/useExportCommand";
@@ -43,6 +46,13 @@ export function ExportOrderForm({
   onBusyChange?: (busy: boolean) => void;
 }) {
   const text = useWorkflowText();
+  const inRouter = useInRouterContext();
+  const user = useAuthStore((s) => s.user);
+  const canConfigureCatalogs = Boolean(
+    user?.role === "MILL_ADMIN" ||
+      user?.permissions.includes("catalogs.manage") ||
+      user?.permissions.includes("platform.configure"),
+  );
   const uid = useId();
   const [selectedCommodityId, setSelectedCommodityId] = useState("");
   const [requiredRiceVarietyId, setRequiredRiceVarietyId] = useState("");
@@ -173,6 +183,52 @@ export function ExportOrderForm({
       </div>
 
       <Feedback pending={catalogs.isPending} error={catalogs.error} />
+
+      {catalogs.data && (() => {
+        const missingCatalogs: string[] = [];
+        if (!catalogs.data.markets.length) missingCatalogs.push(text("Thị trường", "Markets"));
+        if (!catalogs.data.commodities.length) missingCatalogs.push(text("Hàng hóa", "Commodities"));
+        if (!catalogs.data.units.length) missingCatalogs.push(text("Đơn vị khối lượng", "Mass units"));
+        if (!catalogs.data.attributes.length) missingCatalogs.push(text("Chỉ tiêu chất lượng", "Quality attributes"));
+        if (isRiceVarietyRequired && !catalogs.data.riceVarieties.length) {
+          missingCatalogs.push(text("Giống lúa", "Rice varieties"));
+        }
+        return missingCatalogs.length > 0 ? (
+          <div
+            role="status"
+            className="rounded-xl border border-functional-stale-border/40 bg-functional-stale-bg p-3.5 text-xs text-accent-warning"
+          >
+            <p className="font-semibold">
+              {text(
+                `Chưa có dữ liệu danh mục bắt buộc: ${missingCatalogs.join(", ")}.`,
+                `Missing required master data: ${missingCatalogs.join(", ")}.`,
+              )}
+            </p>
+            <p className="mt-1 text-ink-secondary">
+              {canConfigureCatalogs ? (
+                <>
+                  {text("Vui lòng thiết lập tại ", "Please configure them in ")}
+                  {inRouter ? (
+                    <Link to={catalogsPaths.masterData} className="font-semibold text-accent-primary underline">
+                      {text("Danh mục chuẩn", "Master Data")}
+                    </Link>
+                  ) : (
+                    <a href={catalogsPaths.masterData} className="font-semibold text-accent-primary underline">
+                      {text("Danh mục chuẩn", "Master Data")}
+                    </a>
+                  )}
+                  .
+                </>
+              ) : (
+                text(
+                  "Vui lòng liên hệ quản trị viên để cấu hình các danh mục chuẩn còn thiếu trước khi tạo đơn.",
+                  "Please contact an administrator to configure the missing master data catalogs before creating an order.",
+                )
+              )}
+            </p>
+          </div>
+        ) : null;
+      })()}
 
       {catalogs.data && (
         <form

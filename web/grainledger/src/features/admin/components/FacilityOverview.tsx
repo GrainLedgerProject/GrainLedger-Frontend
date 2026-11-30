@@ -1,7 +1,9 @@
 import { ArrowsClockwise, Buildings, CheckCircle, MagnifyingGlass, Warehouse, WarningCircle, Wrench } from "@phosphor-icons/react";
+import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import type { FacilityConfigModel } from "../hooks/useFacilityConfig";
 
 export function FacilityOverview(props: FacilityConfigModel["overview"]) {
+  const text = useWorkflowText();
   const {
     t,
     canConfigure,
@@ -53,7 +55,7 @@ export function FacilityOverview(props: FacilityConfigModel["overview"]) {
           </button>
           {!canConfigure && (
             <span className="inline-flex items-center px-3 py-1.5 rounded-full border border-ink-tertiary/20 bg-surface-raised text-ink-secondary font-semibold text-xs">
-              Chế độ chỉ đọc (platform.read)
+              {text("Chế độ chỉ đọc (platform.read)", "Read-only mode (platform.read)")}
             </span>
           )}
           {canConfigure && (
@@ -63,7 +65,7 @@ export function FacilityOverview(props: FacilityConfigModel["overview"]) {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-accent-primary text-white font-semibold text-xs hover:bg-accent-primary-dim transition-all shadow-xs disabled:opacity-50"
             >
               <Buildings size={15} />
-              <span>Thêm Nhà máy</span>
+              <span>{t("admin.facilities.addFacility", text("Thêm Nhà máy", "Add Facility"))}</span>
             </button>
           )}
           {/* <button

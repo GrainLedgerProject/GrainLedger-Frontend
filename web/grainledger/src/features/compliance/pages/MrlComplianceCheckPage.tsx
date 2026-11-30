@@ -3,17 +3,18 @@ import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuthStore } from "@/app/store/authStore";
 import { LabReportEditor } from "../components/LabReportEditor";
-import { DeleteLabReportDialog, LabReportConfirmation } from "../components/LabReportDraftActions";
+import {
+  DeleteLabReportDialog,
+  LabReportConfirmation,
+} from "../components/LabReportDraftActions";
 import { compliancePaths, labResultPath } from "../paths";
 import { fieldPaths, sourceLotPath } from "@/features/field/paths";
 import { riskPaths } from "@/features/risk/paths";
-import {
-  labReportEndpoints,
-  type LabReportResponse,
-} from "@/api/compliance";
+import { labReportEndpoints, type LabReportResponse } from "@/api/compliance";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { Modal } from "@/shared/ui/Modal";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
+import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import {
   TestTube,
   ShieldCheck,
@@ -75,17 +76,35 @@ function parseReports(value: unknown): {
 export const MrlComplianceCheckPage: React.FC = () => {
   const { id } = useParams<{ id?: string }>();
   const { t } = useTranslation();
+  const text = useWorkflowText();
   const navigate = useNavigate();
-  const canWrite = useAuthStore(state => state.user?.permissions.includes("lab.write") ?? false);
-  const canReadFarms = useAuthStore(state =>
-    state.user?.permissions.some(p => p === "farms.read" || p === "farms.write") ?? false,
+  const canWrite = useAuthStore(
+    (state) => state.user?.permissions.includes("lab.write") ?? false,
   );
-  const canReadStock = useAuthStore(state =>
-    state.user?.permissions.some(p => p === "lots.read.tenant" || p === "lots.read.all" || p === "lots.read.facility") ?? false,
+  const canReadFarms = useAuthStore(
+    (state) =>
+      state.user?.permissions.some(
+        (p) => p === "farms.read" || p === "farms.write",
+      ) ?? false,
   );
-  const canSelectEvidence = useAuthStore(state => state.user?.permissions.includes("residue.evidence.manage") ?? false);
-  const canTrace = useAuthStore(state =>
-    state.user?.permissions.some(p => p === "trace.read.tenant" || p === "trace.read.all") ?? false,
+  const canReadStock = useAuthStore(
+    (state) =>
+      state.user?.permissions.some(
+        (p) =>
+          p === "lots.read.tenant" ||
+          p === "lots.read.all" ||
+          p === "lots.read.facility",
+      ) ?? false,
+  );
+  const canSelectEvidence = useAuthStore(
+    (state) =>
+      state.user?.permissions.includes("residue.evidence.manage") ?? false,
+  );
+  const canTrace = useAuthStore(
+    (state) =>
+      state.user?.permissions.some(
+        (p) => p === "trace.read.tenant" || p === "trace.read.all",
+      ) ?? false,
   );
 
   const [reports, setReports] = useState<LabReportItem[]>([]);
@@ -114,7 +133,9 @@ export const MrlComplianceCheckPage: React.FC = () => {
     return () => clearTimeout(timer);
   }, [searchTerm]);
 
-  const [editor, setEditor] = useState<{ report: LabReportItem | null } | null>(null);
+  const [editor, setEditor] = useState<{ report: LabReportItem | null } | null>(
+    null,
+  );
   const [deleting, setDeleting] = useState<LabReportItem | null>(null);
 
   // Fetch reports
@@ -167,8 +188,12 @@ export const MrlComplianceCheckPage: React.FC = () => {
 
   // KPI counts
   const kpiTotal = reports.length;
-  const kpiCompliant = reports.filter((r) => isCompliantStatus(r.assessmentStatus)).length;
-  const kpiNonCompliant = reports.filter((r) => isNonCompliantStatus(r.assessmentStatus)).length;
+  const kpiCompliant = reports.filter((r) =>
+    isCompliantStatus(r.assessmentStatus),
+  ).length;
+  const kpiNonCompliant = reports.filter((r) =>
+    isNonCompliantStatus(r.assessmentStatus),
+  ).length;
   const kpiPending = reports.filter(
     (r) =>
       !isConfirmed(r) &&
@@ -190,8 +215,10 @@ export const MrlComplianceCheckPage: React.FC = () => {
 
       const matchAssessment =
         assessmentFilter === "ALL" ||
-        (assessmentFilter === "COMPLIANT" && isCompliantStatus(report.assessmentStatus)) ||
-        (assessmentFilter === "NON_COMPLIANT" && isNonCompliantStatus(report.assessmentStatus)) ||
+        (assessmentFilter === "COMPLIANT" &&
+          isCompliantStatus(report.assessmentStatus)) ||
+        (assessmentFilter === "NON_COMPLIANT" &&
+          isNonCompliantStatus(report.assessmentStatus)) ||
         (assessmentFilter === "PENDING" &&
           !isCompliantStatus(report.assessmentStatus) &&
           !isNonCompliantStatus(report.assessmentStatus));
@@ -225,13 +252,21 @@ export const MrlComplianceCheckPage: React.FC = () => {
     }
   };
 
-  const getStatusBadge = (statusStr?: string | null) => {
+  const getStatusBadge = (
+    statusStr?: string | null,
+    scopeHint?: string | null,
+  ) => {
     const upper = statusStr?.toUpperCase() || "";
     if (isCompliantStatus(upper)) {
+      const baseLabel = t(
+        "compliance.mrl.compliant",
+        "ĐẠT MRL THEO PHẠM VI ĐÁNH GIÁ",
+      );
+      const trimmedScope = scopeHint?.trim();
       return (
         <StatusBadge
           status="COMPLIANT"
-          label={t("compliance.mrl.compliant", "ĐẠT CHUẨN XUẤT KHẨU")}
+          label={trimmedScope ? `${baseLabel} (${trimmedScope})` : baseLabel}
         />
       );
     }
@@ -247,7 +282,10 @@ export const MrlComplianceCheckPage: React.FC = () => {
       return (
         <StatusBadge
           status="PENDING"
-          label={t("compliance.mrl.warningMargin", "CẢNH BÁO - TIỆM CẬN BIÊN AN TOÀN")}
+          label={t(
+            "compliance.mrl.warningMargin",
+            "CẢNH BÁO - TIỆM CẬN BIÊN AN TOÀN",
+          )}
         />
       );
     }
@@ -316,14 +354,16 @@ export const MrlComplianceCheckPage: React.FC = () => {
               className={loading ? "motion-safe:animate-spin" : undefined}
             />
           </button>
-          {canWrite && <button
-            type="button"
-            onClick={() => setEditor({ report: null })}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-accent-primary text-white font-semibold text-xs hover:bg-accent-primary-dim transition-all shadow-xs"
-          >
-            <Plus size={16} weight="bold" />
-            <span>{t("compliance.mrl.newReport", "Nhập Báo Cáo Mới")}</span>
-          </button>}
+          {canWrite && (
+            <button
+              type="button"
+              onClick={() => setEditor({ report: null })}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-accent-primary text-white font-semibold text-xs hover:bg-accent-primary-dim transition-all shadow-xs"
+            >
+              <Plus size={16} weight="bold" />
+              <span>{t("compliance.mrl.newReport", "Nhập Báo Cáo Mới")}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -365,7 +405,10 @@ export const MrlComplianceCheckPage: React.FC = () => {
             {kpiCompliant}
           </div>
           <span className="text-[11px] text-ink-tertiary">
-            Đủ điều kiện xuất khẩu sang EU / Mỹ
+            {text(
+              "Trong giới hạn MRL theo thị trường và phạm vi đã đánh giá",
+              "Within MRL limits for the assessed market and scope",
+            )}
           </span>
         </div>
 
@@ -420,7 +463,8 @@ export const MrlComplianceCheckPage: React.FC = () => {
                 type="button"
                 onClick={() => setSearchTerm("")}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-ink-tertiary hover:text-ink-primary transition-colors"
-                title="Xóa tìm kiếm"
+                aria-label={text("Xóa tìm kiếm", "Clear search")}
+                title={text("Xóa tìm kiếm", "Clear search")}
               >
                 <X size={14} />
               </button>
@@ -552,7 +596,10 @@ export const MrlComplianceCheckPage: React.FC = () => {
                     <Tag size={13} className="text-ink-tertiary shrink-0" />
                     <span className="truncate">
                       {report.statedStandard?.trim() ||
-                        t("compliance.mrl.noStatedStandard", "Chưa nêu tiêu chuẩn")}
+                        t(
+                          "compliance.mrl.noStatedStandard",
+                          "Chưa nêu tiêu chuẩn",
+                        )}
                     </span>
                   </div>
                 </div>
@@ -638,10 +685,16 @@ export const MrlComplianceCheckPage: React.FC = () => {
                     </td>
                     <td className="py-3.5 px-4 text-ink-secondary max-w-[200px] truncate">
                       {report.statedStandard?.trim() ||
-                        t("compliance.mrl.noStatedStandard", "Chưa nêu tiêu chuẩn")}
+                        t(
+                          "compliance.mrl.noStatedStandard",
+                          "Chưa nêu tiêu chuẩn",
+                        )}
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
-                      {getStatusBadge(report.assessmentStatus)}
+                      {getStatusBadge(
+                        report.assessmentStatus,
+                        report.statedStandard,
+                      )}
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       {isConfirmed(report) ? (
@@ -689,7 +742,7 @@ export const MrlComplianceCheckPage: React.FC = () => {
 
       {/* Pagination Bar */}
       {!id && (
-        <div className="p-4 border-t border-ink-tertiary/15 flex items-center justify-between text-xs bg-surface-raised/40 rounded-2xl border border-ink-tertiary/20">
+        <div className="p-4 border-t border-ink-tertiary/15 flex items-center justify-between text-xs bg-surface-raised/40 rounded-2xl border">
           <span className="text-ink-secondary">
             {t("common.page", "Trang")}{" "}
             <strong className="text-ink-primary">{page}</strong>
@@ -778,7 +831,10 @@ export const MrlComplianceCheckPage: React.FC = () => {
                   </span>
                   <span className="font-medium text-ink-primary">
                     {selectedReport.statedStandard?.trim() ||
-                      t("compliance.mrl.noStatedStandard", "Chưa nêu tiêu chuẩn")}
+                      t(
+                        "compliance.mrl.noStatedStandard",
+                        "Chưa nêu tiêu chuẩn",
+                      )}
                   </span>
                 </div>
               </div>
@@ -828,13 +884,17 @@ export const MrlComplianceCheckPage: React.FC = () => {
                 </div>
 
                 <div className="space-y-3">
-                  {selectedReport.resultSets && selectedReport.resultSets.length > 0 ? (
+                  {selectedReport.resultSets &&
+                  selectedReport.resultSets.length > 0 ? (
                     selectedReport.resultSets.map((rs, rsIdx) => {
-                      const sampleId = rs.confirmedSampleId ?? rs.sampleId ?? "";
+                      const sampleId =
+                        rs.confirmedSampleId ?? rs.sampleId ?? "";
                       const sampleTargetPath = canReadFarms
                         ? `${fieldPaths.samples}?sampleId=${encodeURIComponent(sampleId)}`
                         : `${compliancePaths.samples}?sampleId=${encodeURIComponent(sampleId)}`;
-                      const sourceLotTargetPath = sourceLotPath(rs.sourceLotId ?? "");
+                      const sourceLotTargetPath = sourceLotPath(
+                        rs.sourceLotId ?? "",
+                      );
                       return (
                         <div
                           key={rs.id || rsIdx}
@@ -843,19 +903,30 @@ export const MrlComplianceCheckPage: React.FC = () => {
                           <div className="p-3 bg-surface-raised/60 dark:bg-surface-overlay/40 border-b border-ink-tertiary/15 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                             <div className="space-y-1">
                               <div className="font-bold text-ink-primary">
-                                Phần mẫu #{rsIdx + 1} · {rs.sectionReference || "Bảng phân tích chính"}
+                                Phần mẫu #{rsIdx + 1} ·{" "}
+                                {rs.sectionReference || "Bảng phân tích chính"}
                               </div>
                               <div className="flex flex-wrap gap-2 text-ink-secondary">
                                 <span>
-                                  Mã mẫu in: <strong className="font-mono text-ink-primary">{rs.statedSampleCode?.trim() || "—"}</strong>
+                                  Mã mẫu in:{" "}
+                                  <strong className="font-mono text-ink-primary">
+                                    {rs.statedSampleCode?.trim() || "—"}
+                                  </strong>
                                 </span>
                                 <span>·</span>
                                 <span>
-                                  Niêm chì: <strong className="font-mono text-ink-primary">{rs.statedSealCode?.trim() || "—"}</strong>
+                                  Niêm chì:{" "}
+                                  <strong className="font-mono text-ink-primary">
+                                    {rs.statedSealCode?.trim() || "—"}
+                                  </strong>
                                 </span>
                                 <span>·</span>
                                 <span>
-                                  Mã Lab: <strong className="font-mono text-ink-primary">{rs.laboratorySampleReference?.trim() || "—"}</strong>
+                                  Mã Lab:{" "}
+                                  <strong className="font-mono text-ink-primary">
+                                    {rs.laboratorySampleReference?.trim() ||
+                                      "—"}
+                                  </strong>
                                 </span>
                               </div>
                             </div>
@@ -866,22 +937,29 @@ export const MrlComplianceCheckPage: React.FC = () => {
                                   onClick={() => setSelectedReport(null)}
                                   className="inline-flex items-center gap-1 rounded-lg border border-accent-primary/30 bg-accent-primary/10 px-2.5 py-1 font-semibold text-accent-primary hover:bg-accent-primary/20"
                                 >
-                                  ✓ Mẫu xác nhận {rs.statedSampleCode?.trim() || rs.confirmedSampleId.slice(0, 8)} ↗
+                                  ✓ Mẫu xác nhận{" "}
+                                  {rs.statedSampleCode?.trim() ||
+                                    rs.confirmedSampleId.slice(0, 8)}{" "}
+                                  ↗
                                 </Link>
                               ) : (
                                 <span className="rounded-full bg-functional-stale-bg px-2.5 py-0.5 font-semibold text-accent-warning">
-                                  Chưa gán mẫu · {rs.statedSampleCode?.trim() || rs.sampleId || "chưa ghi"}
+                                  Chưa gán mẫu ·{" "}
+                                  {rs.statedSampleCode?.trim() ||
+                                    rs.sampleId ||
+                                    "chưa ghi"}
                                 </span>
                               )}
-                              {rs.sourceLotId && (canReadFarms || canReadStock) && (
-                                <Link
-                                  to={sourceLotTargetPath}
-                                  onClick={() => setSelectedReport(null)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-ink-tertiary/20 bg-surface-base px-2.5 py-1 font-semibold text-ink-primary hover:bg-surface-raised"
-                                >
-                                  Lô nguồn ↗
-                                </Link>
-                              )}
+                              {rs.sourceLotId &&
+                                (canReadFarms || canReadStock) && (
+                                  <Link
+                                    to={sourceLotTargetPath}
+                                    onClick={() => setSelectedReport(null)}
+                                    className="inline-flex items-center gap-1 rounded-lg border border-ink-tertiary/20 bg-surface-base px-2.5 py-1 font-semibold text-ink-primary hover:bg-surface-raised"
+                                  >
+                                    Lô nguồn ↗
+                                  </Link>
+                                )}
                             </div>
                           </div>
 
@@ -889,11 +967,21 @@ export const MrlComplianceCheckPage: React.FC = () => {
                             <table className="w-full text-left text-xs border-collapse">
                               <thead>
                                 <tr className="bg-surface-raised dark:bg-surface-overlay border-b border-ink-tertiary/15 text-ink-secondary font-semibold uppercase text-[11px]">
-                                  <th className="py-2.5 px-3">Hoạt chất / Chỉ tiêu</th>
-                                  <th className="py-2.5 px-3">Nồng độ đo được</th>
+                                  <th className="py-2.5 px-3">
+                                    Hoạt chất / Chỉ tiêu
+                                  </th>
+                                  <th className="py-2.5 px-3">
+                                    Nồng độ đo được
+                                  </th>
                                   <th className="py-2.5 px-3">Giới hạn LOQ</th>
-                                  <th className="py-2.5 px-3">Phương pháp thử</th>
-                                  {canTrace && <th className="py-2.5 px-3 text-right">Truy vết</th>}
+                                  <th className="py-2.5 px-3">
+                                    Phương pháp thử
+                                  </th>
+                                  {canTrace && (
+                                    <th className="py-2.5 px-3 text-right">
+                                      Truy vết
+                                    </th>
+                                  )}
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-ink-tertiary/10">
@@ -908,7 +996,8 @@ export const MrlComplianceCheckPage: React.FC = () => {
                                     <td className="py-2.5 px-3 font-mono font-bold text-accent-primary">
                                       {res.numericValue
                                         ? `${res.numericValue} ${res.unit ?? ""}`
-                                        : res.originalResultText || "Chưa có kết quả"}
+                                        : res.originalResultText ||
+                                          "Chưa có kết quả"}
                                     </td>
                                     <td className="py-2.5 px-3 font-mono text-ink-secondary">
                                       {res.loq ?? "Chưa có dữ liệu"}
@@ -922,13 +1011,17 @@ export const MrlComplianceCheckPage: React.FC = () => {
                                         rs.confirmedSampleId ? (
                                           <Link
                                             to={`${riskPaths.traceback}?reportId=${encodeURIComponent(selectedReport.id)}&resultId=${encodeURIComponent(res.id)}`}
-                                            onClick={() => setSelectedReport(null)}
+                                            onClick={() =>
+                                              setSelectedReport(null)
+                                            }
                                             className="inline-flex items-center gap-1 rounded-lg border border-accent-primary/30 bg-accent-primary/10 px-2.5 py-1 text-[11px] font-semibold text-accent-primary hover:bg-accent-primary/20 transition-colors"
                                           >
                                             <span>Truy xuôi từ kết quả</span>
                                           </Link>
                                         ) : (
-                                          <span className="text-ink-tertiary">—</span>
+                                          <span className="text-ink-tertiary">
+                                            —
+                                          </span>
                                         )}
                                       </td>
                                     )}
@@ -966,7 +1059,8 @@ export const MrlComplianceCheckPage: React.FC = () => {
                   selectedReport.residueBindings.length > 0 && (
                     <div className="mt-3 p-3.5 rounded-xl border border-ink-tertiary/15 bg-surface-raised/50 space-y-2 text-xs">
                       <div className="font-bold text-ink-primary">
-                        Liên kết quy tắc dư lượng sau xác nhận ({selectedReport.residueBindings.length})
+                        Liên kết quy tắc dư lượng sau xác nhận (
+                        {selectedReport.residueBindings.length})
                       </div>
                       <ul className="space-y-1.5">
                         {selectedReport.residueBindings.map((binding) => (
@@ -984,7 +1078,8 @@ export const MrlComplianceCheckPage: React.FC = () => {
                               label={
                                 binding.published
                                   ? "Đã áp dụng quy tắc"
-                                  : binding.reasons?.join(", ") || "Chưa áp dụng"
+                                  : binding.reasons?.join(", ") ||
+                                    "Chưa áp dụng"
                               }
                             />
                           </li>
@@ -993,42 +1088,83 @@ export const MrlComplianceCheckPage: React.FC = () => {
                     </div>
                   )}
 
-                {selectedReport.relatedReports && selectedReport.relatedReports.length > 0 && (
-                  <div className="mt-3 p-3.5 rounded-xl border border-ink-tertiary/15 bg-surface-raised/50 space-y-1.5 text-xs">
-                    <div className="font-bold text-ink-primary">
-                      Báo cáo liên quan ({selectedReport.relatedReports.length})
-                    </div>
-                    <ul className="space-y-1">
-                      {selectedReport.relatedReports.map((rel) => (
-                        <li key={rel.id} className="flex flex-wrap items-center gap-2">
-                          <Link
-                            to={labResultPath(rel.id)}
-                            className="font-mono font-semibold text-accent-primary underline"
+                {selectedReport.relatedReports &&
+                  selectedReport.relatedReports.length > 0 && (
+                    <div className="mt-3 p-3.5 rounded-xl border border-ink-tertiary/15 bg-surface-raised/50 space-y-1.5 text-xs">
+                      <div className="font-bold text-ink-primary">
+                        Báo cáo liên quan (
+                        {selectedReport.relatedReports.length})
+                      </div>
+                      <ul className="space-y-1">
+                        {selectedReport.relatedReports.map((rel) => (
+                          <li
+                            key={rel.id}
+                            className="flex flex-wrap items-center gap-2"
                           >
-                            {rel.reportKind} · {rel.id}
-                          </Link>
-                          {rel.relationshipReason && (
-                            <span className="text-ink-secondary">
-                              — {rel.relationshipReason}
-                            </span>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+                            <Link
+                              to={labResultPath(rel.id)}
+                              className="font-mono font-semibold text-accent-primary underline"
+                            >
+                              {rel.reportKind} · {rel.id}
+                            </Link>
+                            {rel.relationshipReason && (
+                              <span className="text-ink-secondary">
+                                — {rel.relationshipReason}
+                              </span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
               </div>
 
-              {canWrite && !isConfirmed(selectedReport) && ["UNRESOLVED", "PENDING_REVIEW"].includes(selectedReport.status) && <>
-                <div className="gl-workflow flex flex-wrap gap-2">
-                  <button type="button" onClick={() => setEditor({ report: selectedReport })}>{t("workflows.lab.edit")}</button>
-                  <button type="button" className="!text-accent-danger" onClick={() => setDeleting(selectedReport)}>{t("workflows.lab.delete")}</button>
-                </div>
-                {!!selectedReport.resultSets.length && <LabReportConfirmation key={selectedReport.id} report={selectedReport} onSaved={report => { setSelectedReport(report); setSuccessMsg(t("workflows.lab.confirmed")); handleRefresh(); }} />}
-              </>}
-              {canSelectEvidence && isConfirmed(selectedReport) && <Link className="font-semibold text-accent-primary underline" to={compliancePaths.residueEvidence + "?report=" + encodeURIComponent(selectedReport.id)}>
-                {t("workflows.residue.selection")}
-              </Link>}
+              {canWrite &&
+                !isConfirmed(selectedReport) &&
+                ["UNRESOLVED", "PENDING_REVIEW"].includes(
+                  selectedReport.status,
+                ) && (
+                  <>
+                    <div className="gl-workflow flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditor({ report: selectedReport })}
+                      >
+                        {t("workflows.lab.edit")}
+                      </button>
+                      <button
+                        type="button"
+                        className="!text-accent-danger"
+                        onClick={() => setDeleting(selectedReport)}
+                      >
+                        {t("workflows.lab.delete")}
+                      </button>
+                    </div>
+                    {!!selectedReport.resultSets.length && (
+                      <LabReportConfirmation
+                        key={selectedReport.id}
+                        report={selectedReport}
+                        onSaved={(report) => {
+                          setSelectedReport(report);
+                          setSuccessMsg(t("workflows.lab.confirmed"));
+                          handleRefresh();
+                        }}
+                      />
+                    )}
+                  </>
+                )}
+              {canSelectEvidence && isConfirmed(selectedReport) && (
+                <Link
+                  className="font-semibold text-accent-primary underline"
+                  to={
+                    compliancePaths.residueEvidence +
+                    "?report=" +
+                    encodeURIComponent(selectedReport.id)
+                  }
+                >
+                  {t("workflows.residue.selection")}
+                </Link>
+              )}
 
               <div className="pt-3 border-t border-ink-tertiary/15 flex justify-end">
                 <button
@@ -1044,20 +1180,34 @@ export const MrlComplianceCheckPage: React.FC = () => {
         )}
       </Modal>
 
-      {editor && <LabReportEditor key={editor.report?.id ?? "new"} report={editor.report} onClose={() => setEditor(null)} onSaved={report => {
-        setEditor(null);
-        setSelectedReport(report);
-        setSuccessMsg(t("workflows.lab.savedDraft"));
-        handleRefresh();
-        if (id && id !== report.id) navigate(labResultPath(report.id), { replace: true });
-      }} />}
-      {deleting && <DeleteLabReportDialog report={deleting} onClose={() => setDeleting(null)} onSaved={() => {
-        setDeleting(null);
-        setSelectedReport(null);
-        setSuccessMsg(t("workflows.lab.deleted"));
-        handleRefresh();
-        if (id) navigate(compliancePaths.results, { replace: true });
-      }} />}
+      {editor && (
+        <LabReportEditor
+          key={editor.report?.id ?? "new"}
+          report={editor.report}
+          onClose={() => setEditor(null)}
+          onSaved={(report) => {
+            setEditor(null);
+            setSelectedReport(report);
+            setSuccessMsg(t("workflows.lab.savedDraft"));
+            handleRefresh();
+            if (id && id !== report.id)
+              navigate(labResultPath(report.id), { replace: true });
+          }}
+        />
+      )}
+      {deleting && (
+        <DeleteLabReportDialog
+          report={deleting}
+          onClose={() => setDeleting(null)}
+          onSaved={() => {
+            setDeleting(null);
+            setSelectedReport(null);
+            setSuccessMsg(t("workflows.lab.deleted"));
+            handleRefresh();
+            if (id) navigate(compliancePaths.results, { replace: true });
+          }}
+        />
+      )}
     </div>
   );
 };

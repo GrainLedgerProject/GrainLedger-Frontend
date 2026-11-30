@@ -1,4 +1,5 @@
 import { GrainLoader } from "@/shared/ui/GrainLoader";
+import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { Buildings, Copy, PencilSimple, Plus, Scales, Trash, Warehouse, Wrench } from "@phosphor-icons/react";
 import { FacilityLocations } from "./FacilityLocations";
 import { FacilityEquipment } from "./FacilityEquipment";
@@ -6,6 +7,7 @@ import { FacilityPolicies } from "./FacilityPolicies";
 import type { FacilityConfigModel } from "../hooks/useFacilityConfig";
 
 export function FacilityList(props: FacilityConfigModel["facilities"]) {
+  const text = useWorkflowText();
   const {
     canConfigure,
     locations,
@@ -33,18 +35,32 @@ export function FacilityList(props: FacilityConfigModel["facilities"]) {
     <>
       {loading ? (
         <div className="py-20 flex justify-center">
-          <GrainLoader label="Đang kiểm tra sơ đồ cơ sở & vị trí lưu trữ từ sổ cái..." />
+          <GrainLoader
+            label={text(
+              "Đang kiểm tra sơ đồ cơ sở & vị trí lưu trữ từ sổ cái...",
+              "Loading facilities and storage locations from ledger...",
+            )}
+          />
         </div>
       ) : filteredFacilities.length === 0 ? (
         <div className="p-12 text-center rounded-2xl bg-surface-base border border-dashed border-ink-tertiary/25 text-ink-secondary text-sm space-y-3">
           <Buildings size={36} className="mx-auto text-ink-tertiary" />
           <p className="font-semibold text-ink-primary">
-            Chưa có cơ sở nhà máy nào được ghi nhận
+            {text(
+              "Chưa có cơ sở nhà máy nào được ghi nhận",
+              "No facilities recorded yet",
+            )}
           </p>
           <p className="text-xs max-w-md mx-auto">
             {canConfigure
-              ? "Hệ thống chưa tìm thấy cơ sở nhà máy nào trong cấu hình sổ cái. Bấm nút \"Thêm Nhà máy\" phía trên để bắt đầu thiết lập."
-              : "Hệ thống chưa tìm thấy cơ sở nhà máy nào trong cấu hình sổ cái."}
+              ? text(
+                  'Hệ thống chưa tìm thấy cơ sở nhà máy nào trong cấu hình sổ cái. Bấm nút "Thêm Nhà máy" phía trên để bắt đầu thiết lập.',
+                  'No facilities were found in ledger setup. Click "Add Facility" above to start configuring.',
+                )
+              : text(
+                  "Hệ thống chưa tìm thấy cơ sở nhà máy nào trong cấu hình sổ cái.",
+                  "No facilities were found in ledger setup.",
+                )}
           </p>
           {canConfigure && (
             <button
@@ -53,7 +69,7 @@ export function FacilityList(props: FacilityConfigModel["facilities"]) {
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent-primary text-white text-xs font-semibold hover:bg-accent-primary-dim transition-colors"
             >
               <Plus size={14} weight="bold" />
-              <span>Thêm Nhà máy Đầu tiên</span>
+              <span>{text("Thêm Nhà máy Đầu tiên", "Add First Facility")}</span>
             </button>
           )}
         </div>

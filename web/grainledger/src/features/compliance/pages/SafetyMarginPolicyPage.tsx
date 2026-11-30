@@ -273,6 +273,10 @@ function MarketPolicyEditor({
     },
   });
 
+  const [effectiveFromValue, setEffectiveFromValue] = useState("");
+  const [effectiveToValue, setEffectiveToValue] = useState("");
+  const [dateRangeError, setDateRangeError] = useState("");
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!marketId || !commodityId || publish.isPending) return;
@@ -280,6 +284,16 @@ function MarketPolicyEditor({
     const value = (name: string) => String(data.get(name) ?? "").trim();
     const effectiveFrom = value("effectiveFrom");
     const effectiveTo = value("effectiveTo");
+    if (effectiveFrom && effectiveTo && Date.parse(effectiveTo) <= Date.parse(effectiveFrom)) {
+      setDateRangeError(
+        text(
+          "Thời điểm kết thúc hiệu lực phải sau thời điểm bắt đầu hiệu lực.",
+          "Effective until must be later than effective from.",
+        ),
+      );
+      return;
+    }
+    setDateRangeError("");
     publish.mutate({
       id: crypto.randomUUID(),
       marketId,
@@ -467,11 +481,35 @@ function MarketPolicyEditor({
                 </label>
                 <label>
                   <span>{text("Hiệu lực từ", "Effective from")} *</span>
-                  <input name="effectiveFrom" type="datetime-local" required />
+                  <input
+                    name="effectiveFrom"
+                    type="datetime-local"
+                    required
+                    value={effectiveFromValue}
+                    onChange={(e) => {
+                      setEffectiveFromValue(e.target.value);
+                      setDateRangeError("");
+                    }}
+                  />
                 </label>
                 <label>
                   <span>{text("Hiệu lực đến", "Effective until")}</span>
-                  <input name="effectiveTo" type="datetime-local" />
+                  <input
+                    name="effectiveTo"
+                    type="datetime-local"
+                    min={effectiveFromValue || undefined}
+                    aria-invalid={dateRangeError ? "true" : undefined}
+                    value={effectiveToValue}
+                    onChange={(e) => {
+                      setEffectiveToValue(e.target.value);
+                      setDateRangeError("");
+                    }}
+                  />
+                  {dateRangeError && (
+                    <span role="alert" className="mt-1 block text-xs font-normal text-accent-danger">
+                      {dateRangeError}
+                    </span>
+                  )}
                 </label>
                 <label className="sm:col-span-2">
                   <span>{text("Cơ sở biểu thị dư lượng", "Residue reporting basis")} *</span>

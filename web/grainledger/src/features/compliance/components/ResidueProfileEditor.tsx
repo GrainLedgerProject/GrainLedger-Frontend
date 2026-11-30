@@ -64,6 +64,9 @@ export function ResidueProfileEditor({
   const text = useWorkflowText();
   const titleId = useId();
   const [id] = useState(() => crypto.randomUUID());
+  const [effectiveFromValue, setEffectiveFromValue] = useState("");
+  const [effectiveToValue, setEffectiveToValue] = useState("");
+  const [dateRangeError, setDateRangeError] = useState("");
   const [labs, setLabs] = useState<
     {
       key: string;
@@ -125,7 +128,18 @@ export function ResidueProfileEditor({
     if (publish.isPending || !catalogs.data) return;
     const form = new FormData(event.currentTarget);
     const value = (name: string) => String(form.get(name) ?? "").trim();
+    const effectiveFrom = value("effectiveFrom");
     const effectiveTo = value("effectiveTo");
+    if (effectiveFrom && effectiveTo && Date.parse(effectiveTo) <= Date.parse(effectiveFrom)) {
+      setDateRangeError(
+        text(
+          "Thời điểm kết thúc hiệu lực phải sau thời điểm bắt đầu hiệu lực.",
+          "Effective until must be later than effective from.",
+        ),
+      );
+      return;
+    }
+    setDateRangeError("");
     publish.mutate({
       id,
       code: source?.code ?? value("code"),
@@ -341,11 +355,35 @@ export function ResidueProfileEditor({
                     {text("Hiệu lực từ", "Effective from")}{" "}
                     <span className="text-accent-danger">*</span>
                   </span>
-                  <input name="effectiveFrom" type="datetime-local" required />
+                  <input
+                    name="effectiveFrom"
+                    type="datetime-local"
+                    required
+                    value={effectiveFromValue}
+                    onChange={(e) => {
+                      setEffectiveFromValue(e.target.value);
+                      setDateRangeError("");
+                    }}
+                  />
                 </label>
                 <label className={labelClass}>
                   <span>{text("Hiệu lực đến", "Effective until")}</span>
-                  <input name="effectiveTo" type="datetime-local" />
+                  <input
+                    name="effectiveTo"
+                    type="datetime-local"
+                    min={effectiveFromValue || undefined}
+                    aria-invalid={dateRangeError ? "true" : undefined}
+                    value={effectiveToValue}
+                    onChange={(e) => {
+                      setEffectiveToValue(e.target.value);
+                      setDateRangeError("");
+                    }}
+                  />
+                  {dateRangeError && (
+                    <span role="alert" className="text-xs font-normal text-accent-danger">
+                      {dateRangeError}
+                    </span>
+                  )}
                 </label>
               </div>
 

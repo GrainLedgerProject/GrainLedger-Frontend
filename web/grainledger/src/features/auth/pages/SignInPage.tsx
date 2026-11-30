@@ -8,6 +8,7 @@ import { useAuthStore } from "@/app/store/authStore";
 import { useUiStore } from "@/app/store/uiStore";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { authApi } from "@/features/auth/api/authApi";
+import { localizeAuthError } from "../utils/localizeAuthError";
 import { isPendingUserAccess } from "@/features/auth/api/sessionUser";
 import { authEndpoints } from "@/api/auth";
 import {
@@ -122,13 +123,16 @@ export const SignInPage: React.FC = () => {
         }
       }
     } catch (err: unknown) {
-      if (err instanceof Error) {
-        setAuthError(err.message);
-      } else {
-        setAuthError(
-          "Đăng nhập thất bại. Kiểm tra lại thông tin đăng nhập hoặc liên hệ Quản trị nhà máy.",
-        );
-      }
+      setAuthError(
+        localizeAuthError(
+          err,
+          language,
+          t(
+            "auth.signInFailedFallback",
+            "Đăng nhập thất bại. Kiểm tra lại thông tin đăng nhập hoặc liên hệ Quản trị nhà máy.",
+          ),
+        ),
+      );
     } finally {
       setIsLoading(false);
     }

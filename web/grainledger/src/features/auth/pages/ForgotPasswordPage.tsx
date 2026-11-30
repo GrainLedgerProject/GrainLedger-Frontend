@@ -1,5 +1,6 @@
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { authEndpoints } from "@/api/auth";
+import { localizeAuthError } from "../utils/localizeAuthError";
 import {
   ArrowLeft,
   CheckCircle,
@@ -11,7 +12,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
 export const ForgotPasswordPage: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const formId = useId();
   const [email, setEmail] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -33,12 +34,14 @@ export const ForgotPasswordPage: React.FC = () => {
       setIsSubmitted(true);
     } catch (requestError) {
       setError(
-        requestError instanceof Error
-          ? requestError.message
-          : t(
-              "auth.forgotPasswordError",
-              "Không thể gửi yêu cầu khôi phục. Vui lòng thử lại.",
-            ),
+        localizeAuthError(
+          requestError,
+          i18n.language,
+          t(
+            "auth.forgotPasswordError",
+            "Không thể gửi yêu cầu khôi phục. Vui lòng thử lại.",
+          ),
+        ),
       );
     } finally {
       setIsSubmitting(false);
@@ -56,7 +59,13 @@ export const ForgotPasswordPage: React.FC = () => {
       setOtp("");
       setIsReset(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("auth.resetPasswordError", "Không thể đặt lại mật khẩu."));
+      setError(
+        localizeAuthError(
+          cause,
+          i18n.language,
+          t("auth.resetPasswordError", "Không thể đặt lại mật khẩu."),
+        ),
+      );
     } finally {
       setIsSubmitting(false);
     }

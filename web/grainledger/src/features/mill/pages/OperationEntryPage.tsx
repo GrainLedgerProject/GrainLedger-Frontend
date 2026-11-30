@@ -254,17 +254,49 @@ export const OperationEntryPage: React.FC = () => {
   // Check if chosen lot is under HOLD
   const isInputLotOnHold = Boolean(activeLot?.isHold);
 
-  // Calculate live mass balance
-  const totalOut = processType === "MILLING"
-    ? toDecimal(headRiceKg).plus(toDecimal(brokenRiceKg)).plus(toDecimal(branKg)).plus(toDecimal(huskKg))
-    : toDecimal(headRiceKg);
+  // Calculate live mass balance using the exact same positive output rows that will be submitted
+  const stageEntries: Array<[string, string]> =
+    processType === "MILLING"
+      ? [
+          ["HEAD_RICE", headRiceKg],
+          ["BROKEN_RICE", brokenRiceKg],
+          ["BRAN", branKg],
+          ["HUSK", huskKg],
+        ]
+      : [
+          [
+            processType === "DRYING"
+              ? "DRIED_PADDY"
+              : processType === "BLENDING"
+                ? "BLENDED_RICE"
+                : "BAGGED_RICE",
+            headRiceKg,
+          ],
+        ];
+
+  const hasNegativeOutput = stageEntries.some(([, quantityKg]) =>
+    toDecimal(quantityKg).lessThan(0),
+  );
+  const hasNegativeInput = toDecimal(inputMassKg).lessThan(0);
+  const hasNegativeLoss = toDecimal(declaredLossKg).lessThan(0);
+  const hasNegativeMass = hasNegativeOutput || hasNegativeInput || hasNegativeLoss;
+
+  const positiveStages = stageEntries.filter(([, quantityKg]) =>
+    toDecimal(quantityKg).greaterThan(0),
+  );
+  const totalOut = positiveStages.reduce(
+    (sum, [, quantityKg]) => sum.plus(toDecimal(quantityKg)),
+    toDecimal(0),
+  );
+  const effectiveLoss = hasNegativeLoss ? toDecimal(0) : toDecimal(declaredLossKg);
 
   const balanceResult = checkMassBalance(
     toDecimal(inputMassKg),
     totalOut,
-    toDecimal(declaredLossKg),
+    effectiveLoss,
     tolerancePercent,
   );
+  const isBalanceValid = !hasNegativeMass && balanceResult.isBalanced;
 
   // Fetch lots from API
   const fetchLots = useCallback(async (isManualRefresh = false) => {
@@ -508,6 +540,15 @@ export const OperationEntryPage: React.FC = () => {
       setApiErrorMessage(t("mill.operations.selectExecutionDetails", "Chọn thiết bị, vị trí và loại đầu ra hợp lệ."));
       return;
     }
+    if (hasNegativeMass) {
+      setApiErrorMessage(
+        t(
+          "mill.operations.negativeMassError",
+          "Khối lượng đầu vào, từng đầu ra và hao hụt khai báo không được nhỏ hơn 0.",
+        ),
+      );
+      return;
+    }
     if (
       toDecimal(inputMassKg).lessThanOrEqualTo(0) ||
       toDecimal(inputMassKg).greaterThan(toDecimal(activeLot.availableKg)) ||
@@ -524,7 +565,7 @@ export const OperationEntryPage: React.FC = () => {
       return;
     }
 
-    if (policy && !balanceResult.isBalanced) {
+    if (policy && !isBalanceValid) {
       setSubmissionStatus("REJECTED");
       return;
     }
@@ -533,11 +574,7 @@ export const OperationEntryPage: React.FC = () => {
     setApiErrorMessage(null);
 
     try {
-      const stages = processType === "MILLING"
-        ? [["HEAD_RICE", headRiceKg], ["BROKEN_RICE", brokenRiceKg], ["BRAN", branKg], ["HUSK", huskKg]]
-        : [[processType === "DRYING" ? "DRIED_PADDY" : processType === "BLENDING" ? "BLENDED_RICE" : "BAGGED_RICE", headRiceKg]];
-      const outputProducts = stages.filter(([, quantityKg]) => toDecimal(quantityKg).greaterThan(0))
-        .map(([stage, quantityKg]) => ({
+      const outputProducts = positiveStages.map(([stage, quantityKg]) => ({
           stage,
           productIdentity: processType === "BAGGING" ? activeLot.productIdentity : stage,
           commodityId: outputCommodity,
@@ -734,7 +771,7 @@ export const OperationEntryPage: React.FC = () => {
           allowedKg={balanceResult.allowedKg}
           inputMassKg={inputMassKg}
           outputMassKg={totalOut}
-          lossKg={declaredLossKg}
+          lossKg={effectiveLoss}
           suggestedFix={t(
             "mill.operations.rejectionSuggestedFix",
             "Kiểm tra lại số cân bàn cân phân đoạn hoặc đối soát lại khối lượng trấu và tấm trước khi nộp lại.",
@@ -948,6 +985,8 @@ export const OperationEntryPage: React.FC = () => {
                   <input
                     id="input-mass-field"
                     type="number"
+                    min="0"
+                    step="any"
                     value={inputMassKg}
                     onChange={(e) => {
                       setInputMassKg(e.target.value);
@@ -1131,6 +1170,8 @@ export const OperationEntryPage: React.FC = () => {
                   <input
                     id="head-rice-field"
                     type="number"
+                    min="0"
+                    step="any"
                     value={headRiceKg}
                     onChange={(e) => {
                       setHeadRiceKg(e.target.value);
@@ -1155,6 +1196,8 @@ export const OperationEntryPage: React.FC = () => {
                   <input
                     id="broken-rice-field"
                     type="number"
+                    min="0"
+                    step="any"
                     value={brokenRiceKg}
                     onChange={(e) => {
                       setBrokenRiceKg(e.target.value);
@@ -1179,6 +1222,8 @@ export const OperationEntryPage: React.FC = () => {
                   <input
                     id="bran-field"
                     type="number"
+                    min="0"
+                    step="any"
                     value={branKg}
                     onChange={(e) => {
                       setBranKg(e.target.value);
@@ -1203,6 +1248,8 @@ export const OperationEntryPage: React.FC = () => {
                   <input
                     id="husk-field"
                     type="number"
+                    min="0"
+                    step="any"
                     value={huskKg}
                     onChange={(e) => {
                       setHuskKg(e.target.value);
@@ -1229,6 +1276,8 @@ export const OperationEntryPage: React.FC = () => {
                   <input
                     id="declared-loss-field"
                     type="number"
+                    min="0"
+                    step="any"
                     value={declaredLossKg}
                     onChange={(e) => {
                       setDeclaredLossKg(e.target.value);
@@ -1266,7 +1315,7 @@ export const OperationEntryPage: React.FC = () => {
           {/* Section 3: Live Conservation Check Widget */}
           <div
             className={`p-5 rounded-2xl border flex items-center justify-between flex-wrap gap-4 shadow-xs transition-colors ${
-              balanceResult.isBalanced
+              isBalanceValid
                 ? "bg-functional-balanced-bg border-functional-balanced-border/40 text-accent-primary"
                 : "bg-functional-rejected-bg border-functional-rejected-border text-accent-danger"
             }`}
@@ -1274,7 +1323,7 @@ export const OperationEntryPage: React.FC = () => {
             <div className="flex items-center gap-3.5">
               <div
                 className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                  balanceResult.isBalanced
+                  isBalanceValid
                     ? "bg-accent-primary/10 text-accent-primary"
                     : "bg-accent-danger/10 text-accent-danger"
                 }`}
@@ -1283,15 +1332,20 @@ export const OperationEntryPage: React.FC = () => {
               </div>
               <div>
                 <h4 className="font-display font-bold text-sm">
-                  {balanceResult.isBalanced
+                  {hasNegativeMass
                     ? t(
-                        "mill.operations.balancePassed",
-                        "Đạt điều kiện cân bằng khối lượng",
+                        "mill.operations.negativeMassError",
+                        "Khối lượng đầu vào, từng đầu ra và hao hụt khai báo không được nhỏ hơn 0.",
                       )
-                    : t(
-                        "mill.operations.balanceFailed",
-                        "Không đạt cân bằng — Bút toán sẽ bị từ chối",
-                      )}
+                    : balanceResult.isBalanced
+                      ? t(
+                          "mill.operations.balancePassed",
+                          "Đạt điều kiện cân bằng khối lượng",
+                        )
+                      : t(
+                          "mill.operations.balanceFailed",
+                          "Không đạt cân bằng — Bút toán sẽ bị từ chối",
+                        )}
                 </h4>
                 <div className="flex items-center gap-2.5 text-xs mt-0.5 opacity-90 font-mono">
                   <span>
@@ -1302,7 +1356,7 @@ export const OperationEntryPage: React.FC = () => {
                   <span>
                     {t("mill.operations.outPlusLoss", "Ra + Hao:")}{" "}
                     <MassValue
-                      value={totalOut.plus(toDecimal(declaredLossKg))}
+                      value={totalOut.plus(effectiveLoss)}
                       decimals={3}
                     />
                   </span>

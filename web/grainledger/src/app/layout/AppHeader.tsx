@@ -173,7 +173,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               <span>
                 {t(
                   "common.searchPlaceholder",
-                  "Tìm kiếm lô, container, nông hộ...",
+                  "Tìm kho lô, lịch sử sự kiện...",
                 )}
               </span>
             </div>

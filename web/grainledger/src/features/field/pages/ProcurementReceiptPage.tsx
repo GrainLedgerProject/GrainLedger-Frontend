@@ -565,33 +565,21 @@ export const ProcurementReceiptPage: React.FC = () => {
 
   const handleOpenCreate = () => {
     if (!canCapture) return;
-    const selectedFarmer = farmers[0];
-    const farmerId = selectedFarmer?.id || "";
-
-    const options = getReceivingOptions(refData);
-    const defaultOption = options[0];
-    const defaultSiteId = defaultOption?.collectionSiteId || "";
-    const defaultLocId = defaultOption?.receivingLocationId || "";
-
     const defaultCommId =
       refData?.commodity?.id || refData?.commodities?.[0]?.id || "";
 
-    const availablePlotSeasons = getAvailablePlotSeasons(farmerId);
-    const defaultPlotSeasonId = availablePlotSeasons[0]?.id || "";
-    const defaultUnit = unitOptions[0]?.code || "KG";
-
     setFormData({
-      farmerId,
-      collectionSiteId: defaultSiteId,
-      receivingLocationId: defaultLocId,
+      farmerId: "",
+      collectionSiteId: "",
+      receivingLocationId: "",
       commodityId: defaultCommId,
       receivedAt: toLocalDateTimeInput(new Date()),
       items: [
         {
           key: crypto.randomUUID(),
-          plotSeasonId: defaultPlotSeasonId,
+          plotSeasonId: "",
           measuredValue: "",
-          measuredUnit: defaultUnit,
+          measuredUnit: "",
           moisturePercent: "",
         },
       ],
@@ -602,7 +590,6 @@ export const ProcurementReceiptPage: React.FC = () => {
   const handleFarmerChange = (farmerId: string) => {
     const availablePlotSeasons = getAvailablePlotSeasons(farmerId);
     const allowedIds = new Set(availablePlotSeasons.map((ps) => ps.id));
-    const fallbackId = availablePlotSeasons[0]?.id || "";
     setFormData((prev) => ({
       ...prev,
       farmerId,
@@ -610,26 +597,22 @@ export const ProcurementReceiptPage: React.FC = () => {
         ...line,
         plotSeasonId: allowedIds.has(line.plotSeasonId)
           ? line.plotSeasonId
-          : fallbackId,
+          : "",
       })),
     }));
   };
 
   const handleAddLine = () => {
     if (formData.items.length >= maxLines) return;
-    const availablePlotSeasons = getAvailablePlotSeasons(formData.farmerId);
-    const defaultPlotSeasonId =
-      availablePlotSeasons[0]?.id || allPlotSeasons[0]?.id || "";
-    const defaultUnit = unitOptions[0]?.code || "KG";
     setFormData((prev) => ({
       ...prev,
       items: [
         ...prev.items,
         {
           key: crypto.randomUUID(),
-          plotSeasonId: defaultPlotSeasonId,
+          plotSeasonId: "",
           measuredValue: "",
-          measuredUnit: defaultUnit,
+          measuredUnit: "",
           moisturePercent: "",
         },
       ],
@@ -1326,9 +1309,15 @@ export const ProcurementReceiptPage: React.FC = () => {
                 </label>
                 <select
                   required
-                  value={`${formData.collectionSiteId}|${formData.receivingLocationId}`}
+                  value={
+                    formData.collectionSiteId && formData.receivingLocationId
+                      ? `${formData.collectionSiteId}|${formData.receivingLocationId}`
+                      : ""
+                  }
                   onChange={(e) => {
-                    const [siteId, locId] = e.target.value.split("|");
+                    const [siteId = "", locId = ""] = e.target.value
+                      ? e.target.value.split("|")
+                      : ["", ""];
                     setFormData((prev) => ({
                       ...prev,
                       collectionSiteId: siteId,
@@ -1337,6 +1326,12 @@ export const ProcurementReceiptPage: React.FC = () => {
                   }}
                   className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
+                  <option value="">
+                    {t(
+                      "field.receipt.selectReceivingOptionPlaceholder",
+                      "-- Chọn điểm cân & trạm tiếp nhận --",
+                    )}
+                  </option>
                   {receivingOptions.map((opt) => (
                     <option
                       key={`${opt.collectionSiteId}|${opt.receivingLocationId}`}
@@ -1466,6 +1461,9 @@ export const ProcurementReceiptPage: React.FC = () => {
                           }
                           className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                         >
+                          <option value="">
+                            {t("field.receipt.selectUnitPlaceholder", "-- Chọn đơn vị --")}
+                          </option>
                           {unitOptions.map((u) => (
                             <option key={u.code} value={u.code}>
                               {u.code} ({u.name})

@@ -58,7 +58,7 @@ const legacyRedirectRoutes: RouteObject[] = [
   },
   {
     path: "/export-assessment",
-    element: <LegacyRedirect to={exportPaths.orders} />,
+    element: <LegacyRedirect to={compliancePaths.safetyMargin} />,
   },
   {
     path: "/export-orders",
@@ -155,6 +155,7 @@ const legacyRedirectRoutes: RouteObject[] = [
     element: <LegacyRedirect to={millPaths.operationDrafts} />,
   },
   { path: "/ledger/holds", element: <LegacyRedirect to={riskPaths.holds} /> },
+  { path: "/ledger/trace", element: <LegacyRedirect to={riskPaths.traceback} /> },
 ];
 
 export const appRoutes: RouteObject[] = [

@@ -8,7 +8,14 @@ import {
   type LabReportResponse,
   type RecordSampleHandoverRequest,
 } from "@/api/compliance";
+import {
+  procurementEndpoints,
+  type ProcurementListResponse,
+  type ProcurementResponse,
+  type ProcurementSummary,
+} from "@/api/procurement";
 import { useAuthStore } from "@/app/store/authStore";
+import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { labResultPath } from "../paths";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { Modal } from "@/shared/ui/Modal";
@@ -134,13 +141,58 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
   const [loadingReports, setLoadingReports] = useState(false);
 
   // Create Modal
+  const text = useWorkflowText();
   const [isCreateOpen, setIsCreateOpen] = useState(defaultTab === "CREATE");
   const [createSealCode, setCreateSealCode] = useState("");
   const [createSourceLotId, setCreateSourceLotId] = useState("");
+  const [pickerReceipts, setPickerReceipts] = useState<ProcurementSummary[]>([]);
+  const [pickerReceiptId, setPickerReceiptId] = useState("");
+  const [pickerReceiptItems, setPickerReceiptItems] = useState<ProcurementResponse["items"]>([]);
+  const [loadingPickerItems, setLoadingPickerItems] = useState(false);
   const [createMaterialDesc, setCreateMaterialDesc] = useState(
     "Lúa tươi thu mua vụ Đông Xuân",
   );
   const [submittingCreate, setSubmittingCreate] = useState(false);
+
+  const canBrowseReceipts = Boolean(
+    user?.permissions.some((p) => p === "purchases.read" || p === "purchases.write"),
+  );
+
+  useEffect(() => {
+    if (!isCreateOpen || !canBrowseReceipts) return;
+    let active = true;
+    procurementEndpoints
+      .getProcurements({ pageSize: 30 })
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res) ? res : ((res as ProcurementListResponse).items ?? []);
+        setPickerReceipts(list);
+      })
+      .catch(() => {
+        if (active) setPickerReceipts([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isCreateOpen, canBrowseReceipts]);
+
+  const handlePickerReceiptChange = (nextReceiptId: string) => {
+    setPickerReceiptId(nextReceiptId);
+    setPickerReceiptItems([]);
+    if (!nextReceiptId || !canBrowseReceipts) return;
+    setLoadingPickerItems(true);
+    procurementEndpoints
+      .getProcurement(nextReceiptId)
+      .then((res) => {
+        setPickerReceiptItems(res?.items ?? []);
+      })
+      .catch(() => {
+        setPickerReceiptItems([]);
+      })
+      .finally(() => {
+        setLoadingPickerItems(false);
+      });
+  };
 
   // Handover Modal
   const [isHandoverOpen, setIsHandoverOpen] = useState(false);
@@ -583,7 +635,8 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                 type="button"
                 onClick={() => setSearchTerm("")}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-ink-tertiary hover:text-ink-primary transition-colors"
-                title="Xóa tìm kiếm"
+                aria-label={text("Xóa tìm kiếm", "Clear search")}
+                title={text("Xóa tìm kiếm", "Clear search")}
               >
                 <X size={14} />
               </button>
@@ -1071,21 +1124,93 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
 
           <form onSubmit={handleCreateSample} className="p-5 space-y-4 text-xs">
             <div className="space-y-3">
+              {canBrowseReceipts && pickerReceipts.length > 0 && (
+                <div className="grid gap-2.5 sm:grid-cols-2 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 dark:bg-surface-overlay/20">
+                  <div>
+                    <label className="block text-ink-secondary font-medium mb-1">
+                      {text("Chọn phiếu thu mua", "Select procurement receipt")}
+                    </label>
+                    <select
+                      value={pickerReceiptId}
+                      onChange={(e) => handlePickerReceiptChange(e.target.value)}
+                      className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
+                    >
+                      <option value="">
+                        {text("-- Chọn phiếu thu mua --", "-- Select receipt --")}
+                      </option>
+                      {pickerReceipts.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.code} {r.farmerName ? `· ${r.farmerName}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-ink-secondary font-medium mb-1">
+                      {text("Chọn lô nguồn theo mã", "Pick source lot by code")}
+                    </label>
+                    <select
+                      disabled={!pickerReceiptId || loadingPickerItems}
+                      value={
+                        pickerReceiptItems.some((it) => it.sourceLotId === createSourceLotId)
+                          ? createSourceLotId
+                          : ""
+                      }
+                      onChange={(e) => {
+                        if (e.target.value) setCreateSourceLotId(e.target.value);
+                      }}
+                      className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
+                    >
+                      <option value="">
+                        {!pickerReceiptId
+                          ? text("-- Chọn phiếu trước --", "-- Select receipt first --")
+                          : loadingPickerItems
+                            ? text("Đang tải lô nguồn…", "Loading source lots…")
+                            : text("-- Chọn lô nguồn --", "-- Select source lot --")}
+                      </option>
+                      {pickerReceiptItems.map((it) => (
+                        <option key={it.sourceLotId} value={it.sourceLotId}>
+                          {it.lotCode} · {it.riceVariety}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="block text-ink-secondary font-medium mb-1">
-                  UUID lô nguyên liệu nguồn (Source Lot ID) *
+                  {text(
+                    "UUID lô nguyên liệu nguồn (Source Lot ID) *",
+                    "Source Lot UUID *",
+                  )}
                 </label>
                 <input
                   type="text"
                   required
                   maxLength={36}
+                  pattern="^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
                   placeholder="Ví dụ: 550e8400-e29b-41d4-a716-446655440000"
                   value={createSourceLotId}
                   onChange={(e) => setCreateSourceLotId(e.target.value)}
                   className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                 />
+                {createSourceLotId.trim() &&
+                  !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(
+                    createSourceLotId.trim(),
+                  ) && (
+                    <p role="alert" className="text-[11px] text-accent-danger mt-1">
+                      {text(
+                        "UUID lô nguồn không đúng định dạng (8-4-4-4-12 ký tự hex).",
+                        "Source lot ID must be a valid UUID (8-4-4-4-12 hex characters).",
+                      )}
+                    </p>
+                  )}
                 <p className="text-[11px] text-ink-tertiary mt-1">
-                  Nhập định danh UUID của lô nguồn trong sổ cái để gắn mẫu niêm phong.
+                  {text(
+                    "Chọn từ phiếu thu mua ở trên hoặc nhập trực tiếp UUID của lô nguồn thu mua (Capture source lot).",
+                    "Select from a procurement receipt above or paste a Capture source lot UUID directly.",
+                  )}
                 </p>
               </div>
 

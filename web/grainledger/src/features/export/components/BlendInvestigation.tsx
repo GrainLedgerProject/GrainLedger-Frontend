@@ -224,7 +224,7 @@ export function BlendCandidateList({
                         <span className="text-ink-secondary">
                           {[
                             row.productIdentity,
-                            row.riceVariety,
+                            row.riceVariety || row.varietyStatus,
                             row.productCompatibility,
                             row.varietyExclusion,
                             ...(row.restrictions ?? []),

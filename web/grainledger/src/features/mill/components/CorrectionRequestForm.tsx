@@ -248,11 +248,23 @@ export function CorrectionRequestForm({
               id={opFieldId}
               type="text"
               required
+              pattern="^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
               value={createOperationId}
               onChange={(e) => setCreateOperationId(e.target.value)}
               placeholder="VD: 550e8400-e29b-41d4-a716-446655440000"
               className="font-mono"
             />
+            {createOperationId.trim() &&
+              !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(
+                createOperationId.trim(),
+              ) && (
+                <p role="alert" className="text-[11px] text-accent-danger">
+                  {t(
+                    "mill.corrections.invalidOpUuid",
+                    "Mã công đoạn phải là định dạng UUID hợp lệ (8-4-4-4-12 ký tự hex).",
+                  )}
+                </p>
+              )}
             {operations.length === 0 && (
               <p className="text-xs text-ink-tertiary">
                 {t(

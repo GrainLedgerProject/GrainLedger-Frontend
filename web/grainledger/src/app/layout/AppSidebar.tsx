@@ -1,5 +1,5 @@
 import { dashboardPaths } from "@/features/dashboard/paths";
-import { getSidebarItems } from "@/app/navigation/sidebarItems";
+import { getSidebarItems, type NavGroup } from "@/app/navigation/sidebarItems";
 import { isPendingUserAccess } from "@/features/auth/api/sessionUser";
 import { useAuthStore } from "@/app/store/authStore";
 import { useUiStore } from "@/app/store/uiStore";
@@ -106,97 +106,125 @@ export const AppSidebar: React.FC = () => {
           {/* Navigation Links */}
 
           <nav className="p-3 space-y-1.5 overflow-y-auto overflow-x-hidden max-h-[calc(100vh-140px)]">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-
-              const isActive = item.activeMatch
-                ? item.activeMatch(location.pathname)
-                : location.pathname === item.path ||
-                  (item.path !== dashboardPaths.home &&
-                    location.pathname.startsWith(item.path + "/"));
-
+            {(() => {
               const showExpanded = !isSidebarCollapsed || isMobileSidebarOpen;
+              const groupLabels: Record<NavGroup, string> = {
+                overview: text("Tổng quan", "Overview"),
+                operations: text("Nghiệp vụ & Vận hành", "Operations"),
+                compliance: text("Tuân thủ & Kiểm nghiệm", "Compliance & Lab"),
+                risk: text("Truy xuất & Rủi ro", "Trace & Risk"),
+                config: text("Quản trị & Cấu hình", "Admin & Settings"),
+              };
+              const distinctGroups = new Set(navItems.map((i) => i.group ?? "operations"));
+              const showGroupHeaders = distinctGroups.size > 1;
+              return navItems.map((item, idx) => {
+                const Icon = item.icon;
+                const prevGroup = idx > 0 ? navItems[idx - 1]?.group : undefined;
+                const isGroupStart =
+                  showGroupHeaders &&
+                  item.group &&
+                  item.group !== prevGroup &&
+                  item.group !== "overview";
 
-              const badgeColor =
-                item.badgeTone === "danger"
-                  ? "bg-accent-danger text-white"
-                  : item.badgeTone === "warning"
-                    ? "bg-accent-warning text-ink-primary dark:text-ink-inverse"
-                    : "bg-accent-primary text-ink-inverse";
+                const isActive = item.activeMatch
+                  ? item.activeMatch(location.pathname)
+                  : location.pathname === item.path ||
+                    (item.path !== dashboardPaths.home &&
+                      location.pathname.startsWith(item.path + "/"));
 
-              const dotColor =
-                item.badgeTone === "danger"
-                  ? "bg-accent-danger"
-                  : item.badgeTone === "warning"
-                    ? "bg-accent-warning"
-                    : "bg-accent-primary";
+                const badgeColor =
+                  item.badgeTone === "danger"
+                    ? "bg-accent-danger text-white"
+                    : item.badgeTone === "warning"
+                      ? "bg-accent-warning text-ink-primary dark:text-ink-inverse"
+                      : "bg-accent-primary text-ink-inverse";
 
-              return (
-                <Link
-                  key={item.path}
-                  to={item.path}
-                  onClick={() => setMobileSidebarOpen(false)}
-                  className={`group relative flex h-10 w-full items-center overflow-hidden rounded-full border text-xs font-medium transition-[background-color,border-color,color,box-shadow] duration-200 ${
-                    isActive
-                      ? "bg-accent-primary/10 text-accent-primary border-accent-primary/40 shadow-xs font-semibold dark:bg-accent-primary/15 dark:border-accent-primary/40 dark:shadow-sm"
-                      : "border-transparent text-ink-secondary hover:text-ink-primary dark:hover:text-white hover:bg-black/[0.03] dark:hover:bg-white/[0.05]"
-                  }`}
-                  aria-label={!showExpanded ? item.label : undefined}
-                  aria-current={isActive ? "page" : undefined}
-                  title={!showExpanded ? item.label : undefined}
-                >
-                  {/* Icon - cố định vị trí tuyệt đối */}
-                  <span className="absolute left-3 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center shrink-0">
-                    <Icon
-                      size={19}
-                      weight={isActive ? "fill" : "regular"}
-                      className={`transition-[color,transform] duration-200 group-hover:scale-105 ${
+                const dotColor =
+                  item.badgeTone === "danger"
+                    ? "bg-accent-danger"
+                    : item.badgeTone === "warning"
+                      ? "bg-accent-warning"
+                      : "bg-accent-primary";
+
+                return (
+                  <React.Fragment key={item.path}>
+                    {isGroupStart &&
+                      (showExpanded ? (
+                        <div
+                          role="presentation"
+                          className="px-3 pt-2.5 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-ink-tertiary"
+                        >
+                          {groupLabels[item.group!]}
+                        </div>
+                      ) : (
+                        <hr className="my-2 border-ink-tertiary/15" />
+                      ))}
+                    <Link
+                      to={item.path}
+                      onClick={() => setMobileSidebarOpen(false)}
+                      className={`group relative flex h-10 w-full items-center overflow-hidden rounded-full border text-xs font-medium transition-[background-color,border-color,color,box-shadow] duration-200 ${
                         isActive
-                          ? "text-accent-primary"
-                          : "text-ink-tertiary group-hover:text-ink-primary dark:group-hover:text-white"
+                          ? "bg-accent-primary/10 text-accent-primary border-accent-primary/40 shadow-xs font-semibold dark:bg-accent-primary/15 dark:border-accent-primary/40 dark:shadow-sm"
+                          : "border-transparent text-ink-secondary hover:text-ink-primary dark:hover:text-white hover:bg-black/[0.03] dark:hover:bg-white/[0.05]"
                       }`}
-                    />
-                  </span>
-
-                  {/* Label - fade và trượt nhẹ */}
-                  <span
-                    className={`absolute left-11 ${
-                      item.badge !== undefined ? "right-[60px]" : "right-3"
-                    } truncate whitespace-nowrap text-left transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                      showExpanded
-                        ? "translate-x-0 opacity-100"
-                        : "-translate-x-2 opacity-0 pointer-events-none"
-                    }`}
-                  >
-                    {item.label}
-                  </span>
-
-                  {/* Badge khi mở rộng */}
-                  {item.badge !== undefined && (
-                    <>
-                      <span
-                        className={`absolute right-3 top-1/2 -translate-y-1/2 rounded-full px-2 py-0.5 text-[10px] font-bold font-mono shadow-2xs transition-[opacity,scale] duration-300 ease-out ${badgeColor} ${
-                          showExpanded
-                            ? "opacity-100 scale-100"
-                            : "opacity-0 scale-75 pointer-events-none"
-                        }`}
-                      >
-                        {item.badge}
+                      aria-label={!showExpanded ? item.label : undefined}
+                      aria-current={isActive ? "page" : undefined}
+                      title={!showExpanded ? item.label : undefined}
+                    >
+                      {/* Icon - cố định vị trí tuyệt đối */}
+                      <span className="absolute left-3 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center shrink-0">
+                        <Icon
+                          size={19}
+                          weight={isActive ? "fill" : "regular"}
+                          className={`transition-[color,transform] duration-200 group-hover:scale-105 ${
+                            isActive
+                              ? "text-accent-primary"
+                              : "text-ink-tertiary group-hover:text-ink-primary dark:group-hover:text-white"
+                          }`}
+                        />
                       </span>
 
-                      {/* Dot badge khi thu gọn */}
+                      {/* Label - fade và trượt nhẹ */}
                       <span
-                        className={`absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-surface-base transition-[opacity,scale] duration-300 ease-out ${dotColor} ${
+                        className={`absolute left-11 ${
+                          item.badge !== undefined ? "right-[60px]" : "right-3"
+                        } truncate whitespace-nowrap text-left transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                           showExpanded
-                            ? "opacity-0 scale-50"
-                            : "opacity-100 scale-100"
+                            ? "translate-x-0 opacity-100"
+                            : "-translate-x-2 opacity-0 pointer-events-none"
                         }`}
-                      />
-                    </>
-                  )}
-                </Link>
-              );
-            })}
+                      >
+                        {item.label}
+                      </span>
+
+                      {/* Badge khi mở rộng */}
+                      {item.badge !== undefined && (
+                        <>
+                          <span
+                            className={`absolute right-3 top-1/2 -translate-y-1/2 rounded-full px-2 py-0.5 text-[10px] font-bold font-mono shadow-2xs transition-[opacity,scale] duration-300 ease-out ${badgeColor} ${
+                              showExpanded
+                                ? "opacity-100 scale-100"
+                                : "opacity-0 scale-75 pointer-events-none"
+                            }`}
+                          >
+                            {item.badge}
+                          </span>
+
+                          {/* Dot badge khi thu gọn */}
+                          <span
+                            className={`absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-full ring-2 ring-white dark:ring-surface-base transition-[opacity,scale] duration-300 ease-out ${dotColor} ${
+                              showExpanded
+                                ? "opacity-0 scale-50"
+                                : "opacity-100 scale-100"
+                            }`}
+                          />
+                        </>
+                      )}
+                    </Link>
+                  </React.Fragment>
+                );
+              });
+            })()}
           </nav>
         </div>
 
