@@ -576,7 +576,13 @@ describe("Tracing & Container HOLD checklist", () => {
     await screen.findByText(/Trace ID: ct-trace-1/);
     expect(screen.getByText(/Tổng hợp đóng góp theo thửa ruộng/)).toBeTruthy();
     expect(screen.getByText("60%")).toBeTruthy();
-    expect(screen.getByText(/Dòng lô hàng vào container/)).toBeTruthy();
+    expect(screen.getAllByText(/Dòng lô hàng vào container/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("tab", { name: /Sơ đồ dòng/ }));
+    expect(screen.getAllByText(/Dòng lô hàng vào container/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("tab", { name: /Dạng bảng/ }));
+    expect(screen.getAllByText(/Dòng lô hàng vào container/)).toHaveLength(1);
+    fireEvent.click(screen.getByRole("tab", { name: /Sơ đồ dòng/ }));
+    expect(screen.getAllByText(/Dòng lô hàng vào container/)).toHaveLength(1);
     expect(screen.getByRole("link", { name: /Mở truy vết ngược/ }).getAttribute("href")).toContain(
       "lotId=s1&direction=backward",
     );

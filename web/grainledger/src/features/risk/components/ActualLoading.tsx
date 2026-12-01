@@ -408,9 +408,9 @@ export function ContainerLotFlow({
                     />
                   </button>
                 ))}
-                {containerLoads.map((edge) => (
+                {containerLoads.map((edge, index) => (
                   <div
-                    key={edge.containerId}
+                    key={`${edge.containerId}:${edge.lotId}:${index}`}
                     className="flex items-center gap-2 rounded-xl border border-functional-compliant-border/50 bg-functional-compliant-bg/30 px-3 py-2.5 text-xs font-mono font-semibold text-ink-primary dark:bg-functional-compliant-bg/20"
                   >
                     <Cube

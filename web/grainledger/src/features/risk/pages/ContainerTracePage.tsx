@@ -1219,7 +1219,7 @@ export function ContainerTracePage() {
 
               {!!record.graph?.lots.length && (
                 <ContainerLotFlow
-                  key={containerId}
+                  key={`flow:${containerId}`}
                   names={lots}
                   edges={record.graph.edges}
                   loading={record.graph.loadingEdges ?? []}
@@ -1237,7 +1237,7 @@ export function ContainerTracePage() {
 
               {allResidueLotIds.length > 0 && (
                 <LoadedLotResidue
-                  key={containerId}
+                  key={`residue:${containerId}`}
                   lots={lots}
                   lotIds={allResidueLotIds}
                   selectedId={selectedResidueLotId}
