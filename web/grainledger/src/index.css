@@ -381,6 +381,14 @@ select:not([multiple]):is(:not([size]), [size="1"]) {
   ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: var(--radius-full); }
 }
 
+.sidebar-nav-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.sidebar-nav-scroll::-webkit-scrollbar {
+  display: none;
+}
+
 .grain-modal {
   max-width: calc(100vw - 2rem);
   max-height: calc(100dvh - 2rem);

@@ -65,11 +65,21 @@ export const AppSidebar: React.FC = () => {
       >
         {/* Top Branding Section */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="h-16 shrink-0 px-[18px] flex items-center justify-between border-b border-ink-tertiary/20 dark:border-surface-overlay">
+          <div
+            className={`h-16 shrink-0 flex items-center border-b border-ink-tertiary/20 dark:border-surface-overlay ${
+              isSidebarCollapsed && !isMobileSidebarOpen
+                ? "px-[18px] justify-between lg:px-0 lg:justify-center"
+                : "px-[18px] justify-between"
+            }`}
+          >
             <Link
               to={dashboardPaths.home}
               onClick={() => setMobileSidebarOpen(false)}
-              className="flex items-center gap-3 overflow-hidden group min-w-0"
+              className={`flex items-center overflow-hidden group min-w-0 ${
+                isSidebarCollapsed && !isMobileSidebarOpen
+                  ? "gap-3 lg:gap-0"
+                  : "gap-3"
+              }`}
               title="GrainLedger — Về trang chủ"
             >
               <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 shadow-xs transition-transform duration-200 group-hover:scale-105">
@@ -105,7 +115,7 @@ export const AppSidebar: React.FC = () => {
 
           {/* Navigation Links */}
 
-          <nav className="min-h-0 flex-1 p-3 space-y-1.5 overflow-y-auto overflow-x-hidden">
+          <nav className="sidebar-nav-scroll min-h-0 flex-1 p-3 space-y-1.5 overflow-y-auto overflow-x-hidden">
             {(() => {
               const showExpanded = !isSidebarCollapsed || isMobileSidebarOpen;
               const groupLabels: Record<NavGroup, string> = {
@@ -162,7 +172,9 @@ export const AppSidebar: React.FC = () => {
                     <Link
                       to={item.path}
                       onClick={() => setMobileSidebarOpen(false)}
-                      className={`group relative flex h-10 w-full items-center overflow-hidden rounded-full border text-xs font-medium transition-[background-color,border-color,color,box-shadow] duration-200 ${
+                      className={`group relative flex h-10 items-center overflow-hidden rounded-full border text-xs font-medium transition-[background-color,border-color,color,box-shadow] duration-200 ${
+                        showExpanded ? "w-full" : "mx-auto w-10 justify-center"
+                      } ${
                         isActive
                           ? "bg-accent-primary/10 text-accent-primary border-accent-primary/40 shadow-xs font-semibold dark:bg-accent-primary/15 dark:border-accent-primary/40 dark:shadow-sm"
                           : "border-transparent text-ink-secondary hover:text-ink-primary dark:hover:text-white hover:bg-black/[0.03] dark:hover:bg-white/[0.05]"
@@ -171,8 +183,14 @@ export const AppSidebar: React.FC = () => {
                       aria-current={isActive ? "page" : undefined}
                       title={!showExpanded ? item.label : undefined}
                     >
-                      {/* Icon - cố định vị trí tuyệt đối */}
-                      <span className="absolute left-3 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center shrink-0">
+                      {/* Icon - căn giữa khi thu gọn, cố định bên trái khi mở rộng */}
+                      <span
+                        className={`absolute top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center shrink-0 transition-[left,transform] duration-200 ${
+                          showExpanded
+                            ? "left-3"
+                            : "left-1/2 -translate-x-1/2"
+                        }`}
+                      >
                         <Icon
                           size={19}
                           weight={isActive ? "fill" : "regular"}
@@ -256,8 +274,10 @@ export const AppSidebar: React.FC = () => {
           <button
             type="button"
             onClick={toggleSidebar}
-            className={`w-full h-10 px-3 flex items-center rounded-2xl text-ink-tertiary hover:text-ink-primary dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.08] active:scale-95 transition-colors duration-150 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary ${
-              isSidebarCollapsed && !isMobileSidebarOpen ? "gap-0" : "gap-2.5"
+            className={`h-10 flex items-center rounded-2xl text-ink-tertiary hover:text-ink-primary dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.08] active:scale-95 transition-colors duration-150 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary ${
+              isSidebarCollapsed && !isMobileSidebarOpen
+                ? "w-full px-3 gap-2.5 lg:mx-auto lg:w-10 lg:px-0 lg:justify-center lg:gap-0"
+                : "w-full px-3 gap-2.5"
             }`}
             aria-label={
               isSidebarCollapsed
