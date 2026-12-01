@@ -32,9 +32,12 @@ export const exportEndpoints = {
       headers: { "If-Match": etag },
       body: JSON.stringify(body),
     }),
-  getSpecifications: (id: string) =>
-    apiFetch<unknown>(
-      `/api/export-orders/${encodeURIComponent(id)}/specifications`,
+  getSpecifications: (id: string, query?: PageQuery) =>
+    apiFetch<ApiPage<ExportSpecificationDto>>(
+      withApiQuery(
+        `/api/export-orders/${encodeURIComponent(id)}/specifications`,
+        query,
+      ),
     ),
   addSpecifications: (id: string, body: AddExportSpecificationRequest, etag: string) =>
     apiFetch<ExportOrderDetail>(
@@ -68,13 +71,19 @@ export const exportEndpoints = {
     apiFetch<BlendPlanningContext>(
       `/api/export-containers/${encodeURIComponent(id)}/planning-context`,
     ),
-  getStockPreview: (id: string) =>
-    apiFetch<unknown>(
-      `/api/export-containers/${encodeURIComponent(id)}/stock-preview`,
+  getStockPreview: (id: string, query: ExportStockPreviewQuery) =>
+    apiFetch<ExportStockPreviewDto>(
+      withApiQuery(
+        `/api/export-containers/${encodeURIComponent(id)}/stock-preview`,
+        query,
+      ),
     ),
-  getInventoryScope: (id: string) =>
-    apiFetch<unknown>(
-      `/api/export-containers/${encodeURIComponent(id)}/inventory-scope`,
+  getInventoryScope: (id: string, query: ExportInventoryScopeQuery) =>
+    apiFetch<ExportInventoryScopeDto>(
+      withApiQuery(
+        `/api/export-containers/${encodeURIComponent(id)}/inventory-scope`,
+        query,
+      ),
     ),
   getCandidates: (id: string, query: CandidateQuery) =>
     apiFetch<CandidatePage>(
@@ -115,6 +124,7 @@ export interface AddExportContainersRequest {
 export interface AddExportSpecificationRequest {
   operationId: string;
   limits: null | Array<ExportLimitInput>;
+  requiredRiceVarietyId?: null | string;
 }
 
 export interface CreateExportOrderRequest {
@@ -127,6 +137,7 @@ export interface CreateExportOrderRequest {
   shippingTo: string;
   limits: null | Array<ExportLimitInput>;
   containers: null | Array<ExportContainerInput>;
+  requiredRiceVarietyId?: null | string;
 }
 
 export interface ExportContainerInput {
@@ -198,7 +209,55 @@ export interface CandidateResidueQuery extends CandidateLineageQuery {
   substanceIds: string;
 }
 
-export interface ExportOrderDetail extends ExportOrderSummary {
+export interface ExportStockPreviewQuery extends PageQuery {
+  facilityId: string;
+}
+
+export interface ExportInventoryScopeQuery {
+  facilityId: string;
+}
+
+export interface ExportStockPositionDto {
+  locationId: string;
+  facilityId: string;
+  onHandKg: string;
+  availableKg: string;
+}
+
+export interface ExportStockLotDto {
+  lotId: string;
+  lotCode: string;
+  stage: string;
+  productIdentity: string;
+  ledgerCommodityId: string;
+  restrictions: string[];
+  positions: ExportStockPositionDto[];
+}
+
+export interface ExportStockPreviewDto extends ApiPage<ExportStockLotDto> {
+  containerId: string;
+  facilityId: string;
+}
+
+export interface ExportInventoryScopeDto {
+  containerId: string;
+  facilityId: string;
+  totalLots: number;
+  availableMassKg: string;
+  restrictedLots: number;
+  revisioned: boolean;
+  complianceQualified: boolean;
+}
+
+export interface ExportSpecificationDto {
+  versionNo: number;
+  recordedAt: string;
+  limits: (ExportLimitInput & { attributeName?: string; attributeCode?: string; unit?: string })[];
+  requiredRiceVarietyId?: string | null;
+  requiredRiceVarietyName?: string | null;
+}
+
+export interface ExportOrderDetail extends Omit<ExportOrderSummary, "createdAt"> {
   originalMass?: string;
   originalUnit?: string;
   limits: (ExportLimitInput & { attributeName?: string; attributeCode?: string; unit?: string })[];
@@ -208,6 +267,8 @@ export interface ExportOrderDetail extends ExportOrderSummary {
   fulfillmentStatus?: "COMPLETE" | "IN_PROGRESS" | string;
   specificationVersion: number;
   canEdit: boolean;
+  requiredRiceVarietyId?: string | null;
+  requiredRiceVarietyName?: string | null;
 }
 
 export interface ExportOrderEvent {
@@ -217,25 +278,47 @@ export interface ExportOrderEvent {
   snapshot: string;
 }
 export interface BlendPlanningContext {
+  containerId?: string;
   orderVersion: number;
   containerVersion: number;
+  storageReady?: boolean;
   canCreateDraft: boolean;
+  candidateReadReady?: boolean;
+  compatibilityReadReady?: boolean;
+  canPropose?: boolean;
   allowedTargetProducts: string[];
   missingDependencies: { code: string; description: string }[];
+  quantityStepKg?: string;
 }
 export interface StockCandidate {
   lotId: string;
   lotCode: string;
   locationId: string;
   locationName: string;
+  ledgerCommodityId?: string;
+  catalogCommodityId?: string;
+  catalogCommodityCode?: string | null;
+  stage?: string;
+  onHandKg?: string;
   availableKg: string;
   stockKind: string;
+  isCurrentPool?: boolean;
+  custodyDerived?: boolean;
+  poolRevision?: string | null;
+  sourceCount?: number;
+  lineageComplete?: boolean;
   productIdentity: string;
-  productCompatibility: string;
+  productCompatibility?: string;
+  riceVarietyId?: string | null;
+  riceVariety?: string | null;
+  varietyStatus?: string;
+  varietyCompatible?: boolean;
+  varietyExclusion?: string | null;
   inventoryEligible: boolean;
   candidateRevision: string;
   restrictions: string[];
   reasons: string[];
+  complianceStatus?: string;
 }
 
 export interface CandidateLineage {
@@ -261,4 +344,6 @@ export interface CandidatePageSummary {
 export interface CandidatePage extends ApiPage<StockCandidate> {
   scopeRevision: string;
   summary?: CandidatePageSummary;
+  requiredRiceVarietyId?: string | null;
+  requiredRiceVarietyName?: string | null;
 }

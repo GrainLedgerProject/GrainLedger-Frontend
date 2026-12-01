@@ -23,6 +23,7 @@ import { ExportWorkspaceNav } from "../components/ExportWorkspaceUI";
 import {
   BlendCandidateList,
   BlendDiagnostics,
+  BlendPlanAdjustmentEditor,
   BlendRatioEditor,
 } from "../components/BlendInvestigation";
 import {
@@ -44,7 +45,7 @@ import {
 const panelClass =
   "rounded-2xl border border-ink-tertiary/20 bg-surface-base dark:bg-surface-raised shadow-xs p-5 space-y-4";
 const inputClass =
-  "w-full px-3 py-2 text-xs rounded-lg bg-surface-raised dark:bg-surface-base border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none transition-colors";
+  "w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
 const labelClass = "block text-xs font-semibold text-ink-secondary mb-1.5";
 
 export function BlendPlanRequestPage() {
@@ -145,8 +146,8 @@ function BlendPlanRequestContent({
   );
 
   const cancel = useExportCommand(
-    (operationId, planId: string) =>
-      planningEndpoints.cancelDraft(planId, { operationId }),
+    (operationId, { planId, version }: { planId: string; version: number }) =>
+      planningEndpoints.cancelDraft(planId, { operationId }, `"${version}"`),
     async () => {
       await plans.refetch();
     },
@@ -423,7 +424,12 @@ function BlendPlanRequestContent({
                     <button
                       type="button"
                       disabled={cancel.isPending}
-                      onClick={() => cancel.submit(selected.id)}
+                      onClick={() =>
+                        cancel.submit({
+                          planId: selected.id,
+                          version: selected.version,
+                        })
+                      }
                       className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-functional-rejected-bg hover:bg-functional-rejected-bg/80 border border-functional-rejected-border text-accent-danger text-xs font-semibold transition-all"
                     >
                       <Trash size={14} />
@@ -435,7 +441,7 @@ function BlendPlanRequestContent({
                 </div>
               </div>
 
-              {selected && !selected.demandCurrent && (
+              {selected && (selected.demandChanged ?? !selected.demandCurrent) && (
                 <div
                   role="status"
                   className="p-3 rounded-xl bg-functional-stale-bg/40 border border-functional-stale-border text-xs text-ink-primary flex items-center gap-2"
@@ -543,6 +549,9 @@ function PreviewPlan({
 }) {
   const text = useWorkflowText();
   const cache = useQueryClient();
+  const isCustomerManager = useAuthStore(
+    (s) => s.user?.role === "CUSTOMER_MANAGER",
+  );
   const [page, setPage] = useState(1);
   const [includeExcluded, setIncludeExcluded] = useState(false);
   const [includeOther, setIncludeOther] = useState(false);
@@ -577,14 +586,21 @@ function PreviewPlan({
     queryFn: () => exportEndpoints.getOrder(plan.orderId),
     enabled: objective === "MIN_MOISTURE",
   });
+  const [lastValidPreview, setLastValidPreview] = useState<{
+    scopeRevision: string;
+    data: NonNullable<typeof preview.data>;
+  } | null>(null);
   const preview = useMutation({
     mutationFn: (request: Omit<PreviewBlendPlanRequest, "facilityId">) =>
       planningEndpoints.previewPlan(plan.id, {
         ...request,
         facilityId: facility,
       }),
-    onSuccess: () => {
+    onSuccess: (data, variables) => {
       setRatioDirty(false);
+      if (data.canPropose && data.previewReference) {
+        setLastValidPreview({ scopeRevision: variables.scopeRevision, data });
+      }
     },
   });
 
@@ -602,10 +618,22 @@ function PreviewPlan({
     { persistKey: `blend-plan:${plan.id}:propose` },
   );
 
-  const result = preview.data;
+  const isAdjustmentFailureFallback = Boolean(
+    preview.data &&
+    !preview.data.canPropose &&
+    (preview.variables?.adjustment || preview.variables?.planAdjustment) &&
+    lastValidPreview &&
+    lastValidPreview.scopeRevision === candidates.data?.scopeRevision,
+  );
+  const result = isAdjustmentFailureFallback
+    ? lastValidPreview!.data
+    : preview.data;
   const previewCurrent = Boolean(
     candidates.data &&
-    preview.variables?.scopeRevision === candidates.data.scopeRevision,
+    result &&
+    (isAdjustmentFailureFallback
+      ? lastValidPreview!.scopeRevision === candidates.data.scopeRevision
+      : preview.variables?.scopeRevision === candidates.data.scopeRevision),
   );
   const [expiredPreviewRef, setExpiredPreviewRef] = useState<string | null>(
     null,
@@ -630,14 +658,18 @@ function PreviewPlan({
     ].some((code) => /POLICY|OBSERVATION|MARGIN|ASSESSMENT/i.test(code)) ||
       result.assessmentStatus === "BLOCKED"),
   );
-  function calculate(adjustment?: PreviewBlendPlanRequest["adjustment"]) {
+  function calculate(options?: {
+    adjustment?: PreviewBlendPlanRequest["adjustment"];
+    planAdjustment?: PreviewBlendPlanRequest["planAdjustment"];
+  }) {
     if (!candidates.data) return;
     preview.mutate({
       scopeRevision: candidates.data.scopeRevision,
       objective,
       moistureAttributeId:
         objective === "MIN_MOISTURE" ? moistureAttributeId : undefined,
-      adjustment,
+      adjustment: options?.adjustment,
+      planAdjustment: options?.planAdjustment,
     });
   }
 
@@ -758,14 +790,16 @@ function PreviewPlan({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to={compliancePaths.safetyMargin}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-ink-tertiary/20 bg-surface-base px-3 py-1.5 text-xs font-semibold text-ink-secondary hover:bg-surface-raised hover:text-ink-primary transition-colors"
-          >
-            <span>
-              {text("Căn cứ đánh giá xuất khẩu", "Export assessment setup")}
-            </span>
-          </Link>
+          {isCustomerManager && (
+            <Link
+              to={compliancePaths.safetyMargin}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-ink-tertiary/20 bg-surface-base px-3 py-1.5 text-xs font-semibold text-ink-secondary hover:bg-surface-raised hover:text-ink-primary transition-colors"
+            >
+              <span>
+                {text("Căn cứ đánh giá xuất khẩu", "Export assessment setup")}
+              </span>
+            </Link>
+          )}
           <button
             type="button"
             disabled={
@@ -811,13 +845,26 @@ function PreviewPlan({
 
       {result && (
         <div className="p-5 rounded-2xl bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 space-y-4">
-          <div className="flex items-center justify-between border-b border-ink-tertiary/15 pb-3">
-            <h3 className="font-display text-sm font-bold text-ink-primary flex items-center gap-2">
-              <Flask size={18} className="text-accent-primary" />
-              <span>
-                {text("Kết quả mô phỏng phương án", "Simulation Results")}
-              </span>
-            </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-tertiary/15 pb-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-display text-sm font-bold text-ink-primary flex items-center gap-2">
+                <Flask size={18} className="text-accent-primary" />
+                <span>
+                  {text("Kết quả mô phỏng phương án", "Simulation Results")}
+                </span>
+              </h3>
+              {result.requiredRiceVarietyName && (
+                <span className="rounded-full border border-accent-primary/30 bg-accent-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-accent-primary">
+                  {text("Giống yêu cầu", "Required variety")}:{" "}
+                  {result.requiredRiceVarietyName}
+                </span>
+              )}
+              {result.quantityStepKg && (
+                <span className="rounded-full border border-ink-tertiary/20 bg-surface-raised px-2.5 py-0.5 font-mono text-[11px] text-ink-secondary">
+                  {text("Bước khối lượng", "Step")}: {result.quantityStepKg} kg
+                </span>
+              )}
+            </div>
 
             <p className="text-xs font-semibold text-ink-primary">
               <span className="font-mono">{result.outcome}</span> ·{" "}
@@ -832,6 +879,42 @@ function PreviewPlan({
               </span>
             </p>
           </div>
+
+          {result.assessmentFindings?.some(
+            (f) => f.code === "VARIETY_STOCK_INSUFFICIENT",
+          ) && (
+            <div
+              role="alert"
+              className="rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3 text-xs text-accent-danger flex items-start gap-2"
+            >
+              <WarningCircle size={16} className="mt-0.5 shrink-0" />
+              <span>
+                {text(
+                  `Không đủ tồn kho khả dụng đúng giống lúa yêu cầu${result.requiredRiceVarietyName ? ` (${result.requiredRiceVarietyName})` : ""}.`,
+                  `Insufficient eligible stock matching the required rice variety${result.requiredRiceVarietyName ? ` (${result.requiredRiceVarietyName})` : ""}.`,
+                )}
+              </span>
+            </div>
+          )}
+
+          {!!result.varietyExclusions?.length && (
+            <div className="rounded-xl border border-functional-stale-border bg-functional-stale-bg/40 p-3 text-xs space-y-1.5">
+              <p className="font-semibold text-ink-primary">
+                {text(
+                  `Có ${result.varietyExclusions.length} lô bị loại do điều kiện giống lúa:`,
+                  `${result.varietyExclusions.length} lot(s) excluded by rice variety eligibility:`,
+                )}
+              </p>
+              <ul className="list-disc ps-5 space-y-0.5 font-mono text-[11px] text-ink-secondary">
+                {result.varietyExclusions.map((ex, idx) => (
+                  <li key={`${ex.lotId}:${idx}`}>
+                    {ex.lotCode} · {ex.riceVariety ?? ex.varietyStatus} ·{" "}
+                    {ex.code}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {result.expiresAt && (
             <div
@@ -852,7 +935,7 @@ function PreviewPlan({
                       `Preview valid within 10-minute window (until ${new Date(result.expiresAt).toLocaleTimeString()}).`,
                     )}
               </span>
-              {missingAssessmentSetup && (
+              {missingAssessmentSetup && isCustomerManager && (
                 <Link
                   to={compliancePaths.safetyMargin}
                   className="font-semibold text-accent-primary underline"
@@ -978,33 +1061,72 @@ function PreviewPlan({
             )}
 
           <BlendDiagnostics result={result} />
+          {isAdjustmentFailureFallback && preview.data && (
+            <div
+              role="alert"
+              className="rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3 text-xs text-accent-danger space-y-1"
+            >
+              <p className="font-semibold">
+                {text(
+                  "Phân bổ vừa chỉnh không đạt điều kiện đề xuất; đang giữ lại bản xem trước hợp lệ gần nhất.",
+                  "Adjusted allocation is not eligible to propose; keeping the last valid preview.",
+                )}
+              </p>
+              {preview.data.reasons?.length ? (
+                <p className="font-mono">{preview.data.reasons.join(" · ")}</p>
+              ) : null}
+              {preview.data.assessmentFindings?.filter(
+                (f) => f.status !== "PASS",
+              ).length ? (
+                <p className="font-mono">
+                  {preview.data.assessmentFindings
+                    .filter((f) => f.status !== "PASS")
+                    .map(
+                      (f) =>
+                        `${f.code}${f.reference ? ` (${preview.data.substanceNames?.[f.reference] ?? f.reference})` : ""}: ${f.actual ?? "—"} / ${f.limit ?? "—"} ${f.unit ?? ""}`.trim(),
+                    )
+                    .join(" · ")}
+                </p>
+              ) : null}
+            </div>
+          )}
           {previewCurrent && result.previewReference && (
-            <BlendRatioEditor
-              key={result.previewReference}
-              result={result}
-              disabled={preview.isPending || propose.isPending}
-              onDirty={setRatioDirty}
-              onAssess={(firstQuantityKg) =>
-                calculate({
-                  firstQuantityKg,
-                  previewReference: result.previewReference!,
-                })
-              }
-            />
+            <>
+              <BlendRatioEditor
+                key={`ratio:${result.previewReference}`}
+                result={result}
+                disabled={preview.isPending || propose.isPending}
+                onDirty={setRatioDirty}
+                onAssess={(firstQuantityKg) =>
+                  calculate({
+                    adjustment: {
+                      firstQuantityKg,
+                      previewReference: result.previewReference!,
+                    },
+                  })
+                }
+              />
+              <BlendPlanAdjustmentEditor
+                key={`manual:${result.previewReference}`}
+                result={result}
+                candidates={candidates.data?.items ?? []}
+                disabled={preview.isPending || propose.isPending}
+                onDirty={setRatioDirty}
+                onAssess={(allocations) =>
+                  calculate({
+                    planAdjustment: {
+                      previewReference: result.previewReference!,
+                      allocations,
+                    },
+                  })
+                }
+              />
+            </>
           )}
 
           {/* Submit Proposal CTA */}
           {result.canPropose && result.previewReference && (
             <div className="pt-3 border-t border-ink-tertiary/15 space-y-3">
-              <ContainerCommandFeedback
-                error={propose.error}
-                uncertain={propose.uncertain}
-                retry={propose.retry}
-                success={propose.isSuccess}
-                isPending={propose.isPending}
-                restoredPending={propose.restoredPending}
-                discardPending={propose.discardPending}
-              />
               <div className="flex justify-end">
                 <button
                   disabled={
@@ -1029,6 +1151,22 @@ function PreviewPlan({
             </div>
           )}
         </div>
+      )}
+
+      {(propose.error ||
+        propose.uncertain ||
+        propose.isSuccess ||
+        propose.isPending ||
+        propose.restoredPending) && (
+        <ContainerCommandFeedback
+          error={propose.error}
+          uncertain={propose.uncertain}
+          retry={propose.retry}
+          success={propose.isSuccess}
+          isPending={propose.isPending}
+          restoredPending={propose.restoredPending}
+          discardPending={propose.discardPending}
+        />
       )}
     </div>
   );

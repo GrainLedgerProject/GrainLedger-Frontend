@@ -50,7 +50,7 @@ import { riskPaths } from "../paths";
 const pageSize = 25;
 const uuidRegex = /^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$/;
 const filterField =
-  "filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay";
+  "w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
 const tableClass =
   "overflow-x-auto rounded-2xl border border-ink-tertiary/20 bg-surface-base shadow-xs dark:bg-surface-raised";
 const tableHeader =
@@ -116,6 +116,8 @@ interface TraceResult {
     quantityKg?: string;
     availableKg?: string;
     restrictions: string[];
+    directHold?: boolean;
+    effectiveHold?: boolean;
     directHoldIds?: string[];
     effectiveHoldIds?: string[];
     positions: {
@@ -234,6 +236,9 @@ export function TraceabilityPage() {
       ),
     );
   const canOpenPlan = Boolean(user?.permissions.includes("export-orders.read"));
+  const canEvaluateResidue = Boolean(
+    user?.permissions.includes("residue.evaluate"),
+  );
   const canOpenStock = Boolean(
     user?.permissions.some(
       (p) =>
@@ -263,14 +268,15 @@ export function TraceabilityPage() {
   const [page, setPage] = useState(1);
   const [runLabKey, setRunLabKey] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"table" | "flowchart">("flowchart");
-  const [selectedResidueLotId, setSelectedResidueLotId] = useState("");
   const [expandedSourceLotId, setExpandedSourceLotId] = useState<string | null>(
     null,
   );
   const [holdModalOpen, setHoldModalOpen] = useState(false);
 
   const resultRegion = useRef<HTMLDivElement>(null);
-  const lot = params.get("lotId") ?? "";
+  const rawLotParam = params.get("lotId") ?? "";
+  const invalidLotParam = Boolean(rawLotParam && !uuidRegex.test(rawLotParam));
+  const lot = invalidLotParam ? "" : rawLotParam;
   const report = params.get("reportId");
   const labResult = params.get("resultId");
   const incompleteLab = Boolean(report) !== Boolean(labResult);
@@ -283,6 +289,15 @@ export function TraceabilityPage() {
         ? "backward"
         : "forward";
   const view = params.get("view") === "history" ? "history" : "current";
+  const traceScopeKey = `${lot}:${labSelectionKey ?? ""}:${direction}:${view}`;
+  const [residueSelection, setResidueSelection] = useState<{
+    traceKey: string;
+    lotId: string;
+  }>({ traceKey: "", lotId: "" });
+  const selectedResidueLotId =
+    residueSelection.traceKey === traceScopeKey ? residueSelection.lotId : "";
+  const setSelectedResidueLotId = (lotId: string) =>
+    setResidueSelection({ traceKey: traceScopeKey, lotId });
 
   const setup = useQuery({
     queryKey: ["trace-lookups"],
@@ -377,14 +392,27 @@ export function TraceabilityPage() {
   }, [setup.data?.locations, facilityId]);
 
   const effectiveResidueLotId = useMemo(() => {
+    const lotsList = r?.lots ?? [];
+    if (!lotsList.length) return "";
     if (
       selectedResidueLotId &&
-      r?.lots.some((item) => item.id === selectedResidueLotId)
+      lotsList.some((item) => item.id === selectedResidueLotId)
     ) {
       return selectedResidueLotId;
     }
-    return r?.root?.id || lot || r?.lots[0]?.id || "";
-  }, [selectedResidueLotId, r?.lots, r?.root?.id, lot]);
+    if (r?.root?.id && lotsList.some((item) => item.id === r.root!.id)) {
+      return r.root.id;
+    }
+    if (lot && lotsList.some((item) => item.id === lot)) {
+      return lot;
+    }
+    return lotsList[0].id;
+  }, [selectedResidueLotId, r?.lots, r?.root, lot]);
+
+  const selectedResidueLot = useMemo(
+    () => r?.lots.find((item) => item.id === effectiveResidueLotId) ?? null,
+    [r?.lots, effectiveResidueLotId],
+  );
 
   const flowLayout = useMemo(() => {
     if (!r) return null;
@@ -508,6 +536,19 @@ export function TraceabilityPage() {
         />
       )}
 
+      {invalidLotParam && (
+        <Feedback
+          error={
+            new Error(
+              text(
+                "Tham số ?lotId trên URL không đúng định dạng UUID hợp lệ.",
+                "The ?lotId URL parameter is not a valid UUID.",
+              ),
+            )
+          }
+        />
+      )}
+
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <section
           aria-labelledby="trace-lots-heading"
@@ -534,6 +575,7 @@ export function TraceabilityPage() {
                 />
                 <input
                   type="text"
+                  maxLength={200}
                   aria-label={text("Tìm mã lô", "Search lot code")}
                   placeholder={text(
                     "Tìm theo mã lô...",
@@ -1040,7 +1082,7 @@ export function TraceabilityPage() {
                       />
                     )}
 
-                    {effectiveResidueLotId && (
+                    {canEvaluateResidue && effectiveResidueLotId && (
                       <div className="space-y-2">
                         {r.lots.length > 1 && (
                           <label className="block space-y-1 text-xs">
@@ -1066,8 +1108,13 @@ export function TraceabilityPage() {
                           </label>
                         )}
                         <ResidueBounds
-                          key={effectiveResidueLotId}
+                          key={r.traceId || traceScopeKey}
                           lotId={effectiveResidueLotId}
+                          lotLabel={
+                            selectedResidueLot
+                              ? `${selectedResidueLot.code} (${selectedResidueLot.stage})`
+                              : undefined
+                          }
                         />
                       </div>
                     )}
@@ -1313,12 +1360,13 @@ export function TraceabilityPage() {
                                     )
                                     .toFixed()
                                 : undefined);
-                            const directHold = Boolean(
-                              item.directHoldIds?.length,
-                            );
-                            const inheritedHold = Boolean(
-                              item.effectiveHoldIds?.length && !directHold,
-                            );
+                            const directHold =
+                              Boolean(item.directHold) ||
+                              Boolean(item.directHoldIds?.length);
+                            const inheritedHold =
+                              (Boolean(item.effectiveHold) ||
+                                Boolean(item.effectiveHoldIds?.length)) &&
+                              !directHold;
 
                             return (
                               <tr
@@ -1374,18 +1422,21 @@ export function TraceabilityPage() {
                                             )}
                                             size="sm"
                                           />
-                                          {canIsolateHold &&
-                                            item.effectiveHoldIds?.[0] && (
-                                              <Link
-                                                to={`${millPaths.stockTransfer}?lotId=${encodeURIComponent(item.id)}&holdId=${encodeURIComponent(item.effectiveHoldIds[0])}`}
-                                                className="font-semibold text-accent-danger hover:underline"
-                                              >
-                                                {text(
-                                                  "Mở cách ly lô →",
-                                                  "Isolate lot →",
-                                                )}
-                                              </Link>
-                                            )}
+                                          {canIsolateHold && (
+                                            <Link
+                                              to={`${millPaths.stockTransfer}?lotId=${encodeURIComponent(item.id)}&isolation=1${
+                                                item.effectiveHoldIds?.[0]
+                                                  ? `&holdId=${encodeURIComponent(item.effectiveHoldIds[0])}`
+                                                  : ""
+                                              }`}
+                                              className="font-semibold text-accent-danger hover:underline"
+                                            >
+                                              {text(
+                                                "Mở cách ly lô →",
+                                                "Isolate lot →",
+                                              )}
+                                            </Link>
+                                          )}
                                           {canOpenStock && (
                                             <Link
                                               to={millPaths.lot.replace(
@@ -1582,7 +1633,10 @@ export function TraceabilityPage() {
                         </h3>
                         <ul className="divide-y divide-ink-tertiary/15 rounded-xl border border-ink-tertiary/20 text-sm">
                           {r.sources.map(({ lotId, provenance }) => {
-                            const evidenceOpen = expandedSourceLotId === lotId;
+                            const sourceRecordId = provenance?.sourceRecordId;
+                            const evidenceOpen =
+                              Boolean(sourceRecordId) &&
+                              expandedSourceLotId === sourceRecordId;
                             return (
                               <li
                                 key={lotId}
@@ -1592,25 +1646,37 @@ export function TraceabilityPage() {
                                   <p className="break-all font-mono font-semibold">
                                     {names.get(lotId) ?? lotId}
                                   </p>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setExpandedSourceLotId(
-                                        evidenceOpen ? null : lotId,
-                                      )
-                                    }
-                                    className="text-xs font-semibold text-accent-primary hover:underline"
-                                  >
-                                    {evidenceOpen
-                                      ? text(
-                                          "Ẩn chứng cứ mẫu & lab",
-                                          "Hide sample & lab evidence",
+                                  {sourceRecordId &&
+                                    useAuthStore
+                                      .getState()
+                                      .user?.permissions.some((p) =>
+                                        [
+                                          "purchases.write",
+                                          "farms.read",
+                                          "lab.read",
+                                          "lab.write",
+                                        ].includes(p),
+                                      ) && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setExpandedSourceLotId(
+                                          evidenceOpen ? null : sourceRecordId,
                                         )
-                                      : text(
-                                          "Xem chứng cứ nguồn (mẫu & lab)",
-                                          "View source evidence",
-                                        )}
-                                  </button>
+                                      }
+                                      className="text-xs font-semibold text-accent-primary hover:underline"
+                                    >
+                                      {evidenceOpen
+                                        ? text(
+                                            "Ẩn chứng cứ mẫu & lab",
+                                            "Hide sample & lab evidence",
+                                          )
+                                        : text(
+                                            "Xem chứng cứ nguồn (mẫu & lab)",
+                                            "View source evidence",
+                                          )}
+                                    </button>
+                                  )}
                                 </div>
                                 {provenance && (
                                   <details className="mt-1 text-xs">
@@ -1689,9 +1755,9 @@ export function TraceabilityPage() {
                                         "Source details restricted",
                                       )}
                                 </p>
-                                {evidenceOpen && (
+                                {evidenceOpen && sourceRecordId && (
                                   <TraceSourceEvidence
-                                    sourceLotId={lotId}
+                                    sourceLotId={sourceRecordId}
                                     sourceLotCode={names.get(lotId)}
                                     onTraceFromLab={(rId, resId) => {
                                       setRunLabKey(null);

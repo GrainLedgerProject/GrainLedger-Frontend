@@ -57,9 +57,10 @@ export const planningEndpoints = {
       `/api/blend-plans/${encodeURIComponent(id)}/revoke`,
       { method: "POST", body: JSON.stringify(body) },
     ),
-  cancelDraft: (id: string, body: CancelBlendPlanDraftRequest) =>
+  cancelDraft: (id: string, body: CancelBlendPlanDraftRequest, etag?: string) =>
     apiFetch<unknown>(`/api/blend-plans/${encodeURIComponent(id)}/cancel`, {
       method: "POST",
+      headers: etag ? { "If-Match": etag } : undefined,
       body: JSON.stringify(body),
     }),
   getApplicableAssessmentPolicy: (query: {
@@ -107,18 +108,25 @@ export const planningEndpoints = {
 
 export interface AssessmentPolicy extends PublishBlendAssessmentPolicyRequest {
   versionNo: number;
+  companyId?: string;
+  publishedAt?: string;
+  publishedBy?: string;
 }
 
 export interface PlanningQualityObservation {
   id: string;
+  lotId?: string;
   attributeId: string;
   versionNo: number;
   measuredValue: string;
   unit: string;
+  measuredAt?: string;
+  confirmedAt?: string | null;
   evidenceId: string;
 }
 
-export interface PlanningQualityObservationRequest extends PlanningQualityObservation {
+export interface PlanningQualityObservationRequest
+  extends Omit<PlanningQualityObservation, "confirmedAt"> {
   lotId: string;
   ownerId: string;
   facilityId: string;
@@ -133,7 +141,7 @@ export interface PlanningQualityObservationRequest extends PlanningQualityObserv
 export interface ApproveBlendPlanRequest {
   operationId: string;
   proposalId: string;
-  expectedDecisionVersion: null | number | string;
+  expectedDecisionVersion: null | number;
 }
 
 export interface CancelBlendPlanDraftRequest {
@@ -142,8 +150,8 @@ export interface CancelBlendPlanDraftRequest {
 
 export interface CreateBlendPlanDraftRequest {
   operationId: string;
-  orderVersion: number | string;
-  containerVersion: number | string;
+  orderVersion: number;
+  containerVersion: number;
   targetProductIdentity: null | string;
 }
 
@@ -163,13 +171,25 @@ export interface PlanResiduePreviewRequest {
   substanceIds: Array<string>;
 }
 
+export interface BlendPlanAdjustmentItem {
+  lotId: string;
+  locationId: string;
+  quantityKg: string;
+}
+
+export interface BlendPlanAdjustment {
+  previewReference: string;
+  allocations: Array<BlendPlanAdjustmentItem>;
+}
+
 export interface PreviewBlendPlanRequest {
   facilityId: string;
   scopeRevision: string;
-  maxIterations?: number | string;
+  maxIterations?: number;
   objective?: "MIN_LOCATIONS" | "RETAIN_HEAD_RICE" | "MIN_LOTS" | "MIN_MOISTURE" | "MAX_RESIDUE_HEADROOM";
   moistureAttributeId?: string;
   adjustment?: { previewReference: string; firstQuantityKg: string };
+  planAdjustment?: BlendPlanAdjustment;
 }
 
 export interface ProposeBlendPlanRequest {
@@ -181,7 +201,7 @@ export interface PublishBlendAssessmentPolicyRequest {
   id: string;
   marketId: string;
   commodityId: string;
-  versionNo: number | string;
+  versionNo: number;
   effectiveFrom: string;
   effectiveTo: null | string;
   requiredSubstanceIds: Array<string>;
@@ -203,14 +223,14 @@ export interface PublishedQualityPropagationRule {
 export interface RejectBlendPlanRequest {
   operationId: string;
   proposalId: string;
-  expectedDecisionVersion: null | number | string;
+  expectedDecisionVersion: null | number;
   reason: null | string;
 }
 
 export interface RevokeBlendPlanRequest {
   operationId: string;
   proposalId: string;
-  expectedDecisionVersion: null | number | string;
+  expectedDecisionVersion: null | number;
   reason: null | string;
 }
 
@@ -228,6 +248,7 @@ export interface BlendPlanDraftDto {
   createdAt: string;
   cancelledAt: string | null;
   demandCurrent: boolean;
+  demandChanged?: boolean;
   canCancel: boolean;
   hasProposal: boolean;
 }
@@ -272,6 +293,15 @@ export interface BlendPlanDecision {
   };
 }
 
+export interface BlendVarietyExclusion {
+  lotId: string;
+  lotCode: string;
+  riceVarietyId: string | null;
+  riceVariety: string | null;
+  varietyStatus: string;
+  code: string;
+}
+
 export interface BlendPreview {
   outcome: string;
   reasons: string[];
@@ -279,11 +309,28 @@ export interface BlendPreview {
   previewReference: string | null;
   expiresAt?: string | null;
   canPropose: boolean;
-  selection: { selectedMassKg: string; allocations: { lotId: string; lotCode: string; locationId: string; quantityKg: string }[] } | null;
-  assessmentFindings: { code: string; status: string; actual: string | null; limit: string | null; unit: string | null }[];
+  quantityStepKg?: string;
+  requiredRiceVarietyId?: string | null;
+  requiredRiceVarietyName?: string | null;
+  varietyExclusions?: BlendVarietyExclusion[];
+  selection: {
+    mode?: string;
+    compatibilityPolicyId?: string | null;
+    selectedMassKg: string;
+    allocations: { lotId: string; lotCode: string; locationId: string; quantityKg: string }[];
+  } | null;
+  assessmentFindings: {
+    code: string;
+    status: string;
+    actual: string | null;
+    limit: string | null;
+    unit: string | null;
+    reference?: string | null;
+  }[];
   iterations?: number;
   predictedOutputKg?: string | null;
   ratioRange?: { minimumKg: string; maximumKg: string } | null;
+  ratioQuality?: { attributeId: string; first: string; second: string; unit: string }[] | null;
   optimization?: { method: string; objective: string | null; positionsUsed: number | null; lotsUsed?: number; headRiceUsedKg?: string; weightedMoisture?: string; optimal: boolean } | null;
   calculationSteps?: { method: string; attempts: { mode: string; candidateCount: number; inputKg: number; status: string;
     variables: number; constraints: number; elapsedMs: number; objective: number | null; bestBound: number | null; nodes: number | null; assessmentStatus: string | null }[] } | null;

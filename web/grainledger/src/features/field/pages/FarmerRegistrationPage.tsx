@@ -1,5 +1,5 @@
 import { confirmAction } from "@/app/store/feedbackStore";
-import React, { useEffect, useState, useCallback, useId } from "react";
+import React, { useEffect, useState, useCallback, useId, useRef } from "react";
 import { selectSessionOwner } from "@/app/store/sessionOwner";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { DuplicateWarning } from "../components/DuplicateWarning";
@@ -52,6 +52,8 @@ interface FarmerRecord {
   version?: number;
   totalPlots?: number;
   totalAreaHa?: number;
+  canEdit?: boolean;
+  canDelete?: boolean;
 }
 
 interface FarmerPlotSummary {
@@ -79,12 +81,19 @@ export const FarmerRegistrationPage: React.FC = () => {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   // Farmer detail modal state
-  const [viewingFarmer, setViewingFarmer] = useState<FarmerRecord | null>(null);
+  const [initialFarmerId] = useState(
+    () => new URLSearchParams(window.location.search).get("farmerId") ?? "",
+  );
+  const [viewingFarmer, setViewingFarmer] = useState<FarmerRecord | null>(() =>
+    initialFarmerId ? { id: initialFarmerId, code: "", name: "" } : null,
+  );
   const [farmerPlots, setFarmerPlots] = useState<FarmerPlotSummary[]>([]);
   const [farmerPlotsPage, setFarmerPlotsPage] = useState(1);
   const [farmerPlotsHasMore, setFarmerPlotsHasMore] = useState(false);
   const [farmerPlotsTotal, setFarmerPlotsTotal] = useState(0);
-  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [loadingDetail, setLoadingDetail] = useState(() =>
+    Boolean(initialFarmerId),
+  );
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -125,7 +134,7 @@ export const FarmerRegistrationPage: React.FC = () => {
         setFarmers(items as FarmerRecord[]);
         setTotalCount(total);
         setHasMore(more);
-        if (items.length > 0) {
+        if (!searchQuery && page === 1 && !more && items.length > 0) {
           void saveCachedFarmers(items as CachedFarmer[], false);
         }
       }
@@ -179,7 +188,7 @@ export const FarmerRegistrationPage: React.FC = () => {
           setFarmers(items as FarmerRecord[]);
           setTotalCount(total);
           setHasMore(more);
-          if (items.length > 0) {
+          if (!searchQuery && page === 1 && !more && items.length > 0) {
             void saveCachedFarmers(items as CachedFarmer[], false);
           }
         }
@@ -209,11 +218,8 @@ export const FarmerRegistrationPage: React.FC = () => {
     };
   }, [isOnline, page, searchQuery, t]);
 
-  const openFarmerDetail = useCallback(
+  const loadFarmerDetail = useCallback(
     async (farmer: FarmerRecord, targetPage = 1) => {
-      setViewingFarmer(farmer);
-      setFarmerPlotsPage(targetPage);
-      setLoadingDetail(true);
       try {
         const [detailRes, plotsRes] = await Promise.all([
           procurementEndpoints.getFarmer(farmer.id).catch(() => null),
@@ -248,6 +254,23 @@ export const FarmerRegistrationPage: React.FC = () => {
     },
     [],
   );
+
+  const openFarmerDetail = useCallback(
+    async (farmer: FarmerRecord, targetPage = 1) => {
+      setViewingFarmer(farmer);
+      setFarmerPlotsPage(targetPage);
+      setLoadingDetail(true);
+      await loadFarmerDetail(farmer, targetPage);
+    },
+    [loadFarmerDetail],
+  );
+
+  const initialFarmerHandledRef = useRef(false);
+  useEffect(() => {
+    if (initialFarmerHandledRef.current || !initialFarmerId) return;
+    initialFarmerHandledRef.current = true;
+    void loadFarmerDetail({ id: initialFarmerId, code: "", name: "" }, 1);
+  }, [initialFarmerId, loadFarmerDetail]);
 
   const handleOpenCreate = () => {
     setEditingFarmer(null);
@@ -499,7 +522,7 @@ export const FarmerRegistrationPage: React.FC = () => {
               setSearchQuery(e.target.value);
               setPage(1);
             }}
-            className="filter-control border-ink-tertiary/20 bg-surface-base ps-10 font-body dark:bg-surface-base"
+            className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-body text-xs text-ink-primary dark:bg-surface-raised"
           />
         </div>
 
@@ -602,16 +625,29 @@ export const FarmerRegistrationPage: React.FC = () => {
                     <td className="py-3 px-4">
                       <span className="inline-flex items-center gap-1 font-mono text-xs">
                         <MapPin size={13} className="text-accent-primary" />
-                        <a
-                          className="underline underline-offset-2"
-                          href={`${fieldPaths.plots}?farmerId=${encodeURIComponent(farmer.id)}`}
-                        >
-                          {farmer.totalPlots == null
-                            ? text("Xem thửa ruộng", "View plots")
-                            : t("field.farmer.plotsUnit", "{{count}} thửa", {
-                                count: farmer.totalPlots,
-                              })}
-                        </a>
+                        {inRouter ? (
+                          <Link
+                            className="underline underline-offset-2"
+                            to={`${fieldPaths.plots}?farmerId=${encodeURIComponent(farmer.id)}`}
+                          >
+                            {farmer.totalPlots == null
+                              ? text("Xem thửa ruộng", "View plots")
+                              : t("field.farmer.plotsUnit", "{{count}} thửa", {
+                                  count: farmer.totalPlots,
+                                })}
+                          </Link>
+                        ) : (
+                          <a
+                            className="underline underline-offset-2"
+                            href={`${fieldPaths.plots}?farmerId=${encodeURIComponent(farmer.id)}`}
+                          >
+                            {farmer.totalPlots == null
+                              ? text("Xem thửa ruộng", "View plots")
+                              : t("field.farmer.plotsUnit", "{{count}} thửa", {
+                                  count: farmer.totalPlots,
+                                })}
+                          </a>
+                        )}
                       </span>
                     </td>
                     <td className="py-3 px-4">
@@ -631,28 +667,32 @@ export const FarmerRegistrationPage: React.FC = () => {
                       </button>
                       {canWrite && (
                         <>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEdit(farmer)}
-                            className="p-1.5 rounded hover:bg-surface-overlay text-ink-secondary hover:text-ink-primary transition-colors"
-                            title={t(
-                              "field.farmer.editFarmer",
-                              "Chỉnh sửa nông hộ",
-                            )}
-                          >
-                            <PencilSimple size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(farmer)}
-                            className="p-1.5 rounded hover:bg-accent-danger/10 text-accent-danger transition-colors"
-                            title={t(
-                              "field.farmer.deleteFarmer",
-                              "Xoá nông hộ",
-                            )}
-                          >
-                            <Trash size={15} />
-                          </button>
+                          {farmer.canEdit !== false && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEdit(farmer)}
+                              className="p-1.5 rounded hover:bg-surface-overlay text-ink-secondary hover:text-ink-primary transition-colors"
+                              title={t(
+                                "field.farmer.editFarmer",
+                                "Chỉnh sửa nông hộ",
+                              )}
+                            >
+                              <PencilSimple size={15} />
+                            </button>
+                          )}
+                          {farmer.canDelete !== false && (
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(farmer)}
+                              className="p-1.5 rounded hover:bg-accent-danger/10 text-accent-danger transition-colors"
+                              title={t(
+                                "field.farmer.deleteFarmer",
+                                "Xoá nông hộ",
+                              )}
+                            >
+                              <Trash size={15} />
+                            </button>
+                          )}
                         </>
                       )}
                     </td>
@@ -785,12 +825,22 @@ export const FarmerRegistrationPage: React.FC = () => {
                       key={p.id}
                       className="flex items-center justify-between px-3.5 py-2.5"
                     >
-                      <a
-                        href={`${fieldPaths.plots}?farmerId=${encodeURIComponent(viewingFarmer.id)}`}
-                        className="font-mono font-bold text-accent-primary hover:underline"
-                      >
-                        {p.code}
-                      </a>
+                      {inRouter ? (
+                        <Link
+                          to={`${fieldPaths.plots}?farmerId=${encodeURIComponent(viewingFarmer.id)}&plotId=${encodeURIComponent(p.id)}`}
+                          onClick={() => setViewingFarmer(null)}
+                          className="font-mono font-bold text-accent-primary hover:underline"
+                        >
+                          {p.code}
+                        </Link>
+                      ) : (
+                        <a
+                          href={`${fieldPaths.plots}?farmerId=${encodeURIComponent(viewingFarmer.id)}&plotId=${encodeURIComponent(p.id)}`}
+                          className="font-mono font-bold text-accent-primary hover:underline"
+                        >
+                          {p.code}
+                        </a>
+                      )}
                       <span className="font-mono text-ink-primary">
                         {Number(p.areaHa).toFixed(2)} ha
                       </span>
@@ -878,7 +928,7 @@ export const FarmerRegistrationPage: React.FC = () => {
                   setFormData({ ...formData, name: e.target.value })
                 }
                 placeholder="VD: Nguyễn Văn An"
-                className="w-full px-3 py-2 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg"
+                className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
               />
             </div>
 
@@ -903,7 +953,7 @@ export const FarmerRegistrationPage: React.FC = () => {
                   setFormData({ ...formData, contact: e.target.value })
                 }
                 placeholder="VD: 0912 345 678 · Huyện Cái Bè, Tiền Giang"
-                className="w-full px-3 py-2 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg"
+                className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
               />
             </div>
 

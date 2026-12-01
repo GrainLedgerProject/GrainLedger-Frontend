@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -503,7 +503,7 @@ export function OperationDraftsPage() {
                   setStatusFilter(e.target.value as typeof statusFilter);
                   setPage(1);
                 }}
-                className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay font-semibold"
+                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
               >
                 <option value="DRAFT">
                   {text("Bản nháp (DRAFT)", "Drafts (DRAFT)")}
@@ -526,7 +526,7 @@ export function OperationDraftsPage() {
                   setKindFilter(e.target.value);
                   setPage(1);
                 }}
-                className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay"
+                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
               >
                 <option value="">{text("Tất cả loại", "All kinds")}</option>
                 {kinds.map((k) => (
@@ -544,7 +544,7 @@ export function OperationDraftsPage() {
                     setFacilityFilter(e.target.value);
                     setPage(1);
                   }}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="">
                     {text("Tất cả cơ sở", "All facilities")}
@@ -565,7 +565,7 @@ export function OperationDraftsPage() {
                     setOwnerFilter(e.target.value);
                     setPage(1);
                   }}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="">
                     {text("Tất cả chủ sở hữu", "All owners")}
@@ -585,7 +585,7 @@ export function OperationDraftsPage() {
                   setSortBy(e.target.value as typeof sortBy);
                   setPage(1);
                 }}
-                className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay"
+                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
               >
                 <option value="">
                   {text("Sắp xếp: Mặc định", "Sort: Default")}
@@ -606,7 +606,7 @@ export function OperationDraftsPage() {
                     setSortDirection(e.target.value as typeof sortDirection);
                     setPage(1);
                   }}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="desc">{text("Giảm dần", "Descending")}</option>
                   <option value="asc">{text("Tăng dần", "Ascending")}</option>
@@ -642,7 +642,7 @@ export function OperationDraftsPage() {
                   "Tìm mã lô đầu ra, công đoạn, cơ sở...",
                   "Search output lot, kind, facility...",
                 )}
-                className="filter-control border-ink-tertiary/20 bg-surface-raised pe-9 ps-10 placeholder:text-ink-tertiary dark:bg-surface-overlay"
+                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-9 ps-10 text-xs text-ink-primary placeholder:text-ink-tertiary dark:bg-surface-raised"
               />
               {searchQuery && (
                 <button
@@ -1337,6 +1337,9 @@ function OperationForm({
   const [declaredLoss, setDeclaredLoss] = useState(
     draft?.declaredLossKg ?? "0",
   );
+  const [occurredAtValue, setOccurredAtValue] = useState(() =>
+    localTime(draft?.occurredAt ?? new Date().toISOString()),
+  );
   const [message, setMessage] = useState("");
   const [renderedAt] = useState(() => Date.now());
 
@@ -1349,13 +1352,19 @@ function OperationForm({
             ...paging,
             facilityId,
             ownerId,
+            availableOnly: "true",
           })) as ApiPage<InputLot>,
       ),
   });
 
   const locations =
     setup.locations?.filter(
-      (row) => row.facilityId === facilityId && row.kind !== "ISOLATION",
+      (row) =>
+        row.facilityId === facilityId &&
+        row.kind !== "ISOLATION" &&
+        (row.kind !== "COMPARTMENT" ||
+          row.ownerId === ownerId ||
+          (!row.ownerId && row.cleared)),
     ) ?? [];
   const positions = (lots.data ?? [])
     .filter((lot) =>
@@ -1367,7 +1376,10 @@ function OperationForm({
     )
     .flatMap((lot) =>
       lot.positions
-        .filter((pos) => pos.facilityId === facilityId)
+        .filter(
+          (pos) =>
+            pos.facilityId === facilityId && toDecimal(pos.availableKg).gt(0),
+        )
         .map((pos) => ({
           ...pos,
           lot,
@@ -1389,12 +1401,17 @@ function OperationForm({
               ? [first.lot.stage]
               : [];
 
+  const policyCutoffTime = useMemo(() => {
+    const parsed = Date.parse(occurredAtValue);
+    return Number.isFinite(parsed) ? parsed : renderedAt;
+  }, [occurredAtValue, renderedAt]);
+
   const activePolicy = setup.policies
     ?.filter(
       (item) =>
         item.facilityId === facilityId &&
         item.kind === kind &&
-        Date.parse(item.effectiveFrom) <= renderedAt,
+        Date.parse(item.effectiveFrom) <= policyCutoffTime,
     )
     .sort(
       (a, b) => Date.parse(b.effectiveFrom) - Date.parse(a.effectiveFrom),
@@ -1598,9 +1615,8 @@ function OperationForm({
                 type="datetime-local"
                 name="occurredAt"
                 required
-                defaultValue={localTime(
-                  draft?.occurredAt ?? new Date().toISOString(),
-                )}
+                value={occurredAtValue}
+                onChange={(e) => setOccurredAtValue(e.target.value)}
               />
             </label>
           </div>

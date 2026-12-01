@@ -490,7 +490,7 @@ export const ReceivingThresholdsPage = () => {
                   disabled={saving}
                   value={companyId}
                   onChange={(event) => setCompanyId(event.target.value)}
-                  className="w-full min-h-11 px-3 py-2 rounded-full bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none disabled:opacity-60"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
                 >
                   <option value="">Chọn doanh nghiệp</option>
                   {availableOrganizations.map((org) => (
@@ -519,7 +519,7 @@ export const ReceivingThresholdsPage = () => {
                 value={percentage}
                 onChange={(event) => setPercentage(event.target.value)}
                 aria-describedby="threshold-percentage-hint"
-                className="w-full min-h-11 px-3 py-2 rounded-full bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none disabled:opacity-60"
+                className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
               />
               <p
                 id="threshold-percentage-hint"

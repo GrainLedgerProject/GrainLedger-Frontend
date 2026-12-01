@@ -260,6 +260,14 @@ export const CustomerOrganizationsPage: React.FC = () => {
           </header>
 
           <form onSubmit={handleCreate} className="p-5 space-y-4 text-xs">
+            {error && (
+              <div
+                role="alert"
+                className="p-3 rounded-lg bg-functional-rejected-bg border border-functional-rejected-border text-accent-danger font-medium"
+              >
+                {error}
+              </div>
+            )}
             <div>
               <label className="block font-semibold text-ink-secondary mb-1">
                 {t("admin.orgs.nameLabel", "Tên Công ty / Đơn vị *")}
@@ -273,7 +281,7 @@ export const CustomerOrganizationsPage: React.FC = () => {
                   "admin.orgs.namePlaceholder",
                   "VD: Công ty Cổ phần Xuất nhập khẩu Lúa Gạo Sông Tiền",
                 )}
-                className="w-full px-3 py-2 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg"
+                className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
               />
             </div>
 
@@ -284,7 +292,7 @@ export const CustomerOrganizationsPage: React.FC = () => {
               <select
                 value={kind}
                 onChange={(e) => setKind(e.target.value as "Mill" | "Customer")}
-                className="w-full px-3 py-2 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg"
+                className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
               >
                 <option value="Customer">
                   {t(

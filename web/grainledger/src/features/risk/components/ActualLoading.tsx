@@ -69,18 +69,22 @@ export function ActualLoading({
           const proposals = Array.from(
             new Set(edge.lines.map((line) => line.proposalId).filter(Boolean)),
           );
-          const tracedContributionKg = tracedLotId
-            ? edge.lines
-                .reduce((acc, line) => {
-                  const matched =
-                    line.sourceContributions?.find(
-                      (s) => s.sourceLotId === tracedLotId,
-                    )?.quantityKg ?? "0";
-                  return acc.plus(matched);
-                }, new Decimal(0))
-                .toDecimalPlaces(6)
-                .toFixed()
-            : null;
+          const hasSourceContributions = edge.lines.some((line) =>
+            Boolean(line.sourceContributions?.length),
+          );
+          const tracedContributionKg =
+            tracedLotId && hasSourceContributions
+              ? edge.lines
+                  .reduce((acc, line) => {
+                    const matched =
+                      line.sourceContributions?.find(
+                        (s) => s.sourceLotId === tracedLotId,
+                      )?.quantityKg ?? "0";
+                    return acc.plus(matched);
+                  }, new Decimal(0))
+                  .toDecimalPlaces(6)
+                  .toFixed()
+              : null;
           const totalLineLoadedKg = edge.lines
             .reduce((acc, line) => acc.plus(line.quantityKg || "0"), new Decimal(0))
             .toDecimalPlaces(6)
@@ -300,7 +304,7 @@ export function ContainerLotFlow({
           <select
             value={active}
             onChange={(e) => setPicked(e.target.value)}
-            className="min-h-11 w-full rounded-lg border border-ink-tertiary/20 bg-surface-raised px-3 py-2 font-mono text-xs text-ink-primary transition-colors focus:border-accent-primary focus:outline-none dark:bg-surface-overlay"
+            className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
           >
             {[...names].map(([id, code]) => (
               <option key={id} value={id}>
@@ -404,9 +408,9 @@ export function ContainerLotFlow({
                     />
                   </button>
                 ))}
-                {containerLoads.map((edge) => (
+                {containerLoads.map((edge, index) => (
                   <div
-                    key={edge.containerId}
+                    key={`${edge.containerId}:${edge.lotId}:${index}`}
                     className="flex items-center gap-2 rounded-xl border border-functional-compliant-border/50 bg-functional-compliant-bg/30 px-3 py-2.5 text-xs font-mono font-semibold text-ink-primary dark:bg-functional-compliant-bg/20"
                   >
                     <Cube

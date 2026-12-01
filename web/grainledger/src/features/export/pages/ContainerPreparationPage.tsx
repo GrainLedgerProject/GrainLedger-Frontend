@@ -45,7 +45,7 @@ const massPattern = String.raw`[0-9]{1,14}(\.[0-9]{1,6})?`;
 const blankLine = (): PreparationLine => ({ lotId: "", locationId: "", quantityKg: "" });
 
 const inputClass =
-  "w-full px-3 py-2 text-xs rounded-lg bg-surface-raised dark:bg-surface-base border border-ink-tertiary/20 text-ink-primary focus:border-accent-primary focus:outline-none transition-colors";
+  "w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
 const labelClass = "block text-xs font-semibold text-ink-secondary mb-1.5";
 const primaryButtonClass =
   "inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-accent-primary bg-accent-primary px-4 py-2 text-xs font-semibold text-ink-inverse shadow-xs transition-colors hover:bg-accent-primary-dim disabled:cursor-not-allowed disabled:opacity-50";
@@ -60,6 +60,9 @@ export function ContainerPreparationPage() {
   const canWrite =
     user?.role === "CUSTOMER_EXPORT_OFFICER" &&
     user.permissions.includes("containers.write");
+  const canAccessExportContainers =
+    user?.role === "CUSTOMER_EXPORT_OFFICER" ||
+    user?.role === "CUSTOMER_MANAGER";
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState("");
@@ -100,10 +103,12 @@ export function ContainerPreparationPage() {
         refreshing={refreshing}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Link to={exportPaths.containers} className={secondaryButtonClass}>
-              <Truck size={15} aria-hidden="true" />
-              <span>{text("Container xuất khẩu", "Export containers")}</span>
-            </Link>
+            {canAccessExportContainers && (
+              <Link to={exportPaths.containers} className={secondaryButtonClass}>
+                <Truck size={15} aria-hidden="true" />
+                <span>{text("Container xuất khẩu", "Export containers")}</span>
+              </Link>
+            )}
             {canWrite && (
               <button
                 type="button"
@@ -712,8 +717,8 @@ function PreparationDetail({ id, canWrite }: { id: string; canWrite: boolean }) 
                   </div>
                   {check.data.findings.length > 0 && (
                     <ul className="list-disc space-y-1 ps-5 text-ink-primary">
-                      {check.data.findings.map((finding) => (
-                        <li key={finding.code}>{finding.message}</li>
+                      {check.data.findings.map((finding, index) => (
+                        <li key={`${finding.code}-${index}`}>{finding.message}</li>
                       ))}
                     </ul>
                   )}
@@ -850,7 +855,7 @@ function PreparationForms({
           lotId,
           locationId,
           quantityKg,
-          ...(poolRevision != null && { poolRevision }),
+          ...(poolRevision != null && { poolRevision: String(poolRevision) }),
         })),
       },
     });
@@ -995,7 +1000,7 @@ function PreparationForms({
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
                             placeholder={text("Nhập mã lô...", "Filter lot code...")}
-                            className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 dark:bg-surface-base"
+                            className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 text-xs text-ink-primary dark:bg-surface-raised"
                           />
                         </ExportIconField>
                       </div>
@@ -1025,13 +1030,16 @@ function PreparationForms({
                                 changeLine(index, {
                                   lotId: position.lotId,
                                   locationId: position.locationId,
-                                  poolRevision: position.poolRevision ?? undefined,
+                                  poolRevision:
+                                    position.poolRevision != null
+                                      ? String(position.poolRevision)
+                                      : undefined,
                                 });
                               } else {
                                 changeLine(index, blankLine());
                               }
                             }}
-                            className="filter-control mt-1 border-ink-tertiary/20 bg-surface-raised font-mono dark:bg-surface-base"
+                            className="mt-1 min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                           >
                             <option value="">
                               {text("Chọn vị trí tồn kho", "Select a stock position")}

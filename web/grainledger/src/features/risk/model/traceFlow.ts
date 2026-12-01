@@ -9,8 +9,14 @@ export interface TraceFlowLotInput {
   quantityKg?: string;
   availableKg?: string;
   restrictions?: string[];
+  directHold?: boolean;
+  effectiveHold?: boolean;
   directHoldIds?: string[];
   effectiveHoldIds?: string[];
+  positions?: {
+    quantityKg?: string;
+    availableKg?: string;
+  }[];
 }
 
 export interface TraceFlowEdgeInput {
@@ -32,11 +38,15 @@ export interface TraceFlowOperationInput {
 
 export interface TraceFlowCustodyInput {
   id: string;
-  kind: string;
-  lotId: string;
+  kind?: string;
+  action?: string;
+  lotId?: string;
+  primaryOutputLotId?: string;
+  locationId?: string | null;
   fromLocationId?: string | null;
   toLocationId?: string | null;
-  quantityKg: string;
+  quantityKg?: string;
+  revision?: string | number | null;
   occurredAt?: string | null;
 }
 
@@ -126,6 +136,60 @@ function formatKg(value: string | undefined): string {
   } catch {
     return value;
   }
+}
+
+function buildContainerFlowNode({
+  containerId,
+  info,
+  lineCount,
+  proposals = [],
+  focusContainerId,
+  containerLabel,
+  locale,
+}: {
+  containerId: string;
+  info?: {
+    containerId: string;
+    code: string;
+    linkedLoadedKg?: string;
+    sourceLoadedKg?: string | null;
+    status?: string;
+    held?: boolean;
+    restricted?: boolean;
+  };
+  lineCount?: number;
+  proposals?: string[];
+  focusContainerId?: string;
+  containerLabel?: string;
+  locale: "vi" | "en";
+}): Omit<FlowNode, "rank" | "x" | "y" | "width" | "height"> {
+  const meta: string[] = [];
+  if (lineCount != null) {
+    meta.push(`${locale === "vi" ? "Dòng loading" : "Loading lines"}: ${lineCount}`);
+  }
+  if (info?.linkedLoadedKg != null) {
+    meta.push(`${locale === "vi" ? "Thực xếp liên kết" : "Linked loaded"}: ${formatKg(info.linkedLoadedKg)} kg`);
+  }
+  if (info?.sourceLoadedKg != null) {
+    meta.push(`${locale === "vi" ? "Quy thuộc nguồn gốc" : "Source attributed"}: ${formatKg(info.sourceLoadedKg)} kg`);
+  }
+  if (info?.restricted && !info?.held) {
+    meta.push(locale === "vi" ? "Lô đã nạp đang bị hạn chế" : "Loaded lot restricted");
+  }
+  if (proposals.length) {
+    meta.push(`${locale === "vi" ? "Phương án" : "Proposal"}: ${proposals.join(", ")}`);
+  }
+  return {
+    id: `container:${containerId}`,
+    kind: "container",
+    label: info?.code || (containerId === focusContainerId ? containerLabel : undefined) || containerId.slice(0, 12),
+    sublabel: info?.status || "CONTAINER",
+    badge: info?.held ? "HOLD container" : info?.restricted ? (locale === "vi" ? "Lô hạn chế" : "Restricted lot") : undefined,
+    meta,
+    containerId,
+    restricted: Boolean(info?.held || info?.restricted),
+    isFocus: containerId === focusContainerId,
+  };
 }
 
 export function traceLotOrder<T extends { id: string }>(
@@ -222,12 +286,22 @@ export function buildTraceFlowGraph({
   for (const lot of lots) {
     const held =
       Boolean(lot.restrictions?.length) ||
+      Boolean(lot.directHold) ||
+      Boolean(lot.effectiveHold) ||
       Boolean(lot.directHoldIds?.length) ||
       Boolean(lot.effectiveHoldIds?.length);
+    const positionQuantity = lot.positions?.length
+      ? lot.positions.reduce((sum, p) => sum.plus(new Decimal(p.quantityKg || "0")), new Decimal(0)).toString()
+      : undefined;
+    const positionAvailable = lot.positions?.some((p) => p.availableKg != null)
+      ? lot.positions.reduce((sum, p) => sum.plus(new Decimal(p.availableKg || "0")), new Decimal(0)).toString()
+      : undefined;
+    const physicalKg = lot.quantityKg ?? positionQuantity;
+    const availKg = lot.availableKg ?? positionAvailable;
     const meta: string[] = [];
     if (lot.producedKg) meta.push(`${locale === "vi" ? "Sản lượng" : "Produced"}: ${formatKg(lot.producedKg)} kg`);
-    if (lot.quantityKg) meta.push(`${locale === "vi" ? "Tồn vật lý" : "Physical"}: ${formatKg(lot.quantityKg)} kg`);
-    if (lot.availableKg) meta.push(`${locale === "vi" ? "Khả dụng" : "Available"}: ${formatKg(lot.availableKg)} kg`);
+    if (physicalKg) meta.push(`${locale === "vi" ? "Tồn vật lý" : "Physical"}: ${formatKg(physicalKg)} kg`);
+    if (availKg) meta.push(`${locale === "vi" ? "Khả dụng" : "Available"}: ${formatKg(availKg)} kg`);
     if (lot.restrictions?.length) meta.push(`HOLD: ${lot.restrictions.join(", ")}`);
     nodesMap.set(`lot:${lot.id}`, {
       id: `lot:${lot.id}`,
@@ -307,27 +381,33 @@ export function buildTraceFlowGraph({
   }
 
   for (const evt of custodyEvents) {
-    const lotKey = `lot:${evt.lotId}`;
+    const evtLotId = evt.lotId ?? evt.primaryOutputLotId;
+    if (!evtLotId) continue;
+    const lotKey = `lot:${evtLotId}`;
     if (!nodesMap.has(lotKey)) continue;
     const custodyKey = `custody:${evt.id}`;
-    const fromLoc = evt.fromLocationId ? (locationNames?.get(evt.fromLocationId) ?? evt.fromLocationId) : "—";
-    const toLoc = evt.toLocationId ? (locationNames?.get(evt.toLocationId) ?? evt.toLocationId) : "—";
+    const fromLoc = evt.fromLocationId ? (locationNames?.get(evt.fromLocationId) ?? evt.fromLocationId) : null;
+    const toLoc = (evt.toLocationId ?? evt.locationId)
+      ? (locationNames?.get((evt.toLocationId ?? evt.locationId)!) ?? (evt.toLocationId ?? evt.locationId)!)
+      : null;
+    const locLine = fromLoc && toLoc ? `${fromLoc} → ${toLoc}` : (toLoc ?? fromLoc ?? "—");
+    const kindLabel = evt.kind ?? evt.action ?? "CUSTODY";
     nodesMap.set(custodyKey, {
       id: custodyKey,
       kind: "custody",
-      label: traceRelationLabel(evt.kind, locale),
-      sublabel: `${formatKg(evt.quantityKg)} kg`,
+      label: traceRelationLabel(kindLabel, locale),
+      sublabel: evt.quantityKg ? `${formatKg(evt.quantityKg)} kg` : (evt.revision ? `rev ${evt.revision}` : kindLabel),
       meta: [
-        `${fromLoc} → ${toLoc}`,
+        locLine,
         ...(evt.occurredAt ? [new Date(evt.occurredAt).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB")] : []),
       ],
-      lotId: evt.lotId,
+      lotId: evtLotId,
     });
     rawEdges.push({
       id: `${lotKey}->${custodyKey}`,
       from: lotKey,
       to: custodyKey,
-      label: `${formatKg(evt.quantityKg)} kg`,
+      label: evt.quantityKg ? `${formatKg(evt.quantityKg)} kg` : "",
     });
   }
 
@@ -344,35 +424,21 @@ export function buildTraceFlowGraph({
         lotId: edge.lotId,
       });
     }
+    const info = containerMetaMap.get(edge.containerId);
     if (!nodesMap.has(containerKey)) {
-      const info = containerMetaMap.get(edge.containerId);
       const proposals = Array.from(new Set(edge.lines.map((l) => l.proposalId).filter(Boolean)));
-      const meta: string[] = [
-        `${locale === "vi" ? "Dòng loading" : "Loading lines"}: ${edge.lines.length}`,
-      ];
-      if (info?.linkedLoadedKg) {
-        meta.push(`${locale === "vi" ? "Thực xếp liên kết" : "Linked loaded"}: ${formatKg(info.linkedLoadedKg)} kg`);
-      }
-      if (info?.sourceLoadedKg != null) {
-        meta.push(`${locale === "vi" ? "Quy thuộc nguồn gốc" : "Source attributed"}: ${formatKg(info.sourceLoadedKg)} kg`);
-      }
-      if (info?.restricted && !info?.held) {
-        meta.push(locale === "vi" ? "Lô đã nạp đang bị hạn chế" : "Loaded lot restricted");
-      }
-      if (proposals.length) {
-        meta.push(`${locale === "vi" ? "Phương án" : "Proposal"}: ${proposals.join(", ")}`);
-      }
-      nodesMap.set(containerKey, {
-        id: containerKey,
-        kind: "container",
-        label: info?.code || (edge.containerId === focusContainerId ? containerLabel : undefined) || edge.containerId.slice(0, 12),
-        sublabel: info?.status || "CONTAINER",
-        badge: info?.held ? "HOLD container" : info?.restricted ? (locale === "vi" ? "Lô hạn chế" : "Restricted lot") : undefined,
-        meta,
-        containerId: edge.containerId,
-        restricted: Boolean(info?.held || info?.restricted),
-        isFocus: edge.containerId === focusContainerId,
-      });
+      nodesMap.set(
+        containerKey,
+        buildContainerFlowNode({
+          containerId: edge.containerId,
+          info,
+          lineCount: edge.lines.length,
+          proposals,
+          focusContainerId,
+          containerLabel,
+          locale,
+        }),
+      );
     }
     rawEdges.push({
       id: `${fromLotKey}->${containerKey}`,
@@ -380,6 +446,21 @@ export function buildTraceFlowGraph({
       to: containerKey,
       label: `${formatKg(edge.quantityKg)} kg`,
     });
+  }
+
+  for (const info of actualContainers) {
+    const containerKey = `container:${info.containerId}`;
+    if (nodesMap.has(containerKey)) continue;
+    nodesMap.set(
+      containerKey,
+      buildContainerFlowNode({
+        containerId: info.containerId,
+        info,
+        focusContainerId,
+        containerLabel,
+        locale,
+      }),
+    );
   }
 
   if (nodesMap.size > MAX_NODES || rawEdges.length > MAX_EDGES) {

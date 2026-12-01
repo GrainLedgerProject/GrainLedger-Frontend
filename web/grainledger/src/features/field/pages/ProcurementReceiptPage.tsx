@@ -2,12 +2,14 @@ import React, { useEffect, useState, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { receiptPath } from "../paths";
+import { toDecimal } from "@/shared/utils/decimalMass";
 import {
   procurementEndpoints,
   type RegisterProcurementRequest,
   type ProcurementReceivingOption,
 } from "@/api/procurement";
 import { ApiError } from "@/api/client";
+import { collectPages, type ApiPage } from "@/api/query";
 import { useAuthStore } from "@/app/store/authStore";
 import {
   getQueuedProcurementCount,
@@ -74,8 +76,11 @@ interface ProcurementReceiptItem {
   farmerName?: string;
   commodityName?: string;
   receivedAt: string;
+  itemCount?: number;
   totalQuantityKg?: number;
   totalNetMassKg?: string;
+  remainingStockKg?: string;
+  availableStockKg?: string;
   status?: string;
   isOfflinePending?: boolean;
   items?: Array<{
@@ -85,6 +90,52 @@ interface ProcurementReceiptItem {
     moisturePercent: string | null;
     lotId: string;
   }>;
+}
+
+function buildPendingReceiptItems(
+  queued: Awaited<ReturnType<typeof getQueuedProcurements>>,
+  cachedFarmers: CachedFarmer[] | null | undefined,
+  massUnits: ReadonlyArray<{ code: string; kgFactor: string }> | undefined,
+  fallbackFarmerLabel: string,
+): ProcurementReceiptItem[] {
+  const units = massUnits?.length ? massUnits : DEFAULT_MASS_UNITS;
+  return queued.map((q) => {
+    const rawItems = q.request.payload?.items ?? [];
+    const mappedItems = rawItems.map((item, idx) => ({
+      lineNo: Number(item.lineNo ?? idx + 1),
+      measuredValue: item.measuredValue,
+      measuredUnit: item.measuredUnit,
+      moisturePercent: item.moisturePercent,
+      lotId: item.lotId,
+    }));
+    let computedWeight = toDecimal(0);
+    let canComputeWeight = mappedItems.length > 0;
+    for (const item of mappedItems) {
+      const unitCode = (item.measuredUnit || "KG").toUpperCase();
+      const unitMeta = units.find((u) => u.code.toUpperCase() === unitCode);
+      const valStr = item.measuredValue?.trim();
+      if (!unitMeta || !valStr || isNaN(Number(valStr))) {
+        canComputeWeight = false;
+        break;
+      }
+      computedWeight = computedWeight.plus(toDecimal(valStr).mul(toDecimal(unitMeta.kgFactor)));
+    }
+    const matchedFarmer = (cachedFarmers || []).find(
+      (f) => f.id === q.request.payload?.farmerId,
+    );
+    return {
+      id: q.id,
+      code: `OFFLINE-${q.request.clientOperationId.slice(0, 8).toUpperCase()}`,
+      farmerId: q.request.payload?.farmerId || "",
+      farmerName: matchedFarmer?.name || fallbackFarmerLabel,
+      receivedAt: q.capturedAt,
+      itemCount: mappedItems.length,
+      totalNetMassKg: canComputeWeight ? computedWeight.toString() : undefined,
+      isOfflinePending: true,
+      status: "PENDING",
+      items: mappedItems,
+    };
+  });
 }
 
 export const ProcurementReceiptPage: React.FC = () => {
@@ -176,7 +227,6 @@ export const ProcurementReceiptPage: React.FC = () => {
   );
 
   const loadData = useCallback(async () => {
-    if (isFetchingRef.current) return;
     isFetchingRef.current = true;
     setLoading(true);
     setError(null);
@@ -202,34 +252,12 @@ export const ProcurementReceiptPage: React.FC = () => {
       const queued = await getQueuedProcurements().catch(() => []);
       if (!isMountedRef.current) return;
 
-      const pendingItems: ProcurementReceiptItem[] = queued.map((q) => {
-        const item = q.request.payload?.items?.[0];
-        const matchedFarmer = (cachedFarmers || []).find(
-          (f) => f.id === q.request.payload?.farmerId,
-        );
-        return {
-          id: q.id,
-          code: `OFFLINE-${q.request.clientOperationId.slice(0, 8).toUpperCase()}`,
-          farmerId: q.request.payload?.farmerId || "",
-          farmerName:
-            matchedFarmer?.name ||
-            t("field.receipt.offlineFarmer", "Nông hộ (Chờ đồng bộ)"),
-          receivedAt: q.capturedAt,
-          isOfflinePending: true,
-          status: "PENDING",
-          items: item
-            ? [
-                {
-                  lineNo: 1,
-                  measuredValue: item.measuredValue,
-                  measuredUnit: item.measuredUnit,
-                  moisturePercent: item.moisturePercent,
-                  lotId: item.lotId,
-                },
-              ]
-            : [],
-        };
-      });
+      const pendingItems = buildPendingReceiptItems(
+        queued,
+        cachedFarmers,
+        cachedRef?.massUnits,
+        t("field.receipt.offlineFarmer", "Nông hộ (Chờ đồng bộ)"),
+      );
 
       // 3. If online, fetch fresh server data
       if (isOnline) {
@@ -244,19 +272,27 @@ export const ProcurementReceiptPage: React.FC = () => {
         if (fromDate) receiptParams.from = fromDate;
         if (toDate) receiptParams.to = toDate;
 
-        const [receiptsRes, farmersRes, refRes, plotSeasonsRes, plotsRes] =
+        const [receiptsRes, farmerList, refRes, plotSeasonItems, plotItems] =
           await Promise.all([
-            procurementEndpoints.getProcurements(receiptParams).catch(() => []),
-            procurementEndpoints
-              .getFarmers({ pageSize: 100 })
-              .catch(() => null),
+            procurementEndpoints.getProcurements(receiptParams),
+            collectPages<CachedFarmer>((paging) =>
+              procurementEndpoints.getFarmers(paging) as Promise<
+                ApiPage<CachedFarmer>
+              >,
+            ).catch(() => null),
             canCapture
               ? procurementEndpoints.getReferenceData().catch(() => null)
               : Promise.resolve(null),
-            procurementEndpoints
-              .getPlotSeasons({ pageSize: 100 })
-              .catch(() => null),
-            procurementEndpoints.getPlots({ pageSize: 100 }).catch(() => null),
+            collectPages<CachedPlotSeason>((paging) =>
+              procurementEndpoints.getPlotSeasons(paging) as Promise<
+                ApiPage<CachedPlotSeason>
+              >,
+            ).catch(() => null),
+            collectPages<CachedPlot>((paging) =>
+              procurementEndpoints.getPlots(paging) as Promise<
+                ApiPage<CachedPlot>
+              >,
+            ).catch(() => null),
           ]);
 
         if (!isMountedRef.current) return;
@@ -278,27 +314,16 @@ export const ProcurementReceiptPage: React.FC = () => {
         setTotalCount(serverTotal);
         setHasMore(serverHasMore);
 
-        if (farmersRes) {
-          const farmerList = Array.isArray(farmersRes)
-            ? (farmersRes as CachedFarmer[])
-            : (farmersRes as { items?: CachedFarmer[] })?.items || [];
-          if (farmerList.length > 0) {
-            setFarmers(farmerList);
-            void saveCachedFarmers(farmerList, false);
-          }
+        if (farmerList && farmerList.length > 0) {
+          setFarmers(farmerList);
+          void saveCachedFarmers(farmerList, false);
         }
 
-        const plotSeasonItems = Array.isArray(plotSeasonsRes)
-          ? (plotSeasonsRes as CachedPlotSeason[])
-          : (plotSeasonsRes as { items?: CachedPlotSeason[] })?.items || [];
-        if (plotSeasonItems.length > 0) {
+        if (plotSeasonItems && plotSeasonItems.length > 0) {
           setAllPlotSeasons(plotSeasonItems);
         }
 
-        const plotItems = Array.isArray(plotsRes)
-          ? (plotsRes as CachedPlot[])
-          : (plotsRes as { items?: CachedPlot[] })?.items || [];
-        if (plotItems.length > 0) {
+        if (plotItems && plotItems.length > 0) {
           setAllPlots(plotItems);
         }
 
@@ -306,10 +331,11 @@ export const ProcurementReceiptPage: React.FC = () => {
           const compositeRefData: CachedReferenceData = {
             ...refRes,
             plotSeasons:
-              plotSeasonItems.length > 0
+              plotSeasonItems && plotSeasonItems.length > 0
                 ? plotSeasonItems
                 : cachedRef?.plotSeasons,
-            plots: plotItems.length > 0 ? plotItems : cachedRef?.plots,
+            plots:
+              plotItems && plotItems.length > 0 ? plotItems : cachedRef?.plots,
           };
           setRefData(compositeRefData);
           void saveCachedRefData(compositeRefData, false);
@@ -384,56 +410,40 @@ export const ProcurementReceiptPage: React.FC = () => {
 
         const queued = await getQueuedProcurements().catch(() => []);
         if (!active) return;
-        const pendingItems: ProcurementReceiptItem[] = queued.map((q) => {
-          const item = q.request.payload?.items?.[0];
-          const matchedFarmer = (cachedFarmers || []).find(
-            (f) => f.id === q.request.payload?.farmerId,
-          );
-          return {
-            id: q.id,
-            code: `OFFLINE-${q.id.slice(0, 8).toUpperCase()}`,
-            farmerId: q.request.payload?.farmerId || "",
-            farmerName:
-              matchedFarmer?.name ||
-              t("field.receipt.offlineFarmer", "Nông hộ (Chờ đồng bộ)"),
-            receivedAt: q.capturedAt,
-            isOfflinePending: true,
-            status: "PENDING",
-            items: item
-              ? [
-                  {
-                    lineNo: 1,
-                    measuredValue: item.measuredValue,
-                    measuredUnit: item.measuredUnit,
-                    moisturePercent: item.moisturePercent,
-                    lotId: item.lotId,
-                  },
-                ]
-              : [],
-          };
-        });
+        const pendingItems = buildPendingReceiptItems(
+          queued,
+          cachedFarmers,
+          cachedRef?.massUnits,
+          t("field.receipt.offlineFarmer", "Nông hộ (Chờ đồng bộ)"),
+        );
 
         if (isOnline) {
-          const [receiptsRes, farmersRes, refRes, plotSeasonsRes, plotsRes] =
+          const [receiptsRes, farmerList, refRes, plotSeasonItems, plotItems] =
             await Promise.all([
-              procurementEndpoints
-                .getProcurements({
-                  page: 1,
-                  pageSize: 20,
-                  sortBy: "receivedAt",
-                  sortDirection: "desc",
-                })
-                .catch(() => []),
-              procurementEndpoints
-                .getFarmers({ pageSize: 100 })
-                .catch(() => null),
-              procurementEndpoints.getReferenceData().catch(() => null),
-              procurementEndpoints
-                .getPlotSeasons({ pageSize: 100 })
-                .catch(() => null),
-              procurementEndpoints
-                .getPlots({ pageSize: 100 })
-                .catch(() => null),
+              procurementEndpoints.getProcurements({
+                page: 1,
+                pageSize: 20,
+                sortBy: "receivedAt",
+                sortDirection: "desc",
+              }),
+              collectPages<CachedFarmer>((paging) =>
+                procurementEndpoints.getFarmers(paging) as Promise<
+                  ApiPage<CachedFarmer>
+                >,
+              ).catch(() => null),
+              canCapture
+                ? procurementEndpoints.getReferenceData().catch(() => null)
+                : Promise.resolve(null),
+              collectPages<CachedPlotSeason>((paging) =>
+                procurementEndpoints.getPlotSeasons(paging) as Promise<
+                  ApiPage<CachedPlotSeason>
+                >,
+              ).catch(() => null),
+              collectPages<CachedPlot>((paging) =>
+                procurementEndpoints.getPlots(paging) as Promise<
+                  ApiPage<CachedPlot>
+                >,
+              ).catch(() => null),
             ]);
           if (!active) return;
 
@@ -453,27 +463,16 @@ export const ProcurementReceiptPage: React.FC = () => {
           setTotalCount(serverTotal);
           setHasMore(serverHasMore);
 
-          if (farmersRes) {
-            const farmerList = Array.isArray(farmersRes)
-              ? (farmersRes as CachedFarmer[])
-              : (farmersRes as { items?: CachedFarmer[] })?.items || [];
-            if (farmerList.length > 0) {
-              setFarmers(farmerList);
-              void saveCachedFarmers(farmerList, false);
-            }
+          if (farmerList && farmerList.length > 0) {
+            setFarmers(farmerList);
+            void saveCachedFarmers(farmerList, false);
           }
 
-          const plotSeasonItems = Array.isArray(plotSeasonsRes)
-            ? (plotSeasonsRes as CachedPlotSeason[])
-            : (plotSeasonsRes as { items?: CachedPlotSeason[] })?.items || [];
-          if (plotSeasonItems.length > 0) {
+          if (plotSeasonItems && plotSeasonItems.length > 0) {
             setAllPlotSeasons(plotSeasonItems);
           }
 
-          const plotItems = Array.isArray(plotsRes)
-            ? (plotsRes as CachedPlot[])
-            : (plotsRes as { items?: CachedPlot[] })?.items || [];
-          if (plotItems.length > 0) {
+          if (plotItems && plotItems.length > 0) {
             setAllPlots(plotItems);
           }
 
@@ -481,10 +480,13 @@ export const ProcurementReceiptPage: React.FC = () => {
             const compositeRefData: CachedReferenceData = {
               ...refRes,
               plotSeasons:
-                plotSeasonItems.length > 0
+                plotSeasonItems && plotSeasonItems.length > 0
                   ? plotSeasonItems
                   : cachedRef?.plotSeasons,
-              plots: plotItems.length > 0 ? plotItems : cachedRef?.plots,
+              plots:
+                plotItems && plotItems.length > 0
+                  ? plotItems
+                  : cachedRef?.plots,
             };
             setRefData(compositeRefData);
             void saveCachedRefData(compositeRefData, false);
@@ -539,19 +541,18 @@ export const ProcurementReceiptPage: React.FC = () => {
       unsubQueue();
       unsubCache();
     };
-  }, [isOnline, t]);
+  }, [isOnline, t, canCapture]);
 
   // Filter plot-seasons for the currently selected farmer in formData
   const getAvailablePlotSeasons = useCallback(
     (selectedFarmerId: string): CachedPlotSeason[] => {
-      if (!selectedFarmerId) return allPlotSeasons;
+      if (!selectedFarmerId) return [];
       const farmerPlots = allPlots.filter(
         (p) => p.farmerId === selectedFarmerId,
       );
-      if (farmerPlots.length === 0) return allPlotSeasons;
+      if (farmerPlots.length === 0) return [];
       const plotIds = new Set(farmerPlots.map((p) => p.id));
-      const filtered = allPlotSeasons.filter((ps) => plotIds.has(ps.plotId));
-      return filtered.length > 0 ? filtered : allPlotSeasons;
+      return allPlotSeasons.filter((ps) => plotIds.has(ps.plotId));
     },
     [allPlots, allPlotSeasons],
   );
@@ -564,38 +565,21 @@ export const ProcurementReceiptPage: React.FC = () => {
 
   const handleOpenCreate = () => {
     if (!canCapture) return;
-    const selectedFarmer = farmers[0];
-    const farmerId = selectedFarmer?.id || "";
-
-    const options = getReceivingOptions(refData);
-    const defaultOption = options[0];
-    const defaultSiteId =
-      defaultOption?.collectionSiteId || crypto.randomUUID();
-    const defaultLocId =
-      defaultOption?.receivingLocationId || crypto.randomUUID();
-
     const defaultCommId =
-      refData?.commodity?.id ||
-      refData?.commodities?.[0]?.id ||
-      crypto.randomUUID();
-
-    const availablePlotSeasons = getAvailablePlotSeasons(farmerId);
-    const defaultPlotSeasonId =
-      availablePlotSeasons[0]?.id || allPlotSeasons[0]?.id || "";
-    const defaultUnit = unitOptions[0]?.code || "KG";
+      refData?.commodity?.id || refData?.commodities?.[0]?.id || "";
 
     setFormData({
-      farmerId,
-      collectionSiteId: defaultSiteId,
-      receivingLocationId: defaultLocId,
+      farmerId: "",
+      collectionSiteId: "",
+      receivingLocationId: "",
       commodityId: defaultCommId,
       receivedAt: toLocalDateTimeInput(new Date()),
       items: [
         {
           key: crypto.randomUUID(),
-          plotSeasonId: defaultPlotSeasonId,
+          plotSeasonId: "",
           measuredValue: "",
-          measuredUnit: defaultUnit,
+          measuredUnit: "",
           moisturePercent: "",
         },
       ],
@@ -606,7 +590,6 @@ export const ProcurementReceiptPage: React.FC = () => {
   const handleFarmerChange = (farmerId: string) => {
     const availablePlotSeasons = getAvailablePlotSeasons(farmerId);
     const allowedIds = new Set(availablePlotSeasons.map((ps) => ps.id));
-    const fallbackId = availablePlotSeasons[0]?.id || "";
     setFormData((prev) => ({
       ...prev,
       farmerId,
@@ -614,26 +597,22 @@ export const ProcurementReceiptPage: React.FC = () => {
         ...line,
         plotSeasonId: allowedIds.has(line.plotSeasonId)
           ? line.plotSeasonId
-          : fallbackId,
+          : "",
       })),
     }));
   };
 
   const handleAddLine = () => {
     if (formData.items.length >= maxLines) return;
-    const availablePlotSeasons = getAvailablePlotSeasons(formData.farmerId);
-    const defaultPlotSeasonId =
-      availablePlotSeasons[0]?.id || allPlotSeasons[0]?.id || "";
-    const defaultUnit = unitOptions[0]?.code || "KG";
     setFormData((prev) => ({
       ...prev,
       items: [
         ...prev.items,
         {
           key: crypto.randomUUID(),
-          plotSeasonId: defaultPlotSeasonId,
+          plotSeasonId: "",
           measuredValue: "",
-          measuredUnit: defaultUnit,
+          measuredUnit: "",
           moisturePercent: "",
         },
       ],
@@ -810,11 +789,13 @@ export const ProcurementReceiptPage: React.FC = () => {
   };
 
   const filteredReceipts = receipts.filter((r) => {
+    if (isOnline && !r.isOfflinePending) return true;
     if (!searchQuery) return true;
     const q = searchQuery.toLowerCase();
     return (
       r.code?.toLowerCase().includes(q) ||
       r.farmerName?.toLowerCase().includes(q) ||
+      r.status?.toLowerCase().includes(q) ||
       r.id.toLowerCase().includes(q)
     );
   });
@@ -942,7 +923,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                 setSearchQuery(e.target.value);
                 setPage(1);
               }}
-              className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 dark:bg-surface-base"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 text-xs text-ink-primary dark:bg-surface-raised"
             />
           </div>
 
@@ -953,7 +934,7 @@ export const ProcurementReceiptPage: React.FC = () => {
               setFarmerFilter(e.target.value);
               setPage(1);
             }}
-            className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-base"
+            className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
           >
             <option value="">Tất cả nông hộ</option>
             {farmers.map((f) => (
@@ -971,7 +952,7 @@ export const ProcurementReceiptPage: React.FC = () => {
               setFromDate(e.target.value);
               setPage(1);
             }}
-            className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-base"
+            className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
           />
 
           <input
@@ -982,7 +963,7 @@ export const ProcurementReceiptPage: React.FC = () => {
               setToDate(e.target.value);
               setPage(1);
             }}
-            className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-base"
+            className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
           />
 
           <div className="flex items-center gap-2">
@@ -993,7 +974,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                 setSortBy(e.target.value as typeof sortBy);
                 setPage(1);
               }}
-              className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-base"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
             >
               <option value="receivedAt">Ngày cân</option>
               <option value="code">Mã phiếu</option>
@@ -1006,7 +987,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                 setSortDirection(e.target.value as "asc" | "desc");
                 setPage(1);
               }}
-              className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-base"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
             >
               <option value="desc">Giảm</option>
               <option value="asc">Tăng</option>
@@ -1081,8 +1062,17 @@ export const ProcurementReceiptPage: React.FC = () => {
                   <th className="py-3 px-4">
                     {t("field.receipt.farmer", "Nông hộ")}
                   </th>
+                  <th className="py-3 px-4 text-right">
+                    {t("field.receipt.lineCount", "Số dòng")}
+                  </th>
                   <th className="py-3 px-4">
                     {t("field.receipt.weightKg", "Khối lượng cân (kg)")}
+                  </th>
+                  <th className="py-3 px-4">
+                    {t("field.receipt.remainingStockKg", "Tồn còn lại (kg)")}
+                  </th>
+                  <th className="py-3 px-4">
+                    {t("field.receipt.availableStockKg", "Tồn khả dụng (kg)")}
                   </th>
                   <th className="py-3 px-4">
                     {t("field.receipt.moisture", "Độ ẩm (%)")}
@@ -1095,9 +1085,22 @@ export const ProcurementReceiptPage: React.FC = () => {
               <tbody className="divide-y divide-ink-tertiary/10">
                 {filteredReceipts.map((r) => {
                   const firstItem = r.items?.[0];
+                  const lineCount = r.itemCount ?? r.items?.length;
                   const displayWeight = r.totalNetMassKg ?? r.totalQuantityKg;
                   const displayMoisture =
-                    r.items?.length === 1 ? firstItem?.moisturePercent : null;
+                    r.items?.length === 1
+                      ? firstItem?.moisturePercent != null
+                        ? `${firstItem.moisturePercent}%`
+                        : null
+                      : r.items && r.items.length > 1
+                        ? r.items
+                            .map((item) =>
+                              item.moisturePercent != null
+                                ? `${item.moisturePercent}%`
+                                : "—",
+                            )
+                            .join(" / ")
+                        : null;
 
                   return (
                     <tr
@@ -1136,17 +1139,34 @@ export const ProcurementReceiptPage: React.FC = () => {
                           </span>
                         </span>
                       </td>
+                      <td className="py-3 px-4 text-right font-mono text-ink-secondary">
+                        {lineCount == null ? "—" : lineCount}
+                      </td>
                       <td className="py-3 px-4 font-mono font-bold text-ink-primary">
-                        {displayWeight == null ? "—" : `${displayWeight} kg`}
+                        <div>
+                          {displayWeight == null ? "—" : `${displayWeight} kg`}
+                        </div>
+                        {r.isOfflinePending && r.items && r.items.length > 1 && (
+                          <div className="mt-0.5 text-[11px] font-normal text-ink-secondary">
+                            {r.items
+                              .map(
+                                (item) =>
+                                  `${item.measuredValue || "0"} ${item.measuredUnit || "KG"} (${item.moisturePercent || "0"}%)`,
+                              )
+                              .join(" + ")}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 font-mono text-ink-secondary">
+                        {r.remainingStockKg == null ? "—" : `${r.remainingStockKg} kg`}
+                      </td>
+                      <td className="py-3 px-4 font-mono text-ink-secondary">
+                        {r.availableStockKg == null ? "—" : `${r.availableStockKg} kg`}
                       </td>
                       <td className="py-3 px-4 font-mono">
                         <span className="inline-flex items-center gap-1 text-accent-info font-semibold">
                           <Drop size={13} />
-                          <span>
-                            {displayMoisture == null
-                              ? "—"
-                              : `${displayMoisture}%`}
-                          </span>
+                          <span>{displayMoisture ?? "—"}</span>
                         </span>
                       </td>
                       <td className="py-3 px-4">
@@ -1194,10 +1214,7 @@ export const ProcurementReceiptPage: React.FC = () => {
             page={page}
             hasMore={hasMore}
             count={totalCount}
-            onPage={(nextPage) => {
-              setPage(nextPage);
-              setTimeout(() => void loadData(), 0);
-            }}
+            onPage={(nextPage) => setPage(nextPage)}
             label={t("field.receipt.title", "Phiếu Thu Mua")}
           />
         </div>
@@ -1227,6 +1244,15 @@ export const ProcurementReceiptPage: React.FC = () => {
           </div>
 
           <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
+            {error && (
+              <div
+                role="alert"
+                className="p-3 rounded-xl bg-functional-rejected-bg border border-functional-rejected-border text-accent-danger font-medium flex items-start gap-2"
+              >
+                <WarningCircle size={16} weight="fill" className="shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </div>
+            )}
             {/* 1. Farmer Selection & Received At */}
             <div className="grid sm:grid-cols-2 gap-3">
               <div>
@@ -1237,7 +1263,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                   required
                   value={formData.farmerId}
                   onChange={(e) => handleFarmerChange(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="">
                     {t(
@@ -1267,7 +1293,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                       receivedAt: e.target.value,
                     }))
                   }
-                  className="w-full px-3 py-2 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 />
               </div>
             </div>
@@ -1283,17 +1309,29 @@ export const ProcurementReceiptPage: React.FC = () => {
                 </label>
                 <select
                   required
-                  value={`${formData.collectionSiteId}|${formData.receivingLocationId}`}
+                  value={
+                    formData.collectionSiteId && formData.receivingLocationId
+                      ? `${formData.collectionSiteId}|${formData.receivingLocationId}`
+                      : ""
+                  }
                   onChange={(e) => {
-                    const [siteId, locId] = e.target.value.split("|");
+                    const [siteId = "", locId = ""] = e.target.value
+                      ? e.target.value.split("|")
+                      : ["", ""];
                     setFormData((prev) => ({
                       ...prev,
                       collectionSiteId: siteId,
                       receivingLocationId: locId,
                     }));
                   }}
-                  className="w-full px-3 py-2 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
+                  <option value="">
+                    {t(
+                      "field.receipt.selectReceivingOptionPlaceholder",
+                      "-- Chọn điểm cân & trạm tiếp nhận --",
+                    )}
+                  </option>
                   {receivingOptions.map((opt) => (
                     <option
                       key={`${opt.collectionSiteId}|${opt.receivingLocationId}`}
@@ -1376,7 +1414,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                             plotSeasonId: e.target.value,
                           })
                         }
-                        className="w-full px-3 py-2 rounded-lg bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none"
+                        className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                       >
                         <option value="">-- Chọn thửa ruộng / vụ mùa --</option>
                         {currentPlotSeasons.map((ps) => (
@@ -1405,7 +1443,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                               measuredValue: e.target.value,
                             })
                           }
-                          className="w-full px-3 py-2 rounded-lg bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none font-mono font-bold"
+                          className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono font-bold text-xs text-ink-primary dark:bg-surface-raised"
                         />
                       </div>
 
@@ -1421,8 +1459,11 @@ export const ProcurementReceiptPage: React.FC = () => {
                               measuredUnit: e.target.value,
                             })
                           }
-                          className="w-full px-3 py-2 rounded-lg bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none font-mono font-semibold"
+                          className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                         >
+                          <option value="">
+                            {t("field.receipt.selectUnitPlaceholder", "-- Chọn đơn vị --")}
+                          </option>
                           {unitOptions.map((u) => (
                             <option key={u.code} value={u.code}>
                               {u.code} ({u.name})
@@ -1449,7 +1490,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                                 moisturePercent: e.target.value,
                               })
                             }
-                            className="w-full px-3 py-2 pe-8 rounded-lg bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none font-mono text-accent-info font-bold"
+                            className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-8 font-mono font-bold text-xs text-accent-info dark:bg-surface-raised"
                           />
                           <span className="absolute right-3 top-2 text-ink-tertiary font-bold">
                             %

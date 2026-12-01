@@ -68,7 +68,16 @@ export const exportRoutes = [
   screenRoute(exportPaths.pending, plans, readers),
   screenRoute(exportPaths.review, review, readers),
   screenRoute(exportPaths.containers, containers, readers),
-  screenRoute(exportPaths.preparation, preparation, { roles: ["CUSTOMER_EXPORT_OFFICER", "CUSTOMER_MANAGER", "MILL_OPERATOR", "MILL_MANAGER"] }),
+  screenRoute(exportPaths.preparation, preparation, {
+    roles: ["CUSTOMER_EXPORT_OFFICER", "CUSTOMER_MANAGER", "MILL_OPERATOR", "MILL_MANAGER"],
+    anyPermissions: [
+      "containers.write",
+      "containers.operate",
+      "holds.manage",
+      "holds.process",
+      "export-orders.read",
+    ],
+  }),
   screenRoute(exportPaths.planStep, planStep, readers),
   screenRoute(exportPaths.loading, loading, readers),
   screenRoute(exportPaths.closure, closure, readers),

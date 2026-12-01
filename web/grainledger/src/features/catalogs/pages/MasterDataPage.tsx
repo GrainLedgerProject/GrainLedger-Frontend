@@ -46,7 +46,7 @@ interface CatalogItem {
 }
 
 const modalField =
-  "w-full pl-9 pr-3 py-3 text-sm rounded-lg bg-surface-raised dark:bg-surface-base border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg";
+  "w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
 const modalButton =
   "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-ink-tertiary/20 bg-surface-base px-4 py-2.5 text-xs font-semibold text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-primary disabled:opacity-50";
 
@@ -210,9 +210,7 @@ const MasterDataWorkspace: React.FC = () => {
             await catalogsEndpoints.updateMeasurementUnit(
               editingItem.id,
               {
-                code: formData.code,
                 name: formData.name,
-                quantityKind: formData.extra || "MASS",
               },
               editingEtag,
             );
@@ -248,9 +246,7 @@ const MasterDataWorkspace: React.FC = () => {
             await catalogsEndpoints.updateQualityAttribute(
               editingItem.id,
               {
-                code: formData.code,
                 name: formData.name,
-                unit: formData.extra || "%",
               },
               editingEtag,
             );
@@ -316,6 +312,14 @@ const MasterDataWorkspace: React.FC = () => {
       if (err instanceof ApiError && err.status === 412) {
         setEditingEtag(null);
         setError(t("apiAudit.conflict"));
+      } else if (err instanceof ApiError && err.problem?.errors) {
+        const fieldDetails = Object.entries(err.problem.errors)
+          .flatMap(([field, msgs]) =>
+            msgs.map((msg) => (field ? `${field}: ${msg}` : msg)),
+          )
+          .filter(Boolean)
+          .join(" · ");
+        setError(fieldDetails || err.message);
       } else if (err instanceof Error) {
         setError(err.message);
       } else {
@@ -543,7 +547,7 @@ const MasterDataWorkspace: React.FC = () => {
             )}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 dark:bg-surface-base"
+            className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 text-xs text-ink-primary dark:bg-surface-raised"
           />
         </div>
 
@@ -774,16 +778,39 @@ const MasterDataWorkspace: React.FC = () => {
                     >
                       {t("catalogs.master.lblExtra")}
                     </label>
-                    <input
-                      id={`${formId}-extra`}
-                      type="text"
-                      value={formData.extra}
-                      onChange={(e) =>
-                        setFormData({ ...formData, extra: e.target.value })
-                      }
-                      placeholder={t("catalogs.master.placeholderExtra")}
-                      className={`${modalField} font-mono`}
-                    />
+                    {activeTab === "UNITS" ? (
+                      <select
+                        id={`${formId}-extra`}
+                        disabled={Boolean(editingItem) || submitting}
+                        value={formData.extra || "MASS"}
+                        onChange={(e) =>
+                          setFormData({ ...formData, extra: e.target.value })
+                        }
+                        className={`${modalField} font-mono`}
+                      >
+                        <option value="MASS">MASS</option>
+                        <option value="AREA">AREA</option>
+                        <option value="RESIDUE_CONCENTRATION">
+                          RESIDUE_CONCENTRATION
+                        </option>
+                        <option value="APPLICATION_RATE">
+                          APPLICATION_RATE
+                        </option>
+                        <option value="FRACTION">FRACTION</option>
+                      </select>
+                    ) : (
+                      <input
+                        id={`${formId}-extra`}
+                        type="text"
+                        disabled={Boolean(editingItem) || submitting}
+                        value={formData.extra}
+                        onChange={(e) =>
+                          setFormData({ ...formData, extra: e.target.value })
+                        }
+                        placeholder={t("catalogs.master.placeholderExtra")}
+                        className={`${modalField} font-mono`}
+                      />
+                    )}
                   </div>
                 )}
               </fieldset>

@@ -156,7 +156,7 @@ export interface ContainerHandoffContent {
   toLocationId: string;
   quantityKg: string;
   occurredAt: string;
-  poolRevision?: number | string | null;
+  poolRevision?: number | null;
   equipmentId?: string;
   outputKg?: string;
   declaredLossKg?: string;
@@ -179,7 +179,7 @@ export interface ContainerScopeReviewRequest extends ContainerVersionRequest {
 export interface ContainerHoldResponseRequest extends ContainerVersionRequest {
   holdId: string;
   facilityId: string;
-  responseAction: "ACKNOWLEDGE" | "RECORD_RESPONSE";
+  responseAction: "ACKNOWLEDGE" | "ISOLATE" | "RECORD_RESPONSE";
   evidenceId: string;
   reason: string;
 }
@@ -193,17 +193,18 @@ export interface ContainerDossier {
   closedAt: string;
   closedBy: string;
   redacted?: boolean;
-  assessment: {
+  assessment?: {
     assessmentStatus: string;
     checkedAt: string;
     findings: string[];
-  };
-  lines: {
+  } | null;
+  lines?: {
     id: string;
     lot_id: string;
     location_id: string;
     quantity_kg: string | number;
   }[];
+  loads?: unknown[];
   sourceContributions?: {
     sourceLotId: string;
     quantityKg: string;
@@ -293,6 +294,16 @@ export interface TraceSourceProvenance {
 }
 
 export interface ContainerTrace {
+  id?: string;
+  code?: string;
+  status?: string;
+  targetKg?: string;
+  remainingKg?: string;
+  companyId?: string;
+  facilityId?: string | null;
+  containerNumber?: string | null;
+  sealNumber?: string | null;
+  basis?: string;
   traceId?: string;
   asOf?: string;
   direction?: string;
@@ -301,6 +312,16 @@ export interface ContainerTrace {
   loadedKg: string;
   complete: boolean;
   findings: string[];
+  /** Direct HOLD orders placed on this container (not on ancestor lots). */
+  holds?: { id: string; reason: string; recordedAt: string; evidenceId?: string | null }[];
+  /** Aggregated plot-level contributions returned by ContainerTraceEndpoints. */
+  plotContributions?: {
+    plotId: string;
+    plotCode?: string | null;
+    quantityKg: string;
+    percentage?: string;
+    sourceCount: number;
+  }[];
   sourceContributions: {
     sourceLotId: string;
     quantityKg: string;
@@ -309,6 +330,7 @@ export interface ContainerTrace {
     provenance?: TraceSourceProvenance | null;
   }[];
   graph?: {
+    asOf?: string;
     lots: {
       id: string;
       code: string;
@@ -321,8 +343,16 @@ export interface ContainerTrace {
       availableKg?: string;
       status?: string;
       restrictions?: string[];
+      directHold?: boolean;
+      effectiveHold?: boolean;
       directHoldIds?: string[];
       effectiveHoldIds?: string[];
+      positions?: {
+        locationId: string;
+        facilityId?: string;
+        quantityKg: string;
+        availableKg?: string;
+      }[];
     }[];
     edges: {
       operationId?: string;
@@ -331,6 +361,7 @@ export interface ContainerTrace {
       inputConsumedKg: string;
       outputProducedKg: string;
       kind?: string;
+      relationType?: string;
     }[];
     operations?: {
       id: string;
@@ -341,12 +372,25 @@ export interface ContainerTrace {
     }[];
     custodyEvents?: {
       id: string;
-      kind: string;
-      lotId: string;
+      kind?: string;
+      action?: string;
+      lotId?: string;
+      primaryOutputLotId?: string;
+      locationId?: string | null;
       fromLocationId?: string | null;
       toLocationId?: string | null;
-      quantityKg: string;
+      quantityKg?: string;
+      revision?: string | number | null;
       occurredAt?: string | null;
+    }[];
+    actualContainers?: {
+      containerId: string;
+      code: string;
+      linkedLoadedKg?: string;
+      sourceLoadedKg?: string | null;
+      status?: string;
+      held?: boolean;
+      restricted?: boolean;
     }[];
     corrections?: {
       id?: string;

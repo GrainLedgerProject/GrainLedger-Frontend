@@ -22,6 +22,7 @@ import {
   type RegistrationPendingDto,
   type SessionUserDto,
 } from "@/api/auth";
+import { localizeAuthError } from "../utils/localizeAuthError";
 import { useUiStore } from "@/app/store/uiStore";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
@@ -76,7 +77,18 @@ export function RegisterPage() {
         );
       }
     } catch (cause) {
-      setError(cause);
+      setError(
+        new Error(
+          localizeAuthError(
+            cause,
+            language,
+            text(
+              "Không thể hoàn tất đăng ký. Vui lòng thử lại.",
+              "Could not complete registration. Please try again.",
+            ),
+          ),
+        ),
+      );
     } finally {
       setPending(false);
     }
@@ -97,7 +109,18 @@ export function RegisterPage() {
       setOtp("");
       setResent(true);
     } catch (cause) {
-      setError(cause);
+      setError(
+        new Error(
+          localizeAuthError(
+            cause,
+            language,
+            text(
+              "Không thể gửi lại mã xác nhận. Vui lòng thử lại.",
+              "Could not resend verification code. Please try again.",
+            ),
+          ),
+        ),
+      );
     } finally {
       setPending(false);
     }
@@ -349,7 +372,7 @@ export function RegisterPage() {
                         value={otp}
                         onChange={(event) => setOtp(event.target.value)}
                         placeholder="000000"
-                        className="w-full px-3 py-2 text-sm rounded-md bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/30 focus:border-accent-primary focus:outline-none transition-colors font-mono tracking-widest"
+                        className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono tracking-widest text-xs text-ink-primary dark:bg-surface-raised"
                       />
                     </div>
                   </div>
@@ -366,7 +389,7 @@ export function RegisterPage() {
                         <User
                           size={16}
                           aria-hidden="true"
-                          className="pointer-events-none absolute left-3 top-2.5 text-ink-tertiary"
+                          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
                         />
                         <input
                           id="register-name"
@@ -375,7 +398,7 @@ export function RegisterPage() {
                           required
                           maxLength={120}
                           placeholder={text("Nguyễn Văn A", "Full name")}
-                          className="w-full pl-9 pr-3 py-2 text-sm rounded-md bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/30 focus:border-accent-primary focus:outline-none transition-colors font-body"
+                          className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pl-9 font-body text-xs text-ink-primary dark:bg-surface-raised"
                         />
                       </div>
                     </div>
@@ -391,7 +414,7 @@ export function RegisterPage() {
                         <EnvelopeSimple
                           size={16}
                           aria-hidden="true"
-                          className="pointer-events-none absolute left-3 top-2.5 text-ink-tertiary"
+                          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
                         />
                         <input
                           id="register-email"
@@ -404,7 +427,7 @@ export function RegisterPage() {
                             "auth.emailPlaceholder",
                             "ten.ban@congty.com",
                           )}
-                          className="w-full pl-9 pr-3 py-2 text-sm rounded-md bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/30 focus:border-accent-primary focus:outline-none transition-colors font-body"
+                          className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pl-9 font-body text-xs text-ink-primary dark:bg-surface-raised"
                         />
                       </div>
                     </div>
@@ -420,7 +443,7 @@ export function RegisterPage() {
                         <LockKey
                           size={16}
                           aria-hidden="true"
-                          className="pointer-events-none absolute left-3 top-2.5 text-ink-tertiary"
+                          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
                         />
                         <input
                           id="register-password"
@@ -432,7 +455,7 @@ export function RegisterPage() {
                           maxLength={128}
                           aria-describedby="register-password-hint"
                           placeholder="••••••••••••"
-                          className="w-full pl-9 pr-10 py-2 text-sm rounded-md bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/30 focus:border-accent-primary focus:outline-none transition-colors font-mono"
+                          className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-10 pl-9 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                         />
                         <button
                           type="button"

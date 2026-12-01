@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   labReportEndpoints,
   sampleEndpoints,
@@ -8,7 +8,14 @@ import {
   type LabReportResponse,
   type RecordSampleHandoverRequest,
 } from "@/api/compliance";
+import {
+  procurementEndpoints,
+  type ProcurementListResponse,
+  type ProcurementResponse,
+  type ProcurementSummary,
+} from "@/api/procurement";
 import { useAuthStore } from "@/app/store/authStore";
+import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { labResultPath } from "../paths";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { Modal } from "@/shared/ui/Modal";
@@ -97,7 +104,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
   const { t } = useTranslation();
   const user = useAuthStore((s) => s.user);
   const canMutateSamples = Boolean(
-    user?.permissions.some((p) => p === "purchases.write" || p === "lab.write"),
+    user?.permissions.includes("purchases.write"),
   );
   const canReadLabReports = Boolean(
     user?.permissions.some((p) => p === "lab.read" || p === "lab.write"),
@@ -134,13 +141,58 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
   const [loadingReports, setLoadingReports] = useState(false);
 
   // Create Modal
+  const text = useWorkflowText();
   const [isCreateOpen, setIsCreateOpen] = useState(defaultTab === "CREATE");
   const [createSealCode, setCreateSealCode] = useState("");
   const [createSourceLotId, setCreateSourceLotId] = useState("");
+  const [pickerReceipts, setPickerReceipts] = useState<ProcurementSummary[]>([]);
+  const [pickerReceiptId, setPickerReceiptId] = useState("");
+  const [pickerReceiptItems, setPickerReceiptItems] = useState<ProcurementResponse["items"]>([]);
+  const [loadingPickerItems, setLoadingPickerItems] = useState(false);
   const [createMaterialDesc, setCreateMaterialDesc] = useState(
     "Lúa tươi thu mua vụ Đông Xuân",
   );
   const [submittingCreate, setSubmittingCreate] = useState(false);
+
+  const canBrowseReceipts = Boolean(
+    user?.permissions.some((p) => p === "purchases.read" || p === "purchases.write"),
+  );
+
+  useEffect(() => {
+    if (!isCreateOpen || !canBrowseReceipts) return;
+    let active = true;
+    procurementEndpoints
+      .getProcurements({ pageSize: 30 })
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res) ? res : ((res as ProcurementListResponse).items ?? []);
+        setPickerReceipts(list);
+      })
+      .catch(() => {
+        if (active) setPickerReceipts([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isCreateOpen, canBrowseReceipts]);
+
+  const handlePickerReceiptChange = (nextReceiptId: string) => {
+    setPickerReceiptId(nextReceiptId);
+    setPickerReceiptItems([]);
+    if (!nextReceiptId || !canBrowseReceipts) return;
+    setLoadingPickerItems(true);
+    procurementEndpoints
+      .getProcurement(nextReceiptId)
+      .then((res) => {
+        setPickerReceiptItems(res?.items ?? []);
+      })
+      .catch(() => {
+        setPickerReceiptItems([]);
+      })
+      .finally(() => {
+        setLoadingPickerItems(false);
+      });
+  };
 
   // Handover Modal
   const [isHandoverOpen, setIsHandoverOpen] = useState(false);
@@ -164,6 +216,46 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
     setError(null);
     setReloadCount((c) => c + 1);
   }, []);
+
+  const [searchParams] = useSearchParams();
+  const requestedSampleId = searchParams.get("sampleId");
+  useEffect(() => {
+    if (!requestedSampleId) return;
+    let active = true;
+    sampleEndpoints
+      .getSample(requestedSampleId)
+      .then((sample) => {
+        if (!active || !sample) return;
+        setHandovers([]);
+        setLoadingHandovers(true);
+        setLinkedReports([]);
+        setLoadingReports(canReadLabReports);
+        setSelectedSample(sample);
+        if (canReadLabReports) {
+          void labReportEndpoints
+            .getLabReports({ sampleId: sample.id, pageSize: 20 })
+            .then((res) => {
+              if (!active) return;
+              const items = Array.isArray(res)
+                ? res
+                : ((res as { items?: LabReportResponse[] })?.items ?? []);
+              setLinkedReports(items);
+            })
+            .catch(() => {
+              if (active) setLinkedReports([]);
+            })
+            .finally(() => {
+              if (active) setLoadingReports(false);
+            });
+        }
+      })
+      .catch(() => {
+        // Ignore missing or unauthorized sample ID from deep-link query
+      });
+    return () => {
+      active = false;
+    };
+  }, [canReadLabReports, requestedSampleId]);
 
   useEffect(() => {
     let active = true;
@@ -252,8 +344,13 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
   // Handle Create Sample
   const handleCreateSample = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!createSealCode.trim() || !createSourceLotId.trim()) {
-      setError("Vui lòng điền đầy đủ mã niêm chì và mã lô nguyên liệu.");
+    const trimmedSourceLotId = createSourceLotId.trim();
+    if (!createSealCode.trim() || !trimmedSourceLotId) {
+      setError(t("compliance.lab.missingRequiredFields", "Vui lòng điền đầy đủ mã niêm chì và UUID lô nguyên liệu."));
+      return;
+    }
+    if (!/^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$/.test(trimmedSourceLotId)) {
+      setError(t("compliance.lab.invalidSourceLotUuid", "ID lô nguyên liệu nguồn phải đúng định dạng UUID (ví dụ: 550e8400-e29b-41d4-a716-446655440000)."));
       return;
     }
 
@@ -531,14 +628,15 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
               )}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="filter-control border-ink-tertiary/20 bg-surface-raised pe-9 ps-10 placeholder:text-ink-tertiary dark:bg-surface-overlay"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-9 ps-10 text-xs text-ink-primary placeholder:text-ink-tertiary dark:bg-surface-raised"
             />
             {searchTerm && (
               <button
                 type="button"
                 onClick={() => setSearchTerm("")}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-ink-tertiary hover:text-ink-primary transition-colors"
-                title="Xóa tìm kiếm"
+                aria-label={text("Xóa tìm kiếm", "Clear search")}
+                title={text("Xóa tìm kiếm", "Clear search")}
               >
                 <X size={14} />
               </button>
@@ -553,7 +651,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                   e.target.value as "ALL" | "HANDED_OVER" | "IN_STORE",
                 )
               }
-              className="filter-control border-ink-tertiary/20 bg-surface-raised font-semibold dark:bg-surface-overlay"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
             >
               <option value="ALL">Tất cả tình trạng bàn giao</option>
               <option value="HANDED_OVER">
@@ -892,16 +990,18 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                     />
                     <span>Lịch sử chuyển giao mẫu (Handovers)</span>
                   </h4>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleOpenHandover(selectedSample);
-                    }}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-accent-primary text-white text-xs font-semibold hover:bg-accent-primary-dim transition-colors"
-                  >
-                    <Plus size={14} weight="bold" />
-                    <span>Thêm lượt bàn giao</span>
-                  </button>
+                  {canMutateSamples && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleOpenHandover(selectedSample);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-accent-primary text-white text-xs font-semibold hover:bg-accent-primary-dim transition-colors"
+                    >
+                      <Plus size={14} weight="bold" />
+                      <span>Thêm lượt bàn giao</span>
+                    </button>
+                  )}
                 </div>
 
                 {loadingHandovers ? (
@@ -1024,18 +1124,94 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
 
           <form onSubmit={handleCreateSample} className="p-5 space-y-4 text-xs">
             <div className="space-y-3">
+              {canBrowseReceipts && pickerReceipts.length > 0 && (
+                <div className="grid gap-2.5 sm:grid-cols-2 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 dark:bg-surface-overlay/20">
+                  <div>
+                    <label className="block text-ink-secondary font-medium mb-1">
+                      {text("Chọn phiếu thu mua", "Select procurement receipt")}
+                    </label>
+                    <select
+                      value={pickerReceiptId}
+                      onChange={(e) => handlePickerReceiptChange(e.target.value)}
+                      className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
+                    >
+                      <option value="">
+                        {text("-- Chọn phiếu thu mua --", "-- Select receipt --")}
+                      </option>
+                      {pickerReceipts.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.code} {r.farmerName ? `· ${r.farmerName}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-ink-secondary font-medium mb-1">
+                      {text("Chọn lô nguồn theo mã", "Pick source lot by code")}
+                    </label>
+                    <select
+                      disabled={!pickerReceiptId || loadingPickerItems}
+                      value={
+                        pickerReceiptItems.some((it) => it.sourceLotId === createSourceLotId)
+                          ? createSourceLotId
+                          : ""
+                      }
+                      onChange={(e) => {
+                        if (e.target.value) setCreateSourceLotId(e.target.value);
+                      }}
+                      className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
+                    >
+                      <option value="">
+                        {!pickerReceiptId
+                          ? text("-- Chọn phiếu trước --", "-- Select receipt first --")
+                          : loadingPickerItems
+                            ? text("Đang tải lô nguồn…", "Loading source lots…")
+                            : text("-- Chọn lô nguồn --", "-- Select source lot --")}
+                      </option>
+                      {pickerReceiptItems.map((it) => (
+                        <option key={it.sourceLotId} value={it.sourceLotId}>
+                          {it.lotCode} · {it.riceVariety}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
               <div>
                 <label className="block text-ink-secondary font-medium mb-1">
-                  Mã lô lúa nguyên liệu nguồn (Source Lot ID) *
+                  {text(
+                    "UUID lô nguyên liệu nguồn (Source Lot ID) *",
+                    "Source Lot UUID *",
+                  )}
                 </label>
                 <input
                   type="text"
                   required
-                  placeholder="Ví dụ: LOT-2026-DX-001"
+                  maxLength={36}
+                  pattern="^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                  placeholder="Ví dụ: 550e8400-e29b-41d4-a716-446655440000"
                   value={createSourceLotId}
                   onChange={(e) => setCreateSourceLotId(e.target.value)}
-                  className="w-full py-2 px-3 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 text-ink-primary font-mono focus:border-accent-primary focus:outline-none transition-colors"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                 />
+                {createSourceLotId.trim() &&
+                  !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(
+                    createSourceLotId.trim(),
+                  ) && (
+                    <p role="alert" className="text-[11px] text-accent-danger mt-1">
+                      {text(
+                        "UUID lô nguồn không đúng định dạng (8-4-4-4-12 ký tự hex).",
+                        "Source lot ID must be a valid UUID (8-4-4-4-12 hex characters).",
+                      )}
+                    </p>
+                  )}
+                <p className="text-[11px] text-ink-tertiary mt-1">
+                  {text(
+                    "Chọn từ phiếu thu mua ở trên hoặc nhập trực tiếp UUID của lô nguồn thu mua (Capture source lot).",
+                    "Select from a procurement receipt above or paste a Capture source lot UUID directly.",
+                  )}
+                </p>
               </div>
 
               <div>
@@ -1048,7 +1224,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                   placeholder="Ví dụ: SEAL-VN-984321"
                   value={createSealCode}
                   onChange={(e) => setCreateSealCode(e.target.value)}
-                  className="w-full py-2 px-3 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 text-ink-primary font-mono focus:border-accent-primary focus:outline-none transition-colors"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                 />
                 <p className="text-[11px] text-ink-tertiary mt-1">
                   Số seri trên seal kim loại hoặc nhựa dùng để niêm phong túi
@@ -1065,7 +1241,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                   placeholder="Ví dụ: Lúa tươi ST25 - Độ ẩm 14.5% - Trọng lượng 1.0kg"
                   value={createMaterialDesc}
                   onChange={(e) => setCreateMaterialDesc(e.target.value)}
-                  className="w-full py-2 px-3 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 text-ink-primary focus:border-accent-primary focus:outline-none transition-colors"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 />
               </div>
             </div>
@@ -1169,7 +1345,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                 <select
                   value={handoverLab}
                   onChange={(e) => setHandoverLab(e.target.value)}
-                  className="w-full py-2 px-3 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 text-ink-primary focus:border-accent-primary focus:outline-none transition-colors"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="Eurofins Sắc Ký Hải Đăng">
                     Eurofins Sắc Ký Hải Đăng (ISO 17025)
@@ -1199,7 +1375,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                     required
                     value={handoverFrom}
                     onChange={(e) => setHandoverFrom(e.target.value)}
-                    className="w-full py-2 px-3 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 text-ink-primary focus:border-accent-primary focus:outline-none transition-colors"
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                   />
                 </div>
 
@@ -1213,7 +1389,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                     placeholder="Ví dụ: Nguyễn Văn A (Eurofins)"
                     value={handoverTo}
                     onChange={(e) => setHandoverTo(e.target.value)}
-                    className="w-full py-2 px-3 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 text-ink-primary focus:border-accent-primary focus:outline-none transition-colors"
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                   />
                 </div>
               </div>
@@ -1227,7 +1403,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                   required
                   value={handoverSealCondition}
                   onChange={(e) => setHandoverSealCondition(e.target.value)}
-                  className="w-full py-2 px-3 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 text-ink-primary focus:border-accent-primary focus:outline-none transition-colors"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 />
               </div>
 
@@ -1240,7 +1416,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                   placeholder="Ví dụ: BBGN-2026/04/EF-09"
                   value={handoverEvidenceRef}
                   onChange={(e) => setHandoverEvidenceRef(e.target.value)}
-                  className="w-full py-2 px-3 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 text-ink-primary font-mono focus:border-accent-primary focus:outline-none transition-colors"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                 />
               </div>
             </div>

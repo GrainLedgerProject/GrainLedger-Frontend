@@ -158,8 +158,9 @@ export function buildPackingListDocument({
   dossier: ContainerDossier;
   locale?: "vi" | "en";
 }): GeneratedPackingList {
+  const dossierLines = dossier.lines ?? [];
   const totalLoadedKg = sumMass(
-    dossier.lines.map((line) => String(line.quantity_kg)),
+    dossierLines.map((line) => String(line.quantity_kg)),
   );
   const safeCode = (containerCode || dossier.containerNumber || "container")
     .trim()
@@ -170,7 +171,7 @@ export function buildPackingListDocument({
       ? `Phiếu đóng gói container ${containerCode}`
       : `Container Packing List ${containerCode}`;
 
-  const lineRows = dossier.lines
+  const lineRows = dossierLines
     .map(
       (line, index) => `
       <tr>
@@ -221,7 +222,7 @@ export function buildPackingListDocument({
     <div><dt>${locale === "vi" ? "Số container / Seal" : "Container / Seal No."}</dt><dd class="mono">${escapeHtml(dossier.containerNumber)} / ${escapeHtml(dossier.sealNumber)}</dd></div>
     <div><dt>${locale === "vi" ? "Khối lượng mục tiêu" : "Target mass"}</dt><dd class="mono">${escapeHtml(massLabel(dossier.targetKg, locale))} kg</dd></div>
     <div><dt>${locale === "vi" ? "Tổng thực xếp" : "Total actual loaded"}</dt><dd class="mono">${escapeHtml(massLabel(totalLoadedKg, locale))} kg</dd></div>
-    <div><dt>${locale === "vi" ? "Đánh giá khi đóng niêm" : "Assessment at closure"}</dt><dd>${escapeHtml(dossier.assessment.assessmentStatus)}</dd></div>
+    <div><dt>${locale === "vi" ? "Đánh giá khi đóng niêm" : "Assessment at closure"}</dt><dd>${escapeHtml(dossier.assessment?.assessmentStatus ?? (dossier.redacted ? (locale === "vi" ? "Ẩn theo phạm vi quyền" : "Redacted") : "—"))}</dd></div>
     <div><dt>${locale === "vi" ? "Thời điểm đóng niêm" : "Closed at"}</dt><dd>${escapeHtml(new Date(dossier.closedAt).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB"))}</dd></div>
   </dl>
   <h2>${locale === "vi" ? "Chi tiết các dòng xếp hàng" : "Loading lines"}</h2>

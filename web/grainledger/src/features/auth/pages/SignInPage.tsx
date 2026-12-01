@@ -8,6 +8,7 @@ import { useAuthStore } from "@/app/store/authStore";
 import { useUiStore } from "@/app/store/uiStore";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { authApi } from "@/features/auth/api/authApi";
+import { localizeAuthError } from "../utils/localizeAuthError";
 import { isPendingUserAccess } from "@/features/auth/api/sessionUser";
 import { authEndpoints } from "@/api/auth";
 import {
@@ -122,13 +123,16 @@ export const SignInPage: React.FC = () => {
         }
       }
     } catch (err: unknown) {
-      if (err instanceof Error) {
-        setAuthError(err.message);
-      } else {
-        setAuthError(
-          "Đăng nhập thất bại. Kiểm tra lại thông tin đăng nhập hoặc liên hệ Quản trị nhà máy.",
-        );
-      }
+      setAuthError(
+        localizeAuthError(
+          err,
+          language,
+          t(
+            "auth.signInFailedFallback",
+            "Đăng nhập thất bại. Kiểm tra lại thông tin đăng nhập hoặc liên hệ Quản trị nhà máy.",
+          ),
+        ),
+      );
     } finally {
       setIsLoading(false);
     }
@@ -298,15 +302,15 @@ export const SignInPage: React.FC = () => {
                   autoComplete="username"
                   {...register("email")}
                   placeholder={t("auth.emailPlaceholder", "ten.ban@congty.com")}
-                  className={`w-full pl-9 pr-3 py-2 text-sm rounded-md bg-surface-raised dark:bg-surface-overlay border ${
+                  className={`w-full rounded-lg border bg-surface-base py-2 pl-9 pr-3 font-body text-xs text-ink-primary transition-colors focus:border-accent-primary focus:outline-none dark:bg-surface-raised ${
                     errors.email
                       ? "border-accent-danger"
-                      : "border-ink-tertiary/30"
-                  } focus:border-accent-primary focus:outline-none transition-colors font-body`}
+                      : "border-ink-tertiary/25"
+                  }`}
                 />
                 <User
                   size={16}
-                  className="absolute left-3 top-2.5 text-ink-tertiary pointer-events-none"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
                 />
               </div>
               {errors.email && (
@@ -340,15 +344,15 @@ export const SignInPage: React.FC = () => {
                   autoComplete="current-password"
                   {...register("password")}
                   placeholder="••••••••••••"
-                  className={`w-full pl-9 pr-10 py-2 text-sm rounded-md bg-surface-raised dark:bg-surface-overlay border ${
+                  className={`w-full rounded-lg border bg-surface-base py-2 pl-9 pr-10 font-mono text-xs text-ink-primary transition-colors focus:border-accent-primary focus:outline-none dark:bg-surface-raised ${
                     errors.password
                       ? "border-accent-danger"
-                      : "border-ink-tertiary/30"
-                  } focus:border-accent-primary focus:outline-none transition-colors font-mono`}
+                      : "border-ink-tertiary/25"
+                  }`}
                 />
                 <LockSimple
                   size={16}
-                  className="absolute left-3 top-2.5 text-ink-tertiary pointer-events-none"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
                 />
                 <button
                   type="button"

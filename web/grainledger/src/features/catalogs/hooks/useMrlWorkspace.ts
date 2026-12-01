@@ -6,7 +6,7 @@ import { ApiError } from "@/api/client";
 import { collectPages } from "@/api/query";
 import { confirmAction } from "@/app/store/feedbackStore";
 import { mrlDecimal, mrlImportSchema } from "../model/mrlImport";
-import { localNow } from "../model/mrlDate";
+import { localNow, toExplicitOffsetIso } from "../model/mrlDate";
 
 export function useMrlWorkspace(
   scope: string,
@@ -290,10 +290,11 @@ export function useMrlWorkspace(
     event.preventDefault();
     setResolved(null);
     void run(async () => {
+      const decisionAt = toExplicitOffsetIso(lookup.decisionAt);
       setResolved(
         await catalogsEndpoints.resolveMrlVersion({
           ...lookup,
-          decisionAt: new Date(lookup.decisionAt).toISOString(),
+          decisionAt,
         }),
       );
     });

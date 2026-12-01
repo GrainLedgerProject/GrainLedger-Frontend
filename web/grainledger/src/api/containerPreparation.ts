@@ -68,10 +68,16 @@ export const containerPreparationEndpoints = {
     post<PreparationCheck>(`/api/ledger/containers/${encodeURIComponent(id)}/loading-check`, { draftId }),
   checkClosure: (id: string) =>
     post<PreparationCheck>(`/api/ledger/containers/${encodeURIComponent(id)}/close-check`, {}),
-  // The preparation API currently rejects these transitions with 409.
-  // Actual inventory postings use the approved Export execution API.
+  /**
+   * @deprecated Backend always rejects preparation commit-loading with HTTP 409.
+   * Use `containerExecutionEndpoints` on the approved Export execution API instead.
+   */
   commitLoading: (id: string, body: PreparationRevision & { draftId: string }) =>
     post<PreparationCheck>(`/api/ledger/containers/${encodeURIComponent(id)}/commit-loading`, body),
+  /**
+   * @deprecated Backend always rejects preparation close with HTTP 409.
+   * Use `containerExecutionEndpoints.close` on the approved Export execution API instead.
+   */
   close: (id: string, body: PreparationRevision) =>
     post<PreparationCheck>(`/api/ledger/containers/${encodeURIComponent(id)}/close`, body),
 };

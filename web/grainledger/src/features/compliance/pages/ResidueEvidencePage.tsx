@@ -23,6 +23,11 @@ import {
 import { ApiError } from "@/api/client";
 import { catalogsEndpoints } from "@/api/catalogs";
 import { labReportEndpoints, type LabReportResponse } from "@/api/compliance";
+import {
+  procurementEndpoints,
+  type ProcurementListResponse,
+  type ProcurementSummary,
+} from "@/api/procurement";
 import { collectPages } from "@/api/query";
 import {
   residueEndpoints,
@@ -252,7 +257,7 @@ export function ResidueEvidencePage() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   aria-label={text("Tìm kiếm chứng cứ đã công bố", "Search published evidence")}
                   placeholder={text("Tìm theo mã, người duyệt...", "Search code, reviewer...")}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised pe-9 ps-10 placeholder:text-ink-tertiary dark:bg-surface-overlay"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-9 ps-10 text-xs text-ink-primary placeholder:text-ink-tertiary dark:bg-surface-raised"
                 />
                 {searchQuery && (
                   <button
@@ -417,9 +422,39 @@ function PublicationEditor({
   const [page, setPage] = useState(1);
   const [reportId, setReport] = useState(initialReport);
   const [resultId, setResult] = useState("");
+  const [sourceIdsText, setSourceIdsText] = useState("");
+  const [pickerReceiptId, setPickerReceiptId] = useState("");
   const [validation, setValidation] = useState("");
   const [saved, setSaved] = useState(false);
+  const user = useAuthStore((s) => s.user);
+  const canBrowseCapture = Boolean(
+    user?.permissions.some((p) => p === "purchases.read" || p === "purchases.write"),
+  );
   const scope = ["residue-evidence", userId, companyId];
+  const captureReceipts = useQuery({
+    queryKey: [...scope, "capture-receipts"],
+    queryFn: async () => {
+      const res = await procurementEndpoints.getProcurements({ pageSize: 30 });
+      return Array.isArray(res) ? res : ((res as ProcurementListResponse).items ?? []);
+    },
+    enabled: mode === "group" && canBrowseCapture,
+  });
+  const captureReceiptDetail = useQuery({
+    queryKey: [...scope, "capture-receipt-detail", pickerReceiptId],
+    queryFn: () => procurementEndpoints.getProcurement(pickerReceiptId),
+    enabled: mode === "group" && canBrowseCapture && Boolean(pickerReceiptId),
+  });
+  const appendSourceLotId = (lotId: string) => {
+    if (!lotId) return;
+    setSourceIdsText((prev) => {
+      const existingIds = prev
+        .split(/[\s,]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (existingIds.includes(lotId)) return prev;
+      return existingIds.length ? `${existingIds.join("\n")}\n${lotId}` : lotId;
+    });
+  };
   const reports = useQuery({
     queryKey: [...scope, "reports", page],
     queryFn: () => labReportEndpoints.getLabReports({ page, pageSize: 20 }),
@@ -692,10 +727,66 @@ function PublicationEditor({
                   ))}
                 </select>
               </label>
-              <label htmlFor={`${uid}-sources`} className="sm:col-span-2">
-                <span>{t("workflows.residue.sourceIds")}</span>
-                <textarea name="sourceIds" id={`${uid}-sources`} rows={2} required className="font-mono text-sm" />
-              </label>
+              <div className="sm:col-span-2 space-y-2">
+                {canBrowseCapture && (captureReceipts.data?.length ?? 0) > 0 && (
+                  <div className="grid gap-2.5 sm:grid-cols-2 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 dark:bg-surface-overlay/20">
+                    <label className="block text-xs font-semibold text-ink-secondary">
+                      <span>{text("Tìm phiếu thu mua (Capture)", "Find procurement receipt (Capture)")}</span>
+                      <select
+                        value={pickerReceiptId}
+                        onChange={(e) => setPickerReceiptId(e.target.value)}
+                      >
+                        <option value="">{text("-- Chọn phiếu thu mua --", "-- Select procurement receipt --")}</option>
+                        {captureReceipts.data?.map((r: ProcurementSummary) => (
+                          <option key={r.id} value={r.id}>
+                            {r.code} {r.farmerName ? `· ${r.farmerName}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block text-xs font-semibold text-ink-secondary">
+                      <span>{text("Thêm lô nguồn Capture vào danh sách", "Add Capture source lot to list")}</span>
+                      <select
+                        disabled={!pickerReceiptId || captureReceiptDetail.isPending}
+                        value=""
+                        onChange={(e) => appendSourceLotId(e.target.value)}
+                      >
+                        <option value="">
+                          {!pickerReceiptId
+                            ? text("-- Chọn phiếu trước --", "-- Select receipt first --")
+                            : captureReceiptDetail.isPending
+                              ? text("Đang tải lô nguồn…", "Loading source lots…")
+                              : text("-- Chọn lô nguồn để thêm --", "-- Pick source lot to add --")}
+                        </option>
+                        {captureReceiptDetail.data?.items.map((item) => (
+                          <option key={item.sourceLotId} value={item.sourceLotId}>
+                            {item.lotCode} · {item.riceVariety}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                )}
+                <label htmlFor={`${uid}-sources`}>
+                  <span>{t("workflows.residue.sourceIds")}</span>
+                  <textarea
+                    name="sourceIds"
+                    id={`${uid}-sources`}
+                    rows={2}
+                    required
+                    value={sourceIdsText}
+                    onChange={(e) => setSourceIdsText(e.target.value)}
+                    placeholder="550e8400-e29b-41d4-a716-446655440000"
+                    className="font-mono text-xs"
+                  />
+                  <span className="text-[11px] font-normal text-ink-tertiary">
+                    {text(
+                      "Dùng ID lô nguồn thu mua (Capture source lot ID — xem trong chi tiết phiếu thu mua hoặc chọn ở trên), không dùng ID lô tồn kho Sổ cái.",
+                      "Use Capture source lot UUIDs (from procurement receipt details or the picker above), not Ledger inventory lot UUIDs.",
+                    )}
+                  </span>
+                </label>
+              </div>
               <label htmlFor={`${uid}-support`} className="sm:col-span-2">
                 <span>{t("workflows.residue.supportingResultIds")}</span>
                 <textarea name="supportingResultIds" id={`${uid}-support`} rows={2} className="font-mono text-sm" />

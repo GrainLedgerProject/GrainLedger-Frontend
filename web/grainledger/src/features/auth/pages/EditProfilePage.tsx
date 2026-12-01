@@ -46,7 +46,7 @@ export const EditProfilePage: React.FC = () => {
       variant: "danger",
     })) signOutAll.mutate();
   };
-  const { user, updateProfile } = useAuthStore();
+  const { user, setUser, updateProfile } = useAuthStore();
   const { language, setLanguage } = useUiStore();
 
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -84,15 +84,15 @@ export const EditProfilePage: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      await authApi.updateProfile({
+      const updatedUser = await authApi.updateProfile({
         displayName: values.displayName,
         phoneNumber: values.phoneNumber,
       });
 
-      // Optimistic state update in Zustand
+      setUser(updatedUser);
       updateProfile({
-        displayName: values.displayName,
-        phoneNumber: values.phoneNumber,
+        displayName: updatedUser.displayName,
+        phoneNumber: updatedUser.phoneNumber,
       });
 
       // Apply language change
@@ -168,15 +168,15 @@ export const EditProfilePage: React.FC = () => {
                 <input
                   type="text"
                   {...register("displayName")}
-                  className={`w-full pl-9 pr-3 py-2 text-sm rounded-md bg-surface-base dark:bg-surface-raised border ${
+                  className={`w-full rounded-lg border bg-surface-base py-2 pl-9 pr-3 text-xs text-ink-primary transition-colors focus:border-accent-primary focus:outline-none dark:bg-surface-raised ${
                     errors.displayName
                       ? "border-accent-danger"
-                      : "border-ink-tertiary/30"
-                  } focus:border-accent-primary focus:outline-none transition-colors`}
+                      : "border-ink-tertiary/25"
+                  }`}
                 />
                 <User
                   size={16}
-                  className="absolute left-3 top-2.5 text-ink-tertiary"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
                 />
               </div>
               {errors.displayName && (
@@ -196,14 +196,14 @@ export const EditProfilePage: React.FC = () => {
               <div className="relative">
                 <select
                   {...register("language")}
-                  className="w-full pl-9 pr-3 py-2 text-sm rounded-md bg-surface-base dark:bg-surface-raised border border-ink-tertiary/30 focus:border-accent-primary focus:outline-none transition-colors"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pl-9 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="vi">Tiếng Việt (Mặc định)</option>
                   <option value="en">English (Export Compliance)</option>
                 </select>
                 <Globe
                   size={16}
-                  className="absolute left-3 top-2.5 text-ink-tertiary"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
                 />
               </div>
             </div>
@@ -217,15 +217,15 @@ export const EditProfilePage: React.FC = () => {
                   type="tel"
                   {...register("phoneNumber")}
                   placeholder="09xx xxx xxx"
-                  className={`w-full pl-9 pr-3 py-2 text-sm rounded-md bg-surface-base dark:bg-surface-raised border ${
+                  className={`w-full rounded-lg border bg-surface-base py-2 pl-9 pr-3 font-mono text-xs text-ink-primary transition-colors focus:border-accent-primary focus:outline-none dark:bg-surface-raised ${
                     errors.phoneNumber
                       ? "border-accent-danger"
-                      : "border-ink-tertiary/30"
-                  } focus:border-accent-primary focus:outline-none transition-colors font-mono`}
+                      : "border-ink-tertiary/25"
+                  }`}
                 />
                 <Phone
                   size={16}
-                  className="absolute left-3 top-2.5 text-ink-tertiary"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
                 />
               </div>
               {errors.phoneNumber && (
@@ -263,7 +263,13 @@ export const EditProfilePage: React.FC = () => {
                   {t("settings.assignedRoles", "Vai trò nghiệp vụ:")}
                 </span>
                 <div className="mt-1">
-                  {user && <RoleChip role={user.role} size="sm" showCode />}
+                  {user && user.hasAssignedRole !== false && user.role ? (
+                    <RoleChip role={user.role} size="sm" showCode />
+                  ) : user ? (
+                    <span className="inline-flex items-center rounded-full bg-functional-hold-bg px-2.5 py-1 text-xs font-medium text-accent-warning">
+                      {t("header.pendingAccess", "Chờ cấp quyền")}
+                    </span>
+                  ) : null}
                 </div>
               </div>
 
@@ -293,8 +299,9 @@ export const EditProfilePage: React.FC = () => {
                   <div className="flex items-center gap-1.5 font-medium text-ink-primary mt-0.5">
                     <Factory size={14} className="text-accent-primary" />
                     <span>
-                      {user.assignedFacilities?.join(", ") ||
-                        "Cụm Silo & Dây chuyền A - Tiền Giang"}
+                      {user.assignedFacilities?.length
+                        ? user.assignedFacilities.join(", ")
+                        : text("Chưa gán cơ sở cụ thể", "No assigned facility")}
                     </span>
                   </div>
                 </div>

@@ -160,6 +160,45 @@ describe("application navigation", () => {
   });
 
   it.each([
+    ["/export/orders", "/export/orders"],
+    ["/export/orders/ord-1/containers/cont-1/plan", "/export/orders"],
+    ["/export/containers", "/export/orders"],
+    ["/export/containers/cont-123/plan", "/export/orders"],
+    ["/export/containers/cont-123/loading", "/export/orders"],
+    ["/export/containers/cont-123/closure", "/export/orders"],
+    ["/export/plans", "/export/plans/pending"],
+    ["/export/plans/pending", "/export/plans/pending"],
+    ["/export/plans/plan-123/review", "/export/plans/pending"],
+    ["/export/dossiers", "/export/dossiers"],
+    ["/export/containers/cont-123/dossier", "/export/dossiers"],
+  ])("highlights exactly one export sidebar item for CUSTOMER_MANAGER when visiting %s", (pathname, expectedActivePath) => {
+    useAuthStore.setState({
+      isAuthenticated: true,
+      accessToken: "mock-access",
+      user: {
+        id: "customer-manager",
+        email: "manager@example.test",
+        displayName: "Customer Manager",
+        role: "CUSTOMER_MANAGER",
+        isActive: true,
+        permissions: ["export-orders.read", "blend.approve"],
+      },
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <MemoryRouter initialEntries={[pathname]}>
+          <AppSidebar />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const links = screen.getAllByRole("link");
+    const activeLinks = links.filter((link) => link.getAttribute("aria-current") === "page");
+    expect(activeLinks).toHaveLength(1);
+    expect(activeLinks[0]?.getAttribute("href")).toBe(expectedActivePath);
+  });
+
+  it.each([
     [millPaths.operation, millPaths.operation],
     [millPaths.operationDrafts, millPaths.operation],
     [millPaths.varianceReview, millPaths.varianceReview],
@@ -295,5 +334,88 @@ describe("application navigation", () => {
 
     renderRoute("AUTHORIZED_STOCK_VIEWER", [], auditPaths.events);
     expect(screen.getByText("Không có quyền truy cập màn hình này")).toBeTruthy();
+    cleanup();
+
+    // Per-account permission visibility on sidebar & route guards aligned with backend Permissions.cs
+    expect(
+      itemsFor("CUSTOMER_MANAGER", ["farms.read"]).some(
+        (item) => item.path === fieldPaths.declarations,
+      ),
+    ).toBe(true);
+    expect(
+      itemsFor("CUSTOMER_MANAGER", ["trace.read.tenant"]).some(
+        (item) => item.path === fieldPaths.declarations,
+      ),
+    ).toBe(false);
+    expect(
+      itemsFor("CUSTOMER_MANAGER", ["lots.read.tenant"]).some(
+        (item) => item.path === fieldPaths.receipts,
+      ),
+    ).toBe(true);
+    expect(
+      itemsFor("CUSTOMER_EXPORT_OFFICER", ["trace.read.tenant"]).some(
+        (item) => item.path === riskPaths.traceback,
+      ),
+    ).toBe(true);
+    expect(
+      itemsFor("CUSTOMER_EXPORT_OFFICER", ["trace.read.tenant"]).some(
+        (item) => item.path === riskPaths.containerTrace,
+      ),
+    ).toBe(true);
+    expect(
+      itemsFor("MILL_ADMIN", ["platform.configure"]).some(
+        (item) => item.path === "/admin/customers",
+      ),
+    ).toBe(false);
+    expect(
+      itemsFor("MILL_ADMIN", ["identity.manage"]).some(
+        (item) => item.path === "/admin/customers",
+      ),
+    ).toBe(true);
+
+    renderRoute("MILL_ADMIN", ["platform.configure"], "/admin/customers");
+    expect(screen.getByText("Không có quyền truy cập màn hình này")).toBeTruthy();
+    cleanup();
+
+    renderRoute("CUSTOMER_MANAGER", ["trace.read.tenant"], fieldPaths.declarations);
+    expect(screen.getByText("Không có quyền truy cập màn hình này")).toBeTruthy();
+    cleanup();
+
+    renderRoute("CUSTOMER_MANAGER", ["trace.read.tenant"], compliancePaths.safetyMargin);
+    expect(screen.getByText("Không có quyền truy cập màn hình này")).toBeTruthy();
+  });
+
+  it("shows residue risk sidebar item only for CUSTOMER_MANAGER and CUSTOMER_EXPORT_OFFICER with all required permissions", () => {
+    const requiredPermissions = [
+      "residue.evaluate",
+      "trace.read.tenant",
+      "export-orders.read",
+    ];
+
+    for (const role of ["CUSTOMER_MANAGER", "CUSTOMER_EXPORT_OFFICER"] as const) {
+      const item = itemsFor(role, requiredPermissions).find(
+        (entry) => entry.path === compliancePaths.residueRisk,
+      );
+      expect(item?.label).toBe("Sự kiện đánh giá lại & Rủi ro dư lượng");
+      expect(
+        itemsFor(role, ["residue.evaluate", "trace.read.tenant"]).some(
+          (entry) => entry.path === compliancePaths.residueRisk,
+        ),
+      ).toBe(false);
+    }
+
+    for (const role of [
+      "MILL_ADMIN",
+      "MILL_MANAGER",
+      "MILL_OPERATOR",
+      "CUSTOMER_PROCUREMENT_OFFICER",
+      "AUTHORIZED_STOCK_VIEWER",
+    ] as const) {
+      expect(
+        itemsFor(role, requiredPermissions).some(
+          (entry) => entry.path === compliancePaths.residueRisk,
+        ),
+      ).toBe(false);
+    }
   });
 });

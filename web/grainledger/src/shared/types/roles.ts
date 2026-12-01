@@ -37,7 +37,7 @@ export const ROLE_DEFINITIONS: Record<UserRole, RoleMeta> = {
     labelEn: 'Mill Manager',
     side: 'MILL',
     descriptionVi: 'Xác minh đối soát, dung sai đo lường, cách ly và xử lý lệnh HOLD',
-    defaultPath: '/mill/operations/new',
+    defaultPath: '/mill/stock',
   },
   MILL_OPERATOR: {
     code: 'MO',
@@ -81,10 +81,14 @@ export const ROLE_DEFINITIONS: Record<UserRole, RoleMeta> = {
   },
 };
 
-/** Normalize backend role strings to frontend UserRole */
-export function normalizeUserRole(rawRole?: string | null): UserRole {
-  if (!rawRole) return 'AUTHORIZED_STOCK_VIEWER';
-  const upper = rawRole.toUpperCase();
+/**
+ * Parse a backend role string to a known frontend UserRole, returning null when
+ * the user has no assigned role or an unrecognized role string.
+ */
+export function parseUserRole(rawRole?: string | null): UserRole | null {
+  if (!rawRole) return null;
+  const upper = rawRole.trim().toUpperCase();
+  if (!upper) return null;
   if (upper === 'ADMINISTRATOR' || upper === 'MILL_ADMIN') return 'MILL_ADMIN';
   if (upper === 'MILLMANAGER' || upper === 'MILL_MANAGER') return 'MILL_MANAGER';
   if (upper === 'MILLOPERATOR' || upper === 'MILL_OPERATOR') return 'MILL_OPERATOR';
@@ -92,7 +96,12 @@ export function normalizeUserRole(rawRole?: string | null): UserRole {
   if (upper === 'CUSTOMERMANAGER' || upper === 'CUSTOMER_MANAGER') return 'CUSTOMER_MANAGER';
   if (upper === 'EXPORTSTAFF' || upper === 'CUSTOMER_EXPORT_OFFICER' || upper === 'EXPORT') return 'CUSTOMER_EXPORT_OFFICER';
   if (upper === 'STOCKVIEWER' || upper === 'AUTHORIZED_STOCK_VIEWER') return 'AUTHORIZED_STOCK_VIEWER';
-  return 'AUTHORIZED_STOCK_VIEWER';
+  return null;
+}
+
+/** Normalize backend role strings to frontend UserRole (falls back to AUTHORIZED_STOCK_VIEWER when unassigned; check hasAssignedRole / parseUserRole for pending access). */
+export function normalizeUserRole(rawRole?: string | null): UserRole {
+  return parseUserRole(rawRole) ?? 'AUTHORIZED_STOCK_VIEWER';
 }
 
 export function isMillSide(role: UserRole): boolean {

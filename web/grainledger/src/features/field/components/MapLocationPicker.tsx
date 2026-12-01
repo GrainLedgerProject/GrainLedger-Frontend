@@ -110,6 +110,7 @@ export const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
+  const suppressedSearchRef = useRef<string | null>(null);
 
   const [initialCoord] = useState(() => parseCoordinates(value));
   const [pickedCoord, setPickedCoord] = useState(initialCoord);
@@ -357,6 +358,10 @@ export const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
   useEffect(() => {
     const q = searchQuery.trim();
     if (q.length < 3) return;
+    if (suppressedSearchRef.current === q) {
+      suppressedSearchRef.current = null;
+      return;
+    }
 
     const timer = setTimeout(() => {
       void handleSearch(q);
@@ -385,7 +390,9 @@ export const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
       if (mapRef.current) {
         mapRef.current.setView([lat, lng], 15);
       }
-      setSearchQuery(item.display_name.split(",")[0]);
+      const nextLabel = item.display_name.split(",")[0];
+      suppressedSearchRef.current = nextLabel.trim();
+      setSearchQuery(nextLabel);
       setIsDropdownOpen(false);
     }
   };
@@ -461,7 +468,7 @@ export const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
             placeholder="Tìm địa chỉ (VD: Cái Bè, Cai Lậy, Sa Đéc, Tiền Giang, Cần Thơ...)"
             aria-label="Tìm địa chỉ trên bản đồ"
             disabled={disabled}
-            className="w-full pl-8 pr-16 py-1.5 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none text-xs text-ink-primary placeholder:text-ink-tertiary shadow-2xs transition-colors"
+            className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-16 pl-8 text-xs text-ink-primary placeholder:text-ink-tertiary dark:bg-surface-raised"
           />
           <MagnifyingGlass
             size={14}

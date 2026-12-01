@@ -1,10 +1,13 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { Link, useInRouterContext } from "react-router-dom";
 import { Decimal } from "@/shared/utils/decimalMass";
 import {
   exportEndpoints,
   type CreateExportOrderRequest,
   type ExportLimitInput,
 } from "@/api/exports";
+import { useAuthStore } from "@/app/store/authStore";
+import { catalogsPaths } from "@/features/catalogs/paths";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { useExportCommand } from "../hooks/useExportCommand";
@@ -25,8 +28,14 @@ const newLimit = (): ExportLimitInput => ({
   maxValue: null,
 });
 
+const RICE_VARIETY_REQUIRED_CODES = new Set([
+  "RICE",
+  "POLISHED-RICE",
+  "RICE_POLISHED",
+]);
+
 const inputClass =
-  "w-full px-3 py-2 text-xs rounded-lg bg-surface-raised dark:bg-surface-overlay/50 border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none transition-colors";
+  "w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
 const labelClass = "block text-xs font-semibold text-ink-secondary mb-1.5";
 
 export function ExportOrderForm({
@@ -37,11 +46,27 @@ export function ExportOrderForm({
   onBusyChange?: (busy: boolean) => void;
 }) {
   const text = useWorkflowText();
+  const inRouter = useInRouterContext();
+  const user = useAuthStore((s) => s.user);
+  const canConfigureCatalogs = Boolean(
+    user?.role === "MILL_ADMIN" ||
+      user?.permissions.includes("catalogs.manage") ||
+      user?.permissions.includes("platform.configure"),
+  );
   const uid = useId();
+  const [selectedCommodityId, setSelectedCommodityId] = useState("");
+  const [requiredRiceVarietyId, setRequiredRiceVarietyId] = useState("");
   const [shippingFrom, setShippingFrom] = useState("");
   const [limits, setLimits] = useState([newLimit()]);
 
   const catalogs = useExportOrderCatalogs();
+  const selectedCommodity = catalogs.data?.commodities.find(
+    (item) => item.id === selectedCommodityId,
+  );
+  const isRiceVarietyRequired = Boolean(
+    selectedCommodity &&
+      RICE_VARIETY_REQUIRED_CODES.has(selectedCommodity.code.toUpperCase()),
+  );
 
   const create = useExportCommand(
     async (operationId, body: Omit<CreateExportOrderRequest, "operationId">) => {
@@ -96,14 +121,35 @@ export function ExportOrderForm({
     );
     if (!event.currentTarget.reportValidity()) return;
 
+    const varietyField = event.currentTarget.elements.namedItem(
+      "requiredRiceVarietyId",
+    ) as HTMLSelectElement | null;
+    const varietyId = value("requiredRiceVarietyId");
+    if (varietyField) {
+      varietyField.setCustomValidity(
+        isRiceVarietyRequired && !varietyId
+          ? text(
+              "Vui lòng chọn giống lúa yêu cầu cho đơn hàng gạo.",
+              "Choose the rice variety required by this order.",
+            )
+          : "",
+      );
+    }
+    if (!event.currentTarget.reportValidity()) return;
+
     create.submit({
       marketId: value("market"),
       commodityId: value("commodity"),
+      requiredRiceVarietyId: varietyId || null,
       requiredMass: value("requiredMass"),
       unit: value("unit"),
       shippingFrom: value("from"),
       shippingTo: value("to"),
-      limits,
+      limits: limits.map((row) => ({
+        attributeId: row.attributeId,
+        minValue: row.minValue?.trim() || null,
+        maxValue: row.maxValue?.trim() || null,
+      })),
       containers: [{ targetMass: value("target"), unit: value("unit") }],
     });
   }
@@ -138,14 +184,62 @@ export function ExportOrderForm({
 
       <Feedback pending={catalogs.isPending} error={catalogs.error} />
 
+      {catalogs.data && (() => {
+        const missingCatalogs: string[] = [];
+        if (!catalogs.data.markets.length) missingCatalogs.push(text("Thị trường", "Markets"));
+        if (!catalogs.data.commodities.length) missingCatalogs.push(text("Hàng hóa", "Commodities"));
+        if (!catalogs.data.units.length) missingCatalogs.push(text("Đơn vị khối lượng", "Mass units"));
+        if (!catalogs.data.attributes.length) missingCatalogs.push(text("Chỉ tiêu chất lượng", "Quality attributes"));
+        if (isRiceVarietyRequired && !catalogs.data.riceVarieties.length) {
+          missingCatalogs.push(text("Giống lúa", "Rice varieties"));
+        }
+        return missingCatalogs.length > 0 ? (
+          <div
+            role="status"
+            className="rounded-xl border border-functional-stale-border/40 bg-functional-stale-bg p-3.5 text-xs text-accent-warning"
+          >
+            <p className="font-semibold">
+              {text(
+                `Chưa có dữ liệu danh mục bắt buộc: ${missingCatalogs.join(", ")}.`,
+                `Missing required master data: ${missingCatalogs.join(", ")}.`,
+              )}
+            </p>
+            <p className="mt-1 text-ink-secondary">
+              {canConfigureCatalogs ? (
+                <>
+                  {text("Vui lòng thiết lập tại ", "Please configure them in ")}
+                  {inRouter ? (
+                    <Link to={catalogsPaths.masterData} className="font-semibold text-accent-primary underline">
+                      {text("Danh mục chuẩn", "Master Data")}
+                    </Link>
+                  ) : (
+                    <a href={catalogsPaths.masterData} className="font-semibold text-accent-primary underline">
+                      {text("Danh mục chuẩn", "Master Data")}
+                    </a>
+                  )}
+                  .
+                </>
+              ) : (
+                text(
+                  "Vui lòng liên hệ quản trị viên để cấu hình các danh mục chuẩn còn thiếu trước khi tạo đơn.",
+                  "Please contact an administrator to configure the missing master data catalogs before creating an order.",
+                )
+              )}
+            </p>
+          </div>
+        ) : null;
+      })()}
+
       {catalogs.data && (
         <form
           aria-label={text("Tạo đơn xuất khẩu", "Create export order")}
           onSubmit={submit}
           onInput={(e) =>
             e.currentTarget
-              .querySelectorAll("input")
-              .forEach((input) => input.setCustomValidity(""))
+              .querySelectorAll("input, select")
+              .forEach((field) =>
+                (field as HTMLInputElement | HTMLSelectElement).setCustomValidity(""),
+              )
           }
         >
           <fieldset disabled={create.isPending} className="space-y-6">
@@ -188,7 +282,8 @@ export function ExportOrderForm({
                     <select
                       required
                       name="commodity"
-                      defaultValue=""
+                      value={selectedCommodityId}
+                      onChange={(e) => setSelectedCommodityId(e.target.value)}
                       className={inputClass}
                     >
                       <option value="">
@@ -197,6 +292,39 @@ export function ExportOrderForm({
                       {catalogs.data.commodities.map((x) => (
                         <option key={x.id} value={x.id}>
                           {x.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className={labelClass}>
+                    {text("Giống lúa yêu cầu", "Required rice variety")}
+                    {isRiceVarietyRequired && (
+                      <span className="ms-1 text-accent-danger">*</span>
+                    )}
+                    <select
+                      required={isRiceVarietyRequired}
+                      name="requiredRiceVarietyId"
+                      value={requiredRiceVarietyId}
+                      onChange={(e) => setRequiredRiceVarietyId(e.target.value)}
+                      className={inputClass}
+                    >
+                      <option value="">
+                        {isRiceVarietyRequired
+                          ? text(
+                              "— Chọn giống lúa yêu cầu —",
+                              "— Select required rice variety —",
+                            )
+                          : text(
+                              "— Không bắt buộc / chọn giống lúa —",
+                              "— Optional / select rice variety —",
+                            )}
+                      </option>
+                      {catalogs.data.riceVarieties.map((x) => (
+                        <option key={x.id} value={x.id}>
+                          {x.name} ({x.code})
                         </option>
                       ))}
                     </select>

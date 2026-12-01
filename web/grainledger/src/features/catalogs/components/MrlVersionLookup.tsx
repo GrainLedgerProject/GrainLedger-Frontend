@@ -2,6 +2,7 @@ import { ArrowRight, CheckCircle, Globe, MagnifyingGlass } from "@phosphor-icons
 import { field, button, primary, fieldLabel } from "./mrlStyles";
 import { MrlDialog } from "./MrlDialog";
 import { MrlAlerts } from "./MrlAlerts";
+import { toExplicitOffsetIso } from "../model/mrlDate";
 
 import type { MrlWorkspaceModel } from "../hooks/useMrlWorkspace";
 
@@ -51,7 +52,7 @@ export function MrlVersionLookup(props: MrlWorkspaceModel["lookupDialog"]) {
               />
               <select
                 autoFocus
-                className={field}
+                className={`${field} pl-9`}
                 required
                 disabled={busy}
                 value={lookup.marketId}
@@ -103,6 +104,17 @@ export function MrlVersionLookup(props: MrlWorkspaceModel["lookupDialog"]) {
               setLookup({ ...lookup, decisionAt: event.target.value });
             }}
           />
+          {lookup.decisionAt && (
+            <span className="mt-1 block font-mono text-[11px] font-normal text-ink-secondary">
+              {(() => {
+                try {
+                  return toExplicitOffsetIso(lookup.decisionAt);
+                } catch {
+                  return "";
+                }
+              })()}
+            </span>
+          )}
         </label>
         <div className="flex justify-end gap-2 border-t border-ink-tertiary/15 pt-4">
           <button

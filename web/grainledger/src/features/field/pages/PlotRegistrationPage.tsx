@@ -1,5 +1,6 @@
 import { confirmAction } from "@/app/store/feedbackStore";
 import React, { useState } from "react";
+import { Link, useInRouterContext } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { collectPages, pageItems } from "@/api/query";
 import { useTranslation } from "react-i18next";
@@ -135,8 +136,17 @@ export const PlotRegistrationPage: React.FC = () => {
   );
   const retrying = !editingPlot && Boolean(registration);
 
-  // Modal State for Viewing Plot Map
   const [viewingMapPlot, setViewingMapPlot] = useState<PlotRecord | null>(null);
+  const [requestedPlotId] = useState(
+    () => new URLSearchParams(window.location.search).get("plotId") ?? "",
+  );
+  const [dismissedRequestedPlot, setDismissedRequestedPlot] = useState(false);
+
+  const requestedPlotQuery = useQuery({
+    queryKey: ["field-plot-detail-param", requestedPlotId],
+    queryFn: () => procurementEndpoints.getPlot(requestedPlotId),
+    enabled: Boolean(requestedPlotId),
+  });
 
   const plotsQuery = useQuery({
     queryKey: ["field-plots", searchQuery, selectedFarmerId, page, i18n.language],
@@ -145,9 +155,13 @@ export const PlotRegistrationPage: React.FC = () => {
       if (searchQuery) plotParams.search = searchQuery;
       if (selectedFarmerId) plotParams.farmerId = selectedFarmerId;
 
-      const [plotsRes, farmersRes] = await Promise.all([
+      const [plotsRes, farmerItems] = await Promise.all([
         procurementEndpoints.getPlots(plotParams),
-        procurementEndpoints.getFarmers({ pageSize: 100 }),
+        collectPages<FarmerOption>((paging) =>
+          procurementEndpoints.getFarmers(paging) as Promise<
+            import("@/api/query").ApiPage<FarmerOption>
+          >,
+        ),
       ]);
 
       const plotItems = pageItems<PlotRecord>(plotsRes);
@@ -155,7 +169,6 @@ export const PlotRegistrationPage: React.FC = () => {
         ? plotItems.length
         : (plotsRes.totalCount ?? plotItems.length);
       const hasMore = !Array.isArray(plotsRes) && Boolean(plotsRes.hasMore);
-      const farmerItems = pageItems<FarmerOption>(farmersRes);
 
       // Map farmer names to plots
       const farmerMap = new Map(farmerItems.map((f) => [f.id, f.name]));
@@ -174,6 +187,17 @@ export const PlotRegistrationPage: React.FC = () => {
     totalCount = 0,
     hasMore = false,
   } = plotsQuery.data ?? {};
+  const activeViewingPlot: PlotRecord | null =
+    viewingMapPlot ??
+    (!dismissedRequestedPlot && requestedPlotQuery.data
+      ? {
+          ...requestedPlotQuery.data,
+          farmerName:
+            plots.find((p) => p.id === requestedPlotQuery.data.id)?.farmerName ||
+            farmers.find((f) => f.id === requestedPlotQuery.data.farmerId)?.name ||
+            requestedPlotQuery.data.farmerId,
+        }
+      : null);
   const loading = plotsQuery.isFetching;
   const error = actionError ?? plotsQuery.error?.message;
   const loadData = () => {
@@ -220,6 +244,7 @@ export const PlotRegistrationPage: React.FC = () => {
 
   const openDetail = (plot: PlotRecord, edit: boolean) => {
     setError(null);
+    setDismissedRequestedPlot(true);
     plotDetail.mutate(plot, {
       onSuccess: (detail) => {
         if (edit && detail.canEdit !== false) handleOpenEdit(detail);
@@ -446,7 +471,7 @@ export const PlotRegistrationPage: React.FC = () => {
                 setSearchQuery(e.target.value);
                 setPage(1);
               }}
-              className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 dark:bg-surface-base"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 text-xs text-ink-primary dark:bg-surface-raised"
             />
           </div>
           <div className="min-w-0 flex-1 basis-40 sm:flex-none">
@@ -456,7 +481,7 @@ export const PlotRegistrationPage: React.FC = () => {
                 setSelectedFarmerId(e.target.value);
                 setPage(1);
               }}
-              className="filter-control border-ink-tertiary/20 bg-surface-base font-semibold dark:bg-surface-base"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
             >
               <option value="">
                 {t("field.plot.allFarmers", "Tất cả Nông hộ")}
@@ -695,7 +720,7 @@ export const PlotRegistrationPage: React.FC = () => {
                   onChange={(e) =>
                     setFormData({ ...formData, farmerId: e.target.value })
                   }
-                  className="w-full px-3 py-2 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="">
                     {t("field.plot.selectFarmerOption", "-- Chọn Nông hộ --")}
@@ -735,7 +760,7 @@ export const PlotRegistrationPage: React.FC = () => {
                       areaHa: parseFloat(e.target.value) || 0,
                     })
                   }
-                  className="w-full px-3 py-2 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg font-mono"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                 />
                 <span className="absolute right-3 top-2 text-ink-tertiary">
                   ha
@@ -828,11 +853,14 @@ export const PlotRegistrationPage: React.FC = () => {
 
       {/* Map Preview Modal */}
       <Modal
-        isOpen={Boolean(viewingMapPlot)}
-        onClose={() => setViewingMapPlot(null)}
+        isOpen={Boolean(activeViewingPlot)}
+        onClose={() => {
+          setViewingMapPlot(null);
+          setDismissedRequestedPlot(true);
+        }}
         ariaLabel={t("field.plot.previewTitle", "Xem vị trí thửa ruộng")}
       >
-        {viewingMapPlot && (
+        {activeViewingPlot && (
           <div className="w-full max-w-xl bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 rounded-2xl shadow-xl overflow-hidden animate-ledger-in">
             <div className="p-4 border-b border-ink-tertiary/15 flex items-center justify-between">
               <div>
@@ -840,12 +868,15 @@ export const PlotRegistrationPage: React.FC = () => {
                   {t("field.plot.previewBadge", "ĐỊNH VỊ GIS")}
                 </span>
                 <h3 className="font-display font-bold text-base text-ink-primary">
-                  {viewingMapPlot.code} - {viewingMapPlot.farmerName}
+                  {activeViewingPlot.code} - {activeViewingPlot.farmerName}
                 </h3>
               </div>
               <button
                 type="button"
-                onClick={() => setViewingMapPlot(null)}
+                onClick={() => {
+                  setViewingMapPlot(null);
+                  setDismissedRequestedPlot(true);
+                }}
                 className="p-1 rounded-md text-ink-tertiary hover:text-ink-primary cursor-pointer"
               >
                 <X size={18} />
@@ -854,17 +885,17 @@ export const PlotRegistrationPage: React.FC = () => {
 
             <div className="p-4 space-y-3">
               <MapLocationPicker
-                value={formatDisplayCoord(viewingMapPlot.geometry)}
+                value={formatDisplayCoord(activeViewingPlot.geometry)}
                 polygon={
-                  viewingMapPlot.geometry?.type === "Polygon"
-                    ? viewingMapPlot.geometry.coordinates
+                  activeViewingPlot.geometry?.type === "Polygon"
+                    ? activeViewingPlot.geometry.coordinates
                     : undefined
                 }
                 onChange={() => {}}
                 disabled={true}
                 height={320}
               />
-              <PlotRelatedRecords plotId={viewingMapPlot.id} />
+              <PlotRelatedRecords plotId={activeViewingPlot.id} />
 
               <div className="grid grid-cols-2 gap-3 text-xs bg-surface-raised dark:bg-surface-overlay p-3 rounded-lg border border-ink-tertiary/15">
                 <div>
@@ -872,7 +903,7 @@ export const PlotRegistrationPage: React.FC = () => {
                     Diện tích canh tác:
                   </span>
                   <span className="font-mono font-bold text-ink-primary text-sm">
-                    {Number(viewingMapPlot.areaHa).toFixed(2)} ha
+                    {Number(activeViewingPlot.areaHa).toFixed(2)} ha
                   </span>
                 </div>
                 <div>
@@ -880,9 +911,9 @@ export const PlotRegistrationPage: React.FC = () => {
                     Toạ độ GPS (Vĩ độ, Kinh độ):
                   </span>
                   <span className="font-mono font-bold text-accent-primary text-sm">
-                    {viewingMapPlot.geometry?.type === "Polygon"
+                    {activeViewingPlot.geometry?.type === "Polygon"
                       ? t("field.plot.polygonBoundary", "Ranh giới đa giác")
-                      : formatDisplayCoord(viewingMapPlot.geometry)}
+                      : formatDisplayCoord(activeViewingPlot.geometry)}
                   </span>
                 </div>
               </div>
@@ -891,10 +922,11 @@ export const PlotRegistrationPage: React.FC = () => {
                 <div className="flex justify-end pt-2">
                   <button
                     type="button"
-                    disabled={viewingMapPlot.canEdit === false}
+                    disabled={activeViewingPlot.canEdit === false}
                     onClick={() => {
-                      const plotToEdit = viewingMapPlot;
+                      const plotToEdit = activeViewingPlot;
                       setViewingMapPlot(null);
+                      setDismissedRequestedPlot(true);
                       handleOpenEdit(plotToEdit);
                     }}
                     className="px-4 py-2 rounded-lg bg-accent-primary text-white font-semibold text-xs hover:bg-accent-primary-dim transition-colors cursor-pointer inline-flex items-center gap-1.5"
@@ -914,6 +946,7 @@ export const PlotRegistrationPage: React.FC = () => {
 
 function PlotRelatedRecords({ plotId }: { plotId: string }) {
   const text = useWorkflowText();
+  const inRouter = useInRouterContext();
   const allowed = useAuthStore((state) =>
     state.user?.permissions.some(
       (p) => p === "farms.read" || p === "farms.write",
@@ -943,21 +976,39 @@ function PlotRelatedRecords({ plotId }: { plotId: string }) {
       <ul className="space-y-1">
         {links.data?.map((row) => (
           <li key={row.id}>
-            <a
-              className="text-accent-primary underline"
-              href={`${fieldPaths.seasons}?seasonId=${encodeURIComponent(row.seasonId)}`}
-            >
-              {row.seasonName}
-            </a>
+            {inRouter ? (
+              <Link
+                className="text-accent-primary underline"
+                to={`${fieldPaths.seasons}?seasonId=${encodeURIComponent(row.seasonId)}`}
+              >
+                {row.seasonName}
+              </Link>
+            ) : (
+              <a
+                className="text-accent-primary underline"
+                href={`${fieldPaths.seasons}?seasonId=${encodeURIComponent(row.seasonId)}`}
+              >
+                {row.seasonName}
+              </a>
+            )}
             {" · "}
             {row.riceVariety}
             {" · "}
-            <a
-              className="text-accent-primary underline"
-              href={`${fieldPaths.declarations}?plotSeasonId=${encodeURIComponent(row.id)}`}
-            >
-              {text("Lịch sử phun", "Spray history")}
-            </a>
+            {inRouter ? (
+              <Link
+                className="text-accent-primary underline"
+                to={`${fieldPaths.declarations}?plotSeasonId=${encodeURIComponent(row.id)}`}
+              >
+                {text("Lịch sử phun", "Spray history")}
+              </Link>
+            ) : (
+              <a
+                className="text-accent-primary underline"
+                href={`${fieldPaths.declarations}?plotSeasonId=${encodeURIComponent(row.id)}`}
+              >
+                {text("Lịch sử phun", "Spray history")}
+              </a>
+            )}
           </li>
         ))}
       </ul>

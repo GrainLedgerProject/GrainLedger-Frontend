@@ -2,13 +2,14 @@ import { useMemo, useState } from "react";
 import Decimal from "decimal.js";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { useAuthStore } from "@/app/store/authStore";
 import { MagnifyingGlass, WarningCircle, Sliders } from "@phosphor-icons/react";
 import {
   exportEndpoints,
   type CandidatePage,
   type StockCandidate,
 } from "@/api/exports";
-import type { BlendPreview } from "@/api/planning";
+import type { BlendPlanAdjustmentItem, BlendPreview } from "@/api/planning";
 import { sourceLotPath } from "@/features/field/paths";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Feedback } from "@/shared/ui/Workflow";
@@ -32,6 +33,7 @@ export function BlendCandidateList({
   onPage: (page: number) => void;
 }) {
   const text = useWorkflowText();
+  const user = useAuthStore((s) => s.user);
   const [filterText, setFilterText] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ELIGIBLE" | "EXCLUDED">("ALL");
 
@@ -57,11 +59,17 @@ export function BlendCandidateList({
     const items = data.items ?? [];
     const q = filterText.trim().toLowerCase();
     return items.filter((row) => {
-      const excluded = Boolean(row.restrictions?.length || row.reasons?.length);
+      const excluded = Boolean(
+        !row.inventoryEligible ||
+          row.varietyCompatible === false ||
+          row.varietyExclusion ||
+          row.restrictions?.length ||
+          row.reasons?.length,
+      );
       if (statusFilter === "ELIGIBLE" && excluded) return false;
       if (statusFilter === "EXCLUDED" && !excluded) return false;
       if (!q) return true;
-      return `${row.lotCode} ${row.locationName ?? row.locationId} ${row.productIdentity ?? ""} ${row.productCompatibility ?? ""}`
+      return `${row.lotCode} ${row.locationName ?? row.locationId} ${row.productIdentity ?? ""} ${row.productCompatibility ?? ""} ${row.riceVariety ?? ""} ${row.varietyExclusion ?? ""}`
         .toLowerCase()
         .includes(q);
     });
@@ -75,9 +83,16 @@ export function BlendCandidateList({
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-display text-sm font-bold text-ink-primary">
-          {text("Tồn kho ứng viên", "Candidate stock")}
-        </h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-display text-sm font-bold text-ink-primary">
+            {text("Tồn kho ứng viên", "Candidate stock")}
+          </h3>
+          {data.requiredRiceVarietyName && (
+            <span className="rounded-full border border-accent-primary/30 bg-accent-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-accent-primary">
+              {text("Giống yêu cầu", "Required variety")}: {data.requiredRiceVarietyName}
+            </span>
+          )}
+        </div>
         {summary && (
           <div className="flex flex-wrap items-center gap-2 text-[11px]">
             <span className="rounded-full border border-ink-tertiary/20 bg-surface-raised px-2.5 py-0.5 font-mono">
@@ -128,7 +143,7 @@ export function BlendCandidateList({
             )}
             value={filterText}
             onChange={(e) => setFilterText(e.target.value)}
-            className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 dark:bg-surface-base"
+            className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 text-xs text-ink-primary dark:bg-surface-raised"
           />
         </div>
         <select
@@ -137,7 +152,7 @@ export function BlendCandidateList({
           onChange={(e) =>
             setStatusFilter(e.target.value as "ALL" | "ELIGIBLE" | "EXCLUDED")
           }
-          className="filter-control w-full border-ink-tertiary/20 bg-surface-raised font-semibold sm:w-auto dark:bg-surface-base"
+          className="min-w-0 w-full sm:w-auto rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
         >
           <option value="ALL">{text("Tất cả ứng viên", "All candidates")}</option>
           <option value="ELIGIBLE">{text("Khả dụng hợp lệ", "Eligible only")}</option>
@@ -170,7 +185,11 @@ export function BlendCandidateList({
                   candidate?.lotId === row.lotId &&
                   candidate?.locationId === row.locationId;
                 const excluded = Boolean(
-                  row.restrictions?.length || row.reasons?.length,
+                  !row.inventoryEligible ||
+                    row.varietyCompatible === false ||
+                    row.varietyExclusion ||
+                    row.restrictions?.length ||
+                    row.reasons?.length,
                 );
                 return (
                   <tr
@@ -205,7 +224,9 @@ export function BlendCandidateList({
                         <span className="text-ink-secondary">
                           {[
                             row.productIdentity,
+                            row.riceVariety || row.varietyStatus,
                             row.productCompatibility,
+                            row.varietyExclusion,
                             ...(row.restrictions ?? []),
                             ...(row.reasons ?? []),
                           ]
@@ -283,7 +304,10 @@ export function BlendCandidateList({
               <ul className="list-disc space-y-1 ps-5">
                 {trace.data.composition.map((row) => (
                   <li key={row.ledgerSourceLotId} className="font-mono">
-                    {row.captureSourceLotId ? (
+                    {row.captureSourceLotId &&
+                    user?.permissions.some((p) =>
+                      ["purchases.write", "lots.read.tenant"].includes(p),
+                    ) ? (
                       <Link
                         className="text-accent-primary underline"
                         to={sourceLotPath(row.captureSourceLotId)}
@@ -350,11 +374,11 @@ export function BlendRatioEditor({
   onAssess: (firstKg: string) => void;
 }) {
   const text = useWorkflowText();
-  const [edited, setEdited] = useState("");
+  const [edited, setEdited] = useState<string | null>(null);
   const { selection, ratioRange } = result;
   if (!ratioRange || !selection || selection.allocations.length !== 2) return null;
   const [first, second] = selection.allocations;
-  const firstKg = edited || first.quantityKg;
+  const firstKg = edited ?? first.quantityKg;
   const remaining = (() => {
     try {
       return new Decimal(selection.selectedMassKg).minus(firstKg || "0").toFixed();
@@ -443,7 +467,7 @@ export function BlendRatioEditor({
               value={firstKg}
               disabled={disabled}
               onChange={(e) => updateValue(e.target.value)}
-              className="w-full rounded-lg border border-ink-tertiary/20 bg-surface-base px-3 py-2 font-mono text-xs"
+              className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
             />
           </label>
           <div className="rounded-xl border border-ink-tertiary/15 bg-surface-base px-3 py-2 flex flex-col justify-center">
@@ -455,7 +479,7 @@ export function BlendRatioEditor({
             </span>
           </div>
         </div>
-        {edited && !isWholeKg && (
+        {edited !== null && !isWholeKg && (
           <p className="text-[11px] font-medium text-accent-danger">
             {text(
               "Khối lượng điều chỉnh phải là số nguyên kg trong phạm vi cho phép.",
@@ -493,12 +517,14 @@ export function BlendDiagnostics({ result }: { result: BlendPreview }) {
     optimization,
     calculationSteps,
     inputResidueExclusions,
+    varietyExclusions,
     residueHeadroom,
   } = result;
   if (
     !optimization &&
     !calculationSteps &&
     !inputResidueExclusions?.length &&
+    !varietyExclusions?.length &&
     !residueHeadroom
   )
     return null;
@@ -597,6 +623,21 @@ export function BlendDiagnostics({ result }: { result: BlendPreview }) {
           </ul>
         </div>
       )}
+      {!!varietyExclusions?.length && (
+        <div className="space-y-1">
+          <h4 className="font-semibold">
+            {text("Lô bị loại theo giống lúa", "Variety-excluded lots")}
+          </h4>
+          <ul className="list-disc ps-5 space-y-0.5 font-mono">
+            {varietyExclusions.map((row, index) => (
+              <li key={`${row.lotId}:${index}`}>
+                {row.lotCode} · {row.riceVariety ?? row.varietyStatus} ·{" "}
+                {row.code}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {calculationSteps && (
         <div className="space-y-1">
           <h4 className="font-semibold">
@@ -625,6 +666,263 @@ export function BlendDiagnostics({ result }: { result: BlendPreview }) {
           </ol>
         </div>
       )}
+    </details>
+  );
+}
+
+export function BlendPlanAdjustmentEditor({
+  result,
+  candidates,
+  disabled,
+  onDirty,
+  onAssess,
+}: {
+  result: BlendPreview;
+  candidates: StockCandidate[];
+  disabled: boolean;
+  onDirty: (dirty: boolean) => void;
+  onAssess: (allocations: BlendPlanAdjustmentItem[]) => void;
+}) {
+  const text = useWorkflowText();
+  const selection = result.selection;
+  const stepKg = result.quantityStepKg ?? "1";
+  const initialRows = useMemo(
+    () =>
+      (selection?.allocations ?? []).map((a) => ({
+        lotId: a.lotId,
+        lotCode: a.lotCode,
+        locationId: a.locationId,
+        quantityKg: a.quantityKg,
+      })),
+    [selection],
+  );
+  const [rows, setRows] = useState(initialRows);
+  const [addPositionKey, setAddPositionKey] = useState("");
+
+  if (!selection || !selection.allocations.length) return null;
+
+  const selectedKeys = new Set(rows.map((r) => `${r.lotId}:${r.locationId}`));
+  const addableCandidates = candidates.filter(
+    (c) => !selectedKeys.has(`${c.lotId}:${c.locationId}`),
+  );
+
+  const isDirty = (() => {
+    if (rows.length !== initialRows.length) return true;
+    return rows.some((row, idx) => {
+      const base = initialRows[idx];
+      if (!base) return true;
+      if (row.lotId !== base.lotId || row.locationId !== base.locationId)
+        return true;
+      try {
+        return !new Decimal(row.quantityKg || "0").eq(base.quantityKg);
+      } catch {
+        return true;
+      }
+    });
+  })();
+
+  function commitRows(next: typeof rows) {
+    setRows(next);
+    const changed =
+      next.length !== initialRows.length ||
+      next.some((row, idx) => {
+        const base = initialRows[idx];
+        if (!base || row.lotId !== base.lotId || row.locationId !== base.locationId)
+          return true;
+        try {
+          return !new Decimal(row.quantityKg || "0").eq(base.quantityKg);
+        } catch {
+          return true;
+        }
+      });
+    onDirty(changed);
+  }
+
+  const parsedTotal = (() => {
+    try {
+      return rows.reduce(
+        (acc, r) => acc.plus(new Decimal(r.quantityKg.trim() || "0")),
+        new Decimal(0),
+      );
+    } catch {
+      return null;
+    }
+  })();
+
+  const allPositiveWholeKg = rows.every((r) => {
+    const trimmed = r.quantityKg.trim();
+    if (!trimmed) return false;
+    try {
+      const d = new Decimal(trimmed);
+      return d.isInteger() && d.gte(stepKg);
+    } catch {
+      return false;
+    }
+  });
+
+  const targetTotal = new Decimal(selection.selectedMassKg);
+  const totalMatches = Boolean(parsedTotal && parsedTotal.eq(targetTotal));
+  const canSubmit =
+    !disabled &&
+    isDirty &&
+    rows.length >= 1 &&
+    rows.length <= 100 &&
+    allPositiveWholeKg &&
+    totalMatches;
+
+  return (
+    <details className="space-y-3 rounded-2xl border border-ink-tertiary/20 bg-surface-raised/40 p-4 text-xs">
+      <summary className="cursor-pointer font-semibold text-ink-primary flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-2">
+          <Sliders size={15} className="text-accent-primary" />
+          <span>
+            {text(
+              `Chỉnh tay phân bổ nhiều lô (bước ${stepKg} kg)`,
+              `Manual multi-lot adjustment (${stepKg} kg step)`,
+            )}
+          </span>
+        </span>
+        <span className="font-mono text-[11px] text-ink-secondary">
+          {text("Tổng mục tiêu", "Target total")}: {selection.selectedMassKg} kg
+        </span>
+      </summary>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!canSubmit) return;
+          onAssess(
+            rows.map((r) => ({
+              lotId: r.lotId,
+              locationId: r.locationId,
+              quantityKg: new Decimal(r.quantityKg.trim()).toFixed(0),
+            })),
+          );
+        }}
+        className="space-y-3 pt-2"
+      >
+        <div className="space-y-2">
+          {rows.map((row, index) => (
+            <div
+              key={`${row.lotId}:${row.locationId}`}
+              className="grid gap-2 rounded-xl border border-ink-tertiary/15 bg-surface-base p-2.5 sm:grid-cols-[1fr_10rem_auto] sm:items-center"
+            >
+              <div className="min-w-0">
+                <div className="font-mono font-semibold text-ink-primary truncate">
+                  {row.lotCode}
+                </div>
+                <div className="text-[11px] text-ink-secondary truncate">
+                  {candidates.find(
+                    (c) => c.lotId === row.lotId && c.locationId === row.locationId,
+                  )?.locationName ?? row.locationId}
+                </div>
+              </div>
+              <input
+                type="number"
+                step={Number(stepKg) || 1}
+                min={Number(stepKg) || 1}
+                inputMode="numeric"
+                aria-label={text(
+                  `Khối lượng chỉnh tay ${row.lotCode}`,
+                  `Manual quantity for ${row.lotCode}`,
+                )}
+                value={row.quantityKg}
+                disabled={disabled}
+                onChange={(e) =>
+                  commitRows(
+                    rows.map((item, i) =>
+                      i === index ? { ...item, quantityKg: e.target.value } : item,
+                    ),
+                  )
+                }
+                className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
+              />
+              {rows.length > 1 && (
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() =>
+                    commitRows(rows.filter((_, i) => i !== index))
+                  }
+                  className="rounded-lg border border-ink-tertiary/20 px-2.5 py-1.5 text-[11px] font-semibold text-accent-danger hover:bg-functional-rejected-bg disabled:opacity-45"
+                >
+                  {text("Xóa", "Remove")}
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+
+        {addableCandidates.length > 0 && rows.length < 100 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label={text("Thêm vị trí lô ứng viên", "Add candidate position")}
+              value={addPositionKey}
+              disabled={disabled}
+              onChange={(e) => setAddPositionKey(e.target.value)}
+              className="min-w-0 flex-1 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
+            >
+              <option value="">
+                {text("— Chọn thêm vị trí lô —", "— Add candidate position —")}
+              </option>
+              {addableCandidates.map((c) => (
+                <option
+                  key={`${c.lotId}:${c.locationId}`}
+                  value={`${c.lotId}:${c.locationId}`}
+                >
+                  {c.lotCode} · {c.locationName} ({c.availableKg} kg)
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              disabled={disabled || !addPositionKey}
+              onClick={() => {
+                const picked = addableCandidates.find(
+                  (c) => `${c.lotId}:${c.locationId}` === addPositionKey,
+                );
+                if (!picked) return;
+                commitRows([
+                  ...rows,
+                  {
+                    lotId: picked.lotId,
+                    lotCode: picked.lotCode,
+                    locationId: picked.locationId,
+                    quantityKg: stepKg,
+                  },
+                ]);
+                setAddPositionKey("");
+              }}
+              className="rounded-lg border border-ink-tertiary/20 bg-surface-base px-3 py-1.5 text-xs font-semibold text-accent-primary hover:bg-surface-raised disabled:opacity-45"
+            >
+              {text("Thêm lô", "Add position")}
+            </button>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <span
+            className={`font-mono text-[11px] ${
+              totalMatches && allPositiveWholeKg
+                ? "text-accent-primary"
+                : "text-accent-danger"
+            }`}
+          >
+            {text("Tổng hiện tại", "Current total")}:{" "}
+            {parsedTotal ? parsedTotal.toFixed() : "—"} / {selection.selectedMassKg} kg
+            {!allPositiveWholeKg
+              ? ` · ${text(`Mỗi lô phải là bội số nguyên dương ≥ ${stepKg} kg`, `Each row must be a positive whole-kg ≥ ${stepKg} kg`)}`
+              : ""}
+          </span>
+          <button
+            type="submit"
+            disabled={!canSubmit}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-accent-primary px-4 py-2 font-semibold text-white hover:bg-accent-primary/90 disabled:opacity-45"
+          >
+            {text("Đánh giá lại phân bổ", "Reassess manual plan")}
+          </button>
+        </div>
+      </form>
     </details>
   );
 }

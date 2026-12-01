@@ -13,6 +13,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { ledgerEndpoints } from "@/api/ledger";
+import { collectPages, type ApiPage } from "@/api/query";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
@@ -51,22 +52,21 @@ export function CorrectionRequestPage() {
 
       const opsPromise = (async () => {
         try {
-          const res = (await ledgerEndpoints.getOperations()) as unknown;
-          const items = Array.isArray(res)
-            ? res
-            : res && typeof res === "object" && "items" in res
-              ? (res as { items: unknown }).items
-              : [];
-          const committedOps = Array.isArray(items)
-            ? items.filter((item): item is CommittedOperationOption =>
-                Boolean(
-                  item &&
-                    typeof item === "object" &&
-                    typeof (item as CommittedOperationOption).id === "string" &&
-                    (item as CommittedOperationOption).status === "COMMITTED",
-                ),
-              )
-            : [];
+          const items = await collectPages<CommittedOperationOption>(
+            async (paging) => {
+              const res = (await ledgerEndpoints.getOperations({
+                ...paging,
+                status: "COMMITTED",
+              })) as ApiPage<CommittedOperationOption> | CommittedOperationOption[];
+              if (Array.isArray(res)) {
+                return { items: res, hasMore: false };
+              }
+              return res;
+            },
+          );
+          const committedOps = items.filter(
+            (item) => item.status === "COMMITTED",
+          );
           if (active) setOperations(committedOps);
         } catch (err: unknown) {
           if (active) {
@@ -290,7 +290,7 @@ export function CorrectionRequestPage() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label={text("Tìm yêu cầu sửa", "Search correction requests")}
                 placeholder={text("Tìm mã yêu cầu, mã công đoạn, lý do...", "Search request ID, operation ID, reason...")}
-                className="filter-control border-ink-tertiary/20 bg-surface-raised pe-9 ps-10 placeholder:text-ink-tertiary dark:bg-surface-overlay"
+                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-9 ps-10 text-xs text-ink-primary placeholder:text-ink-tertiary dark:bg-surface-raised"
               />
               {searchQuery && (
                 <button

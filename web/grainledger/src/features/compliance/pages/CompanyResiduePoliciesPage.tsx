@@ -25,7 +25,7 @@ import {
 const panel =
   "rounded-2xl border border-ink-tertiary/20 bg-surface-base dark:bg-surface-raised shadow-xs";
 const field =
-  "block w-full min-h-11 mt-1 rounded-xl border border-ink-tertiary/20 bg-surface-raised px-3 py-2 text-sm text-ink-primary focus:border-accent-primary focus:outline-none focus:ring-2 focus:ring-accent-primary/15";
+  "mt-1 block w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
 const button =
   "inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-accent-primary text-white font-semibold text-xs hover:bg-accent-primary-dim transition-all shadow-xs";
 interface Draft {

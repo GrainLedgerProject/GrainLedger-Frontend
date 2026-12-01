@@ -13,7 +13,7 @@ export const riskRoutes = [
     anyPermissions: ["trace.read.tenant", "trace.read.all"],
   }),
   screenRoute(riskPaths.containerTrace, containerTracePage, {
-    roles: ["CUSTOMER_MANAGER", "MILL_ADMIN"],
+    roles: ["CUSTOMER_MANAGER", "CUSTOMER_EXPORT_OFFICER", "MILL_ADMIN"],
     anyPermissions: ["trace.read.tenant", "trace.read.all"],
   }),
   screenRoute(riskPaths.newHold, holdManagementPage, {
@@ -22,5 +22,12 @@ export const riskRoutes = [
   }),
   screenRoute(riskPaths.holds, holdManagementPage, {
     roles: ["MILL_MANAGER", "CUSTOMER_MANAGER", "CUSTOMER_EXPORT_OFFICER"],
+    anyPermissions: [
+      "holds.manage",
+      "holds.process",
+      "lots.read.tenant",
+      "lots.read.all",
+      "lots.read.facility",
+    ],
   }),
 ];

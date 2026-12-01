@@ -1,5 +1,6 @@
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { authEndpoints } from "@/api/auth";
+import { localizeAuthError } from "../utils/localizeAuthError";
 import {
   ArrowLeft,
   CheckCircle,
@@ -11,7 +12,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
 export const ForgotPasswordPage: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const formId = useId();
   const [email, setEmail] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -33,12 +34,14 @@ export const ForgotPasswordPage: React.FC = () => {
       setIsSubmitted(true);
     } catch (requestError) {
       setError(
-        requestError instanceof Error
-          ? requestError.message
-          : t(
-              "auth.forgotPasswordError",
-              "Không thể gửi yêu cầu khôi phục. Vui lòng thử lại.",
-            ),
+        localizeAuthError(
+          requestError,
+          i18n.language,
+          t(
+            "auth.forgotPasswordError",
+            "Không thể gửi yêu cầu khôi phục. Vui lòng thử lại.",
+          ),
+        ),
       );
     } finally {
       setIsSubmitting(false);
@@ -56,12 +59,18 @@ export const ForgotPasswordPage: React.FC = () => {
       setOtp("");
       setIsReset(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("auth.resetPasswordError", "Không thể đặt lại mật khẩu."));
+      setError(
+        localizeAuthError(
+          cause,
+          i18n.language,
+          t("auth.resetPasswordError", "Không thể đặt lại mật khẩu."),
+        ),
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
-  const fieldClass = "w-full rounded-md border border-ink-tertiary/30 bg-surface-raised px-3 py-2 text-sm focus:border-accent-primary dark:bg-surface-overlay";
+  const fieldClass = "w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
 
   return (
     <div className="min-h-screen bg-parchment-grain flex flex-col justify-center items-center p-4 sm:p-6 selection:bg-accent-primary/20 selection:text-accent-primary">
@@ -184,11 +193,11 @@ export const ForgotPasswordPage: React.FC = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder={t("auth.emailPlaceholder", "ten.ban@congty.com")}
-                  className="w-full pl-9 pr-3 py-2 text-sm rounded-md bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/30 focus:border-accent-primary focus:outline-none transition-colors"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pl-9 text-xs text-ink-primary dark:bg-surface-raised"
                 />
                 <EnvelopeSimple
                   size={16}
-                  className="absolute left-3 top-2.5 text-ink-tertiary"
+                  className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
                 />
               </div>
             </div>

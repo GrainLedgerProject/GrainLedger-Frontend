@@ -56,7 +56,7 @@ export function planStatus(plan: BlendPlanDraftDto): {
 } {
   if (plan.status === "CANCELLED")
     return { type: "CLOSED", label: ["Đã hủy", "Cancelled"] };
-  if (!plan.demandCurrent)
+  if (plan.demandChanged ?? !plan.demandCurrent)
     return { type: "STALE", label: ["Nhu cầu đã thay đổi", "Demand changed"] };
   return plan.hasProposal
     ? { type: "PENDING", label: ["Đã gửi đề xuất", "Proposal submitted"] }

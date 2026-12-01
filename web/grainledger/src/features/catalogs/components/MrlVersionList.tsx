@@ -235,7 +235,7 @@ export function MrlVersionList(props: MrlWorkspaceModel["list"]) {
               <input
                 id="mrl-search"
                 type="search"
-                className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 dark:bg-surface-base"
+                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 text-xs text-ink-primary dark:bg-surface-raised"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder={t("apiAudit.mrl.searchPlaceholder")}
@@ -257,7 +257,7 @@ export function MrlVersionList(props: MrlWorkspaceModel["list"]) {
               />
               <select
                 id="mrl-status"
-                className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 font-semibold dark:bg-surface-base"
+                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                 value={filter}
                 onChange={(event) => setFilter(event.target.value)}
               >
@@ -282,7 +282,7 @@ export function MrlVersionList(props: MrlWorkspaceModel["list"]) {
               />
               <select
                 id="mrl-market-filter"
-                className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 font-semibold dark:bg-surface-base"
+                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                 value={marketFilter}
                 onChange={(event) => setMarketFilter(event.target.value)}
               >
@@ -304,7 +304,7 @@ export function MrlVersionList(props: MrlWorkspaceModel["list"]) {
             </label>
             <select
               id="mrl-commodity-filter"
-              className="filter-control border-ink-tertiary/20 bg-surface-raised font-semibold dark:bg-surface-base"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
               value={commodityFilter}
               onChange={(event) => setCommodityFilter(event.target.value)}
             >

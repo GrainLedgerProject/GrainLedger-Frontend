@@ -156,7 +156,7 @@ export function ContainerHoldForm({
                   <select
                     value={facilityOverride || lookups.data.facilities[0]?.id || ""}
                     onChange={(e) => setFacilityOverride(e.target.value)}
-                    className="w-full rounded-lg border border-ink-tertiary/20 bg-surface-base px-2.5 py-1.5 text-[11px]"
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                   >
                     {lookups.data.facilities.map((f) => (
                       <option key={f.id} value={f.id}>
@@ -176,7 +176,7 @@ export function ContainerHoldForm({
                   value={manualEvidenceId}
                   onChange={(e) => setManualEvidenceId(e.target.value)}
                   placeholder="00000000-0000-0000-0000-000000000000"
-                  className="w-full rounded-lg border border-ink-tertiary/20 bg-surface-base px-2.5 py-1.5 font-mono text-[11px]"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                 />
               </label>
             </div>

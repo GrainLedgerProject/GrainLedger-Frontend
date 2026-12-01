@@ -138,7 +138,7 @@ export function ExportOrdersWorkspace({
                 <select
                   id={`${id}-market`}
                   aria-label={text("Thị trường", "Market")}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised font-semibold dark:bg-surface-base"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                   value={filters.marketId}
                   onChange={(e) => data.updateOrderFilters({ marketId: e.target.value })}
                 >
@@ -157,7 +157,7 @@ export function ExportOrdersWorkspace({
                 <select
                   id={`${id}-commodity`}
                   aria-label={text("Hàng hóa", "Commodity")}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised font-semibold dark:bg-surface-base"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                   value={filters.commodityId}
                   onChange={(e) => data.updateOrderFilters({ commodityId: e.target.value })}
                 >
@@ -179,7 +179,7 @@ export function ExportOrdersWorkspace({
                   aria-label={text("Giao từ ngày", "Shipping from")}
                   value={filters.from}
                   onChange={(e) => data.updateOrderFilters({ from: e.target.value })}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-base"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 />
               </label>
               <label className="space-y-1">
@@ -189,7 +189,7 @@ export function ExportOrdersWorkspace({
                   aria-label={text("Đến ngày", "Shipping to")}
                   value={filters.to}
                   onChange={(e) => data.updateOrderFilters({ to: e.target.value })}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-base"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 />
               </label>
               <div className="w-full sm:w-52">
@@ -198,7 +198,7 @@ export function ExportOrdersWorkspace({
                 </label>
                 <ExportIconField icon={SortAscendingIcon}>
                   <select
-                    className="filter-control border-ink-tertiary/20 bg-surface-raised ps-10 font-semibold dark:bg-surface-base"
+                    className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                     id={id}
                     value={sort}
                     onChange={(e) =>
@@ -222,7 +222,7 @@ export function ExportOrdersWorkspace({
               <div className="w-full sm:w-36">
                 <select
                   aria-label={text("Chiều sắp xếp", "Sort direction")}
-                  className="filter-control border-ink-tertiary/20 bg-surface-raised font-semibold dark:bg-surface-base"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
                   value={sortDirection}
                   onChange={(e) =>
                     data.updateOrderFilters({
@@ -581,7 +581,7 @@ function OrderAllocation({
                           setMass(e.target.value);
                           e.target.setCustomValidity("");
                         }}
-                        className="w-full pl-9 pr-3 py-3 text-sm rounded-lg bg-surface-raised dark:bg-surface-base border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg font-mono"
+                        className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pl-9 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                       />
                       <button
                         className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border py-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:min-h-12 border-accent-primary bg-accent-primary px-4 text-ink-inverse hover:bg-accent-primary-dim shrink-0"
@@ -732,11 +732,21 @@ function OrderAllocation({
   );
 }
 
-export function SelectedOrderSummary({ order }: { order: ExportOrderSummary }) {
+export function SelectedOrderSummary({
+  order,
+}: {
+  order: Pick<ExportOrderSummary, "code" | "shippingFrom" | "shippingTo"> & {
+    requiredRiceVarietyName?: string | null;
+  };
+}) {
   const text = useWorkflowText();
   return (
     <p className="text-xs text-ink-secondary">
-      {order.code} · {text("Lịch giao hàng", "Shipping window")}:{" "}
+      {order.code}
+      {order.requiredRiceVarietyName
+        ? ` · ${text("Giống yêu cầu", "Variety")}: ${order.requiredRiceVarietyName}`
+        : ""}{" "}
+      · {text("Lịch giao hàng", "Shipping window")}:{" "}
       {shippingDate(order.shippingFrom, text("vi", "en"))} –{" "}
       {shippingDate(order.shippingTo, text("vi", "en"))}
     </p>

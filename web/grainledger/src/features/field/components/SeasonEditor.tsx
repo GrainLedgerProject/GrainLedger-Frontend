@@ -59,7 +59,7 @@ export function SeasonEditor({
   const [varietyIdChoice, setVarietyIdChoice] = useState<string | null>(
     link?.riceVarietyId ?? null,
   );
-  const [customVariety, setCustomVariety] = useState(link?.riceVariety ?? "");
+  const legacyVarietyName = (link?.riceVariety ?? "").trim();
   const [varietySearch, setVarietySearch] = useState("");
   const pendingLink = useRef<RegisterPlotSeasonRequest | null>(null);
   const varietiesQuery = useQuery({
@@ -85,13 +85,11 @@ export function SeasonEditor({
   const matchedCatalogVariety = varietyOptions.find((v) =>
     varietyIdChoice
       ? v.id === varietyIdChoice
-      : customVariety.trim() &&
-        (v.name.toLowerCase() === customVariety.trim().toLowerCase() ||
-          v.code.toLowerCase() === customVariety.trim().toLowerCase()),
+      : legacyVarietyName &&
+        (v.name.toLowerCase() === legacyVarietyName.toLowerCase() ||
+          v.code.toLowerCase() === legacyVarietyName.toLowerCase()),
   );
   const effectiveVarietyId = varietyIdChoice ?? matchedCatalogVariety?.id ?? "";
-  const effectiveVarietyName =
-    matchedCatalogVariety?.name ?? customVariety.trim();
   const varietySearchTerm = normalizeVarietySearch(varietySearch);
   const filteredVarietyOptions = varietySearchTerm
     ? varietyOptions.filter(
@@ -146,37 +144,42 @@ export function SeasonEditor({
           const resolvedVarietyId =
             String(form.get("riceVarietyId") ?? "").trim() ||
             effectiveVarietyId;
-          const catalogItem = varietyOptions.find(
-            (v) => v.id === resolvedVarietyId,
-          );
-          const resolvedVarietyName =
-            catalogItem?.name ??
-            (String(form.get("riceVariety") ?? "").trim() ||
-              effectiveVarietyName);
+          if (!resolvedVarietyId) {
+            throw new Error(
+              text(
+                "Vui lòng chọn một giống lúa hợp lệ từ danh mục trước khi lưu.",
+                "Please select a registered rice variety from the catalog before saving.",
+              ),
+            );
+          }
           const resolvedSeasonId =
             action.type === "editLink" && !assignOnly
               ? String(form.get("seasonId") ?? "").trim() || action.season.id
               : action.season.id;
-          const body = {
-            plotId:
-              assignOnly && action.type === "editLink"
-                ? action.link.plotId
-                : String(form.get("plotId") ?? ""),
-            seasonId: resolvedSeasonId,
-            riceVariety: resolvedVarietyName,
-            ...(resolvedVarietyId ? { riceVarietyId: resolvedVarietyId } : {}),
-          };
+          const plotId =
+            assignOnly && action.type === "editLink"
+              ? action.link.plotId
+              : String(form.get("plotId") ?? "");
           if (action.type === "editLink") {
             await procurement.updatePlotSeason(action.link.id, {
-              ...body,
+              plotId,
+              seasonId: resolvedSeasonId,
+              riceVarietyId: resolvedVarietyId,
               expectedVersion: action.link.version,
             });
             return action.link.id;
           }
+          const body = {
+            plotId,
+            seasonId: resolvedSeasonId,
+            riceVariety: null,
+            riceVarietyId: resolvedVarietyId,
+          };
           const prior = pendingLink.current?.payload;
           if (
             !prior ||
             prior.plotId !== body.plotId ||
+            prior.seasonId !== body.seasonId ||
             prior.riceVariety !== body.riceVariety ||
             prior.riceVarietyId !== body.riceVarietyId
           ) {
@@ -370,12 +373,7 @@ export function SeasonEditor({
                         required
                         value={effectiveVarietyId}
                         onChange={(event) => {
-                          const nextId = event.target.value;
-                          setVarietyIdChoice(nextId);
-                          const chosen = varietyOptions.find(
-                            (v) => v.id === nextId,
-                          );
-                          if (chosen) setCustomVariety(chosen.name);
+                          setVarietyIdChoice(event.target.value);
                           event.currentTarget.setCustomValidity("");
                         }}
                       >
@@ -414,26 +412,31 @@ export function SeasonEditor({
                       )}
                     </div>
                   ) : (
-                    <>
+                    <div className="space-y-2">
                       <label htmlFor={`${id}-variety`}>
                         {t("field.seasons.variety")}
                       </label>
-                      <input
-                        id={`${id}-variety`}
-                        name="riceVariety"
-                        required
-                        value={customVariety}
-                        onChange={(event) => {
-                          setCustomVariety(event.target.value);
-                          event.currentTarget.setCustomValidity("");
-                        }}
-                        className="mt-1.5"
-                      />
+                      {link?.riceVariety && (
+                        <p className="text-xs text-accent-warning">
+                          {text(
+                            `Giống cũ đang lưu: "${link.riceVariety}". Cần tải danh mục giống lúa hợp lệ để gán trước khi lưu.`,
+                            `Current legacy variety: "${link.riceVariety}". A registered catalog rice variety is required before saving.`,
+                          )}
+                        </p>
+                      )}
+                      {!varietiesQuery.isPending && !varietiesQuery.error && (
+                        <p className="text-xs text-ink-secondary">
+                          {text(
+                            "Chưa có giống lúa trong danh mục. Vui lòng tạo giống lúa trong danh mục chuẩn trước khi lưu.",
+                            "No catalog rice varieties available. Configure active rice varieties before saving.",
+                          )}
+                        </p>
+                      )}
                       <Feedback
                         error={varietiesQuery.error}
                         pending={varietiesQuery.isPending}
                       />
-                    </>
+                    </div>
                   )}
                 </div>
               </>
@@ -523,7 +526,7 @@ export function SeasonEditor({
           ) : (
             <button
               type="submit"
-              disabled={blocked}
+              disabled={blocked || (linkForm && !effectiveVarietyId)}
               className={`record-button ${removing ? "border-accent-danger bg-accent-danger text-white hover:bg-accent-danger/90 dark:hover:bg-accent-danger/90" : "record-primary"}`}
             >
               {t(

@@ -94,7 +94,7 @@ export interface CaptureLabReportRequest {
   deviceId: null | string;
   clientOperationId: string;
   capturedAt: string;
-  payloadSchemaVersion: number | string;
+  payloadSchemaVersion: number;
   payload: null | LabReportInput;
 }
 
@@ -102,7 +102,7 @@ export interface CaptureSampleRequest {
   deviceId: null | string;
   clientOperationId: string;
   capturedAt: string;
-  payloadSchemaVersion: number | string;
+  payloadSchemaVersion: number;
   payload: null | SampleInput;
 }
 
@@ -117,7 +117,7 @@ export interface ConfirmLabReportRequest {
   deviceId: null | string;
   clientOperationId: string;
   capturedAt: string;
-  payloadSchemaVersion: number | string;
+  payloadSchemaVersion: number;
   payload: null | ConfirmLabReportInput;
 }
 
@@ -125,7 +125,7 @@ export interface DeleteLabReportRequest {
   deviceId: null | string;
   clientOperationId: string;
   capturedAt: string;
-  payloadSchemaVersion: number | string;
+  payloadSchemaVersion: number;
 }
 
 export interface LabReportInput {
@@ -181,7 +181,7 @@ export interface RecordSampleHandoverRequest {
   deviceId: null | string;
   clientOperationId: string;
   capturedAt: string;
-  payloadSchemaVersion: number | string;
+  payloadSchemaVersion: number;
   payload: null | SampleHandoverInput;
 }
 

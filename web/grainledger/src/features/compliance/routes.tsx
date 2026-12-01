@@ -14,6 +14,9 @@ const safetyMarginPolicyPage = lazyScreen(() =>
 const residueProfilesPage = lazyScreen(() =>
   import("./pages/ResidueProfilesPage").then(module => ({ default: module.ResidueProfilesPage })),
 );
+const residueRiskPage = lazyScreen(() =>
+  import("./pages/ResidueRiskPage").then(module => ({ default: module.ResidueRiskPage })),
+);
 const companyResiduePoliciesPage = lazyScreen(() =>
   import("./pages/CompanyResiduePoliciesPage").then(module => ({ default: module.CompanyResiduePoliciesPage })),
 );
@@ -24,11 +27,11 @@ const byproductVarietyPolicyPage = lazyScreen(() =>
 export const complianceRoutes = [
   screenRoute(compliancePaths.samples, createElement(labSampleRegistrationPage, { defaultTab: "LIST" }), {
     roles: ["CUSTOMER_MANAGER", "CUSTOMER_EXPORT_OFFICER"],
-    anyPermissions: ["lab.read", "lab.write"],
+    anyPermissions: ["lab.read", "lab.write", "farms.read"],
   }),
   screenRoute(compliancePaths.newSample, createElement(labSampleRegistrationPage, { defaultTab: "CREATE" }), {
-    roles: ["CUSTOMER_MANAGER"],
-    permission: "lab.write",
+    roles: ["CUSTOMER_PROCUREMENT_OFFICER"],
+    permission: "purchases.write",
   }),
   screenRoute(compliancePaths.results, mrlComplianceCheckPage, {
     roles: ["CUSTOMER_MANAGER", "CUSTOMER_EXPORT_OFFICER"],
@@ -38,7 +41,10 @@ export const complianceRoutes = [
     roles: ["CUSTOMER_MANAGER", "CUSTOMER_EXPORT_OFFICER"],
     anyPermissions: ["lab.read", "lab.write"],
   }),
-  screenRoute(compliancePaths.safetyMargin, safetyMarginPolicyPage, { roles: ["CUSTOMER_MANAGER"] }),
+  screenRoute(compliancePaths.safetyMargin, safetyMarginPolicyPage, {
+    roles: ["CUSTOMER_MANAGER"],
+    anyPermissions: ["blend.assessment-policy.manage", "blend.quality-evidence.manage"],
+  }),
   screenRoute(compliancePaths.byproductMixing, byproductVarietyPolicyPage, {
     roles: ["CUSTOMER_MANAGER"],
     permission: "byproduct.variety-policy.manage",
@@ -50,6 +56,14 @@ export const complianceRoutes = [
       "residue.company-policy.manage",
       "residue.evaluate",
       "residue.evidence.manage",
+    ],
+  }),
+  screenRoute(compliancePaths.residueRisk, residueRiskPage, {
+    roles: ["CUSTOMER_MANAGER", "CUSTOMER_EXPORT_OFFICER"],
+    allPermissions: [
+      "residue.evaluate",
+      "trace.read.tenant",
+      "export-orders.read",
     ],
   }),
   screenRoute(compliancePaths.residueEvidence, lazyScreen(() => import("./pages/ResidueEvidencePage").then(module => ({ default: module.ResidueEvidencePage }))), { roles: ["CUSTOMER_MANAGER"], permission: "residue.evidence.manage" }),

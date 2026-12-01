@@ -1,7 +1,14 @@
-import React, { useCallback, useEffect, useId, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
-import { useQuery } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
   ArrowsClockwiseIcon,
   ArrowsLeftRight,
@@ -99,6 +106,7 @@ function readFileAsBase64(file: File): Promise<string> {
 export const HoldManagementPage: React.FC = () => {
   const { t } = useTranslation();
   const text = useWorkflowText();
+  const location = useLocation();
   const [params] = useSearchParams();
   const user = useAuthStore((s) => s.user);
   const canIssue =
@@ -106,6 +114,11 @@ export const HoldManagementPage: React.FC = () => {
     user.permissions.includes("holds.manage");
   const canRespond =
     user?.role === "MILL_MANAGER" && user.permissions.includes("holds.process");
+
+  const requestedLotId = params.get("lotId") ?? "";
+  const routeModalTrigger = `${location.pathname}:${requestedLotId}`;
+  const wantsCreateModal =
+    canIssue && (location.pathname.endsWith("/new") || Boolean(requestedLotId));
 
   const [page, setPage] = useState(1);
   const [actionError, setError] = useState<string | null>(null);
@@ -118,10 +131,15 @@ export const HoldManagementPage: React.FC = () => {
     "createdAt",
   );
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(() => wantsCreateModal);
+  const [prevRouteTrigger, setPrevRouteTrigger] = useState(routeModalTrigger);
+  if (routeModalTrigger !== prevRouteTrigger) {
+    setPrevRouteTrigger(routeModalTrigger);
+    if (wantsCreateModal) {
+      setIsModalOpen(true);
+    }
+  }
   const [activeHold, setActiveHold] = useState<HoldOrder | null>(null);
-
-  const requestedLotId = params.get("lotId") ?? "";
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -250,7 +268,9 @@ export const HoldManagementPage: React.FC = () => {
       </div>
 
       {/* Filters Bar */}
-      <div className="p-4 rounded-xl border border-ink-tertiary/20 bg-surface-base dark:bg-surface-raised shadow-xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+      <div
+        className={`p-4 rounded-xl border border-ink-tertiary/20 bg-surface-base dark:bg-surface-raised shadow-xs grid grid-cols-1 items-center sm:grid-cols-2 ${ownerOptions.length > 0 ? "lg:grid-cols-5" : "lg:grid-cols-4"} gap-3 text-xs`}
+      >
         <div className="relative lg:col-span-2">
           <MagnifyingGlass
             size={15}
@@ -269,7 +289,7 @@ export const HoldManagementPage: React.FC = () => {
               setSearchInput(e.target.value);
               setPage(1);
             }}
-            className="filter-control border-ink-tertiary/20 bg-surface-raised ps-9 dark:bg-surface-overlay"
+            className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-9 text-xs text-ink-primary dark:bg-surface-raised"
           />
         </div>
 
@@ -280,7 +300,7 @@ export const HoldManagementPage: React.FC = () => {
             setStatusFilter(e.target.value);
             setPage(1);
           }}
-          className="filter-control border-ink-tertiary/20 bg-surface-raised font-semibold dark:bg-surface-overlay"
+          className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
         >
           <option value="ALL">
             {text("Tất cả trạng thái", "All statuses")}
@@ -289,10 +309,9 @@ export const HoldManagementPage: React.FC = () => {
           <option value="ACKNOWLEDGED">ACKNOWLEDGED</option>
           <option value="ISOLATED">ISOLATED</option>
           <option value="RESPONDED">RESPONDED</option>
-          <option value="RELEASED">RELEASED</option>
         </select>
 
-        {ownerOptions.length > 0 ? (
+        {ownerOptions.length > 0 && (
           <select
             aria-label={text("Lọc chủ sở hữu", "Filter by owner")}
             value={ownerFilter}
@@ -300,7 +319,7 @@ export const HoldManagementPage: React.FC = () => {
               setOwnerFilter(e.target.value);
               setPage(1);
             }}
-            className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay"
+            className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
           >
             <option value="">{text("Tất cả chủ sở hữu", "All owners")}</option>
             {ownerOptions.map((o) => (
@@ -309,8 +328,6 @@ export const HoldManagementPage: React.FC = () => {
               </option>
             ))}
           </select>
-        ) : (
-          <div />
         )}
 
         <div className="flex items-center gap-2">
@@ -321,7 +338,7 @@ export const HoldManagementPage: React.FC = () => {
               setSortBy(e.target.value as typeof sortBy);
               setPage(1);
             }}
-            className="filter-control border-ink-tertiary/20 bg-surface-raised dark:bg-surface-overlay"
+            className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
           >
             <option value="createdAt">
               {text("Ngày tạo", "Created date")}
@@ -336,7 +353,7 @@ export const HoldManagementPage: React.FC = () => {
               setSortDirection((d) => (d === "desc" ? "asc" : "desc"));
               setPage(1);
             }}
-            className="inline-flex h-10 shrink-0 items-center justify-center rounded-lg border border-ink-tertiary/20 bg-surface-raised px-2.5 text-ink-secondary hover:text-ink-primary"
+            className="inline-flex shrink-0 items-center justify-center rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 py-2 text-xs text-ink-secondary hover:text-ink-primary dark:bg-surface-raised"
             title={sortDirection === "desc" ? "Mới/cao trước" : "Cũ/thấp trước"}
           >
             <ArrowsLeftRight size={14} />
@@ -383,25 +400,27 @@ export const HoldManagementPage: React.FC = () => {
               )}
             />
           </div>
-        ) : error ? null : filteredHolds.length === 0 ? (
-          <div className="py-16 px-4 text-center space-y-2">
-            <CheckCircleIcon
-              size={40}
-              className="mx-auto text-accent-primary opacity-60"
-            />
-            <p className="text-sm font-semibold text-ink-primary">
-              {t(
-                "risk.hold.emptyTitle",
-                "Không tìm thấy lệnh HOLD lô trong phạm vi hiện tại",
-              )}
-            </p>
-            <p className="text-xs text-ink-secondary max-w-md mx-auto">
-              {t(
-                "risk.hold.emptyDesc",
-                "Trạng thái an toàn và đạt chuẩn MRL phụ thuộc vào kết quả đánh giá tương ứng của từng lô hoặc container.",
-              )}
-            </p>
-          </div>
+        ) : filteredHolds.length === 0 ? (
+          error ? null : (
+            <div className="py-16 px-4 text-center space-y-2">
+              <CheckCircleIcon
+                size={40}
+                className="mx-auto text-accent-primary opacity-60"
+              />
+              <p className="text-sm font-semibold text-ink-primary">
+                {t(
+                  "risk.hold.emptyTitle",
+                  "Không tìm thấy lệnh HOLD lô trong phạm vi hiện tại",
+                )}
+              </p>
+              <p className="text-xs text-ink-secondary max-w-md mx-auto">
+                {t(
+                  "risk.hold.emptyDesc",
+                  "Trạng thái an toàn và đạt chuẩn MRL phụ thuộc vào kết quả đánh giá tương ứng của từng lô hoặc container.",
+                )}
+              </p>
+            </div>
+          )
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -577,6 +596,7 @@ function RespondHoldModal({
 }) {
   const text = useWorkflowText();
   const uid = useId();
+  const cache = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const [status, setStatus] = useState<
     "ACKNOWLEDGED" | "ISOLATED" | "RESPONDED"
@@ -584,6 +604,7 @@ function RespondHoldModal({
   const [responseText, setResponseText] = useState("");
   const [evidenceId, setEvidenceId] = useState(hold.evidenceId ?? "");
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
+  const uploadedEvidenceRef = useRef<{ file: File; id: string } | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
@@ -624,7 +645,9 @@ function RespondHoldModal({
 
     try {
       let resolvedEvidenceId = evidenceId.trim();
-      if (evidenceFile) {
+      if (evidenceFile && uploadedEvidenceRef.current?.file === evidenceFile) {
+        resolvedEvidenceId = uploadedEvidenceRef.current.id;
+      } else if (evidenceFile) {
         setUploading(true);
         const ownerId = hold.ownerId || user?.organizationId || "";
         const facilityId =
@@ -649,6 +672,7 @@ function RespondHoldModal({
           contentType: evidenceFile.type || "application/octet-stream",
           contentBase64,
         });
+        uploadedEvidenceRef.current = { file: evidenceFile, id: newEvidenceId };
         resolvedEvidenceId = newEvidenceId;
         setEvidenceId(newEvidenceId);
       }
@@ -678,6 +702,9 @@ function RespondHoldModal({
         status,
         response: responseText.trim(),
         evidenceId: resolvedEvidenceId,
+      });
+      void cache.invalidateQueries({
+        queryKey: ["respond-hold-lot", hold.lotId],
       });
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : String(err));
@@ -772,7 +799,7 @@ function RespondHoldModal({
                   e.target.value as "ACKNOWLEDGED" | "ISOLATED" | "RESPONDED",
                 )
               }
-              className="w-full rounded-lg border border-ink-tertiary/20 bg-surface-raised px-3 py-2 focus:border-accent-primary focus:outline-none"
+              className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
             >
               <option value="ACKNOWLEDGED">
                 ACKNOWLEDGED — {text("Đã tiếp nhận xử lý", "Acknowledged")}
@@ -839,7 +866,7 @@ function RespondHoldModal({
                 value={evidenceId}
                 onChange={(e) => setEvidenceId(e.target.value)}
                 placeholder="00000000-0000-0000-0000-000000000000"
-                className="w-full rounded-lg border border-ink-tertiary/20 bg-surface-base px-2.5 py-1.5 font-mono text-[11px]"
+                className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
               />
             </label>
           </div>

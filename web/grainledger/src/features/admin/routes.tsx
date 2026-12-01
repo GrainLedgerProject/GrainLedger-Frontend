@@ -18,14 +18,26 @@ const receivingThresholdsPage = lazyScreen(() =>
 );
 
 export const adminRoutes = [
-  screenRoute(adminPaths.customers, customerOrganizationsPage, { roles: ["MILL_ADMIN"] }),
-  screenRoute(adminPaths.access, userAccessManagementPage, { roles: ["MILL_ADMIN"] }),
+  screenRoute(adminPaths.customers, customerOrganizationsPage, {
+    roles: ["MILL_ADMIN"],
+    permission: "identity.manage",
+  }),
+  screenRoute(adminPaths.access, userAccessManagementPage, {
+    roles: ["MILL_ADMIN"],
+    permission: "identity.manage",
+  }),
   screenRoute(adminPaths.facilities, facilityConfigPage, {
     roles: ["MILL_ADMIN", "MILL_MANAGER", "MILL_OPERATOR"],
     anyPermissions: ["platform.configure", "platform.read"],
   }),
-  screenRoute(adminPaths.balancePolicy, balancePolicyPage, { roles: ["MILL_ADMIN", "MILL_MANAGER"] }),
-  screenRoute(adminPaths.receivingThresholds, receivingThresholdsPage, { roles: ["MILL_ADMIN"] }),
+  screenRoute(adminPaths.balancePolicy, balancePolicyPage, {
+    roles: ["MILL_ADMIN", "MILL_MANAGER"],
+    anyPermissions: ["platform.configure", "blend.yield-policy.manage"],
+  }),
+  screenRoute(adminPaths.receivingThresholds, receivingThresholdsPage, {
+    roles: ["MILL_ADMIN"],
+    permission: "platform.configure",
+  }),
   screenRoute(adminPaths.receivingThresholdHistory, lazyScreen(() => import("./pages/ReceivingThresholdReadPages").then(module => ({ default: module.ReceivingThresholdHistoryPage }))), { roles: ["MILL_ADMIN"], permission: "platform.configure" }),
   screenRoute(adminPaths.companyReceivingThreshold, lazyScreen(() => import("./pages/ReceivingThresholdReadPages").then(module => ({ default: module.OwnReceivingThresholdPage }))), { roles: ["CUSTOMER_MANAGER", "CUSTOMER_EXPORT_OFFICER", "CUSTOMER_PROCUREMENT_OFFICER"] }),
 ];
