@@ -126,6 +126,8 @@ interface CommitOperationResponse {
   code?: string;
 }
 
+type OutputSlotKey = "PRIMARY" | "BROKEN_RICE" | "BRAN" | "HUSK";
+
 interface DraftData {
   processType: "DRYING" | "MILLING" | "BLENDING" | "BAGGING";
   selectedInputLot: string;
@@ -134,6 +136,8 @@ interface DraftData {
   brokenRiceKg: string;
   branKg: string;
   huskKg: string;
+  outputLocationId?: string;
+  stageLocationIds?: Partial<Record<OutputSlotKey, string>>;
   declaredLossKg: string;
   lossReason: string;
 }
@@ -196,7 +200,12 @@ export const OperationEntryPage: React.FC = () => {
   const [reference, setReference] = useState<LookupData>({});
   const [referenceTime, setReferenceTime] = useState(0);
   const [equipmentId, setEquipmentId] = useState("");
-  const [outputLocationId, setOutputLocationId] = useState("");
+  const [outputLocationId, setOutputLocationId] = useState<string>(
+    () => initialDraft?.outputLocationId || "",
+  );
+  const [stageLocationIds, setStageLocationIds] = useState<
+    Partial<Record<OutputSlotKey, string>>
+  >(() => initialDraft?.stageLocationIds || {});
   const [blendCommodityId, setBlendCommodityId] = useState("");
   const attempt = useRef<{
     fingerprint: string;
@@ -255,13 +264,13 @@ export const OperationEntryPage: React.FC = () => {
   const isInputLotOnHold = Boolean(activeLot?.isHold);
 
   // Calculate live mass balance using the exact same positive output rows that will be submitted
-  const stageEntries: Array<[string, string]> =
+  const stageEntries: Array<[string, string, OutputSlotKey]> =
     processType === "MILLING"
       ? [
-          ["HEAD_RICE", headRiceKg],
-          ["BROKEN_RICE", brokenRiceKg],
-          ["BRAN", branKg],
-          ["HUSK", huskKg],
+          ["HEAD_RICE", headRiceKg, "PRIMARY"],
+          ["BROKEN_RICE", brokenRiceKg, "BROKEN_RICE"],
+          ["BRAN", branKg, "BRAN"],
+          ["HUSK", huskKg, "HUSK"],
         ]
       : [
           [
@@ -271,8 +280,32 @@ export const OperationEntryPage: React.FC = () => {
                 ? "BLENDED_RICE"
                 : "BAGGED_RICE",
             headRiceKg,
+            "PRIMARY",
           ],
         ];
+
+  const validOutputLocationMap = new Map(
+    outputLocations.map((loc) => [loc.id, loc] as const),
+  );
+  const effectiveDefaultLocationId = validOutputLocationMap.has(outputLocationId)
+    ? outputLocationId
+    : "";
+  const resolveStageLocationId = (slotKey: OutputSlotKey): string => {
+    const own = stageLocationIds[slotKey];
+    if (own && validOutputLocationMap.has(own)) return own;
+    return effectiveDefaultLocationId;
+  };
+  const formatOutputLocationOption = (loc: LookupItem): string => {
+    const baseName = loc.name || loc.code || loc.id;
+    const parts: string[] = [];
+    if (loc.kind) parts.push(loc.kind);
+    if (loc.mixedBulk === true) {
+      parts.push("Mixed-bulk");
+    } else if (loc.kind === "SILO" || loc.kind === "COMPARTMENT") {
+      parts.push(i18n.language === "en" ? "Separate" : "Tách lô");
+    }
+    return parts.length > 0 ? `${baseName} · ${parts.join(" · ")}` : baseName;
+  };
 
   const hasNegativeOutput = stageEntries.some(([, quantityKg]) =>
     toDecimal(quantityKg).lessThan(0),
@@ -283,6 +316,26 @@ export const OperationEntryPage: React.FC = () => {
 
   const positiveStages = stageEntries.filter(([, quantityKg]) =>
     toDecimal(quantityKg).greaterThan(0),
+  );
+  const separateBulkCounts = new Map<string, number>();
+  for (const [, , slotKey] of positiveStages) {
+    const locId = resolveStageLocationId(slotKey);
+    const loc = locId ? validOutputLocationMap.get(locId) : undefined;
+    if (
+      loc &&
+      (loc.kind === "SILO" || loc.kind === "COMPARTMENT") &&
+      !loc.mixedBulk
+    ) {
+      separateBulkCounts.set(locId, (separateBulkCounts.get(locId) ?? 0) + 1);
+    }
+  }
+  const duplicateSeparateBulkIds = new Set(
+    Array.from(separateBulkCounts.entries())
+      .filter(([, count]) => count > 1)
+      .map(([locId]) => locId),
+  );
+  const duplicateSeparateBulkNames = Array.from(duplicateSeparateBulkIds).map(
+    (locId) => validOutputLocationMap.get(locId)?.name || locId,
   );
   const totalOut = positiveStages.reduce(
     (sum, [, quantityKg]) => sum.plus(toDecimal(quantityKg)),
@@ -465,7 +518,7 @@ export const OperationEntryPage: React.FC = () => {
     void fetchLots(false);
   }, [fetchLots]);
 
-  const handleFieldChange = () => {
+  const handleFieldChange = (overrides?: Partial<DraftData>) => {
     setHasUnsavedDrafts(true);
     saveDraft(DRAFT_KEY, {
       processType,
@@ -475,8 +528,11 @@ export const OperationEntryPage: React.FC = () => {
       brokenRiceKg,
       branKg,
       huskKg,
+      outputLocationId,
+      stageLocationIds,
       declaredLossKg,
       lossReason,
+      ...overrides,
     });
   };
 
@@ -511,6 +567,7 @@ export const OperationEntryPage: React.FC = () => {
     setBrokenRiceKg("");
     setBranKg("");
     setHuskKg("");
+    setStageLocationIds({});
     setDeclaredLossKg("");
     setLossReason("");
     setSubmissionStatus("IDLE");
@@ -534,10 +591,32 @@ export const OperationEntryPage: React.FC = () => {
       return;
     }
     const outputCommodity = processType === "BLENDING" ? blendCommodityId : activeLot.commodityId;
-    if (!equipment.some(item => item.id === equipmentId) || !outputLocations.some(item => item.id === outputLocationId) ||
-      !outputCommodity || (processType === "BLENDING" && !compatibleCommodities.has(outputCommodity)) ||
-      (processType === "BAGGING" && !activeLot.productIdentity)) {
+    const resolvedOutputs = positiveStages.map(([stage, quantityKg, slotKey]) => ({
+      stage,
+      quantityKg,
+      locationId: resolveStageLocationId(slotKey),
+    }));
+    const allOutputLocationsValid =
+      resolvedOutputs.length > 0 &&
+      resolvedOutputs.every(
+        (item) => item.locationId && validOutputLocationMap.has(item.locationId),
+      );
+    if (
+      !equipment.some(item => item.id === equipmentId) ||
+      !allOutputLocationsValid ||
+      !outputCommodity ||
+      (processType === "BLENDING" && !compatibleCommodities.has(outputCommodity)) ||
+      (processType === "BAGGING" && !activeLot.productIdentity)
+    ) {
       setApiErrorMessage(t("mill.operations.selectExecutionDetails", "Chọn thiết bị, vị trí và loại đầu ra hợp lệ."));
+      return;
+    }
+    if (duplicateSeparateBulkNames.length > 0) {
+      setApiErrorMessage(
+        t("mill.operations.duplicateSeparateLocationError", {
+          locations: duplicateSeparateBulkNames.join(", "),
+        }),
+      );
       return;
     }
     if (hasNegativeMass) {
@@ -574,11 +653,11 @@ export const OperationEntryPage: React.FC = () => {
     setApiErrorMessage(null);
 
     try {
-      const outputProducts = positiveStages.map(([stage, quantityKg]) => ({
+      const outputProducts = resolvedOutputs.map(({ stage, quantityKg, locationId }) => ({
           stage,
           productIdentity: processType === "BAGGING" ? activeLot.productIdentity : stage,
           commodityId: outputCommodity,
-          locationId: outputLocationId,
+          locationId,
           quantityKg,
         }));
       if (!outputProducts.length) throw new Error(t("mill.operations.selectExecutionDetails", "Chọn thiết bị, vị trí và loại đầu ra hợp lệ."));
@@ -1123,9 +1202,21 @@ export const OperationEntryPage: React.FC = () => {
             </label>
             <label className="grid gap-1 text-xs font-semibold">
               {t("mill.operations.outputLocationLabel", "Vị trí lưu đầu ra")}
-              <select required className="min-w-0 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised" value={outputLocationId} onChange={event => setOutputLocationId(event.target.value)}>
+              <select
+                className="min-w-0 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
+                value={effectiveDefaultLocationId}
+                onChange={(event) => {
+                  const nextLoc = event.target.value;
+                  setOutputLocationId(nextLoc);
+                  handleFieldChange({ outputLocationId: nextLoc });
+                }}
+              >
                 <option value="">{t("mill.operations.selectOutputLocation", "Chọn vị trí đầu ra")}</option>
-                {outputLocations.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                {outputLocations.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {formatOutputLocationOption(item)}
+                  </option>
+                ))}
               </select>
             </label>
             {processType === "BLENDING" && <label className="grid gap-1 text-xs font-semibold">
@@ -1146,125 +1237,216 @@ export const OperationEntryPage: React.FC = () => {
               )}
             </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div>
-                <label
-                  htmlFor="head-rice-field"
-                  className="block text-xs font-semibold text-ink-secondary mb-1"
-                >
-                  {processType === "MILLING"
-                    ? t("mill.operations.headRice", "Gạo nguyên")
-                    : processType === "DRYING"
-                      ? t(
-                          "mill.operations.driedPaddyOutput",
-                          "Thóc khô sau sấy",
-                        )
-                      : processType === "BLENDING"
-                        ? t(
-                            "mill.operations.blendedRiceOutput",
-                            "Gạo phối trộn",
-                          )
-                        : t("mill.operations.baggedRiceOutput", "Gạo đóng bao")}
-                </label>
-                <div className="relative">
-                  <input
-                    id="head-rice-field"
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={headRiceKg}
-                    onChange={(e) => {
-                      setHeadRiceKg(e.target.value);
-                      handleFieldChange();
-                    }}
-                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-right text-xs text-ink-primary dark:bg-surface-raised"
-                  />
-                  <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
-                    kg
-                  </span>
-                </div>
-              </div>
+            {(() => {
+              const primaryLabel =
+                processType === "MILLING"
+                  ? t("mill.operations.headRice", "Gạo nguyên")
+                  : processType === "DRYING"
+                    ? t("mill.operations.driedPaddyOutput", "Thóc khô sau sấy")
+                    : processType === "BLENDING"
+                      ? t("mill.operations.blendedRiceOutput", "Gạo phối trộn")
+                      : t("mill.operations.baggedRiceOutput", "Gạo đóng bao");
 
-              <div>
-                <label
-                  htmlFor="broken-rice-field"
-                  className="block text-xs font-semibold text-ink-secondary mb-1"
-                >
-                  {t("mill.operations.brokenRice", "Gạo tấm")}
-                </label>
-                <div className="relative">
-                  <input
-                    id="broken-rice-field"
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={brokenRiceKg}
-                    onChange={(e) => {
-                      setBrokenRiceKg(e.target.value);
-                      handleFieldChange();
-                    }}
-                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-right text-xs text-ink-primary dark:bg-surface-raised"
-                  />
-                  <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
-                    kg
-                  </span>
-                </div>
-              </div>
+              const fractionCards: Array<{
+                slotKey: OutputSlotKey;
+                fieldId: string;
+                locationIdAttr: string;
+                label: string;
+                value: string;
+                onValueChange: (val: string) => void;
+              }> = [
+                {
+                  slotKey: "PRIMARY",
+                  fieldId: "head-rice-field",
+                  locationIdAttr: "head-rice-location",
+                  label: primaryLabel,
+                  value: headRiceKg,
+                  onValueChange: (val) => {
+                    setHeadRiceKg(val);
+                    handleFieldChange({ headRiceKg: val });
+                  },
+                },
+                ...(processType === "MILLING"
+                  ? [
+                      {
+                        slotKey: "BROKEN_RICE" as const,
+                        fieldId: "broken-rice-field",
+                        locationIdAttr: "broken-rice-location",
+                        label: t("mill.operations.brokenRice", "Gạo tấm"),
+                        value: brokenRiceKg,
+                        onValueChange: (val: string) => {
+                          setBrokenRiceKg(val);
+                          handleFieldChange({ brokenRiceKg: val });
+                        },
+                      },
+                      {
+                        slotKey: "BRAN" as const,
+                        fieldId: "bran-field",
+                        locationIdAttr: "bran-location",
+                        label: t("mill.operations.bran", "Cám gạo"),
+                        value: branKg,
+                        onValueChange: (val: string) => {
+                          setBranKg(val);
+                          handleFieldChange({ branKg: val });
+                        },
+                      },
+                      {
+                        slotKey: "HUSK" as const,
+                        fieldId: "husk-field",
+                        locationIdAttr: "husk-location",
+                        label: t("mill.operations.husk", "Vỏ trấu"),
+                        value: huskKg,
+                        onValueChange: (val: string) => {
+                          setHuskKg(val);
+                          handleFieldChange({ huskKg: val });
+                        },
+                      },
+                    ]
+                  : []),
+              ];
 
-              <div>
-                <label
-                  htmlFor="bran-field"
-                  className="block text-xs font-semibold text-ink-secondary mb-1"
-                >
-                  {t("mill.operations.bran", "Cám gạo")}
-                </label>
-                <div className="relative">
-                  <input
-                    id="bran-field"
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={branKg}
-                    onChange={(e) => {
-                      setBranKg(e.target.value);
-                      handleFieldChange();
-                    }}
-                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-right text-xs text-ink-primary dark:bg-surface-raised"
-                  />
-                  <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
-                    kg
-                  </span>
-                </div>
-              </div>
+              const defaultLocationName = effectiveDefaultLocationId
+                ? validOutputLocationMap.get(effectiveDefaultLocationId)?.name ||
+                  effectiveDefaultLocationId
+                : "";
 
-              <div>
-                <label
-                  htmlFor="husk-field"
-                  className="block text-xs font-semibold text-ink-secondary mb-1"
-                >
-                  {t("mill.operations.husk", "Vỏ trấu")}
-                </label>
-                <div className="relative">
-                  <input
-                    id="husk-field"
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={huskKg}
-                    onChange={(e) => {
-                      setHuskKg(e.target.value);
-                      handleFieldChange();
-                    }}
-                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-right text-xs text-ink-primary dark:bg-surface-raised"
-                  />
-                  <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
-                    kg
-                  </span>
-                </div>
-              </div>
-            </div>
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  {fractionCards.map((card) => {
+                    const ownLocId = stageLocationIds[card.slotKey] || "";
+                    const validOwnLocId = validOutputLocationMap.has(ownLocId)
+                      ? ownLocId
+                      : "";
+                    const resolvedLocId = resolveStageLocationId(card.slotKey);
+                    const resolvedLoc = resolvedLocId
+                      ? validOutputLocationMap.get(resolvedLocId)
+                      : undefined;
+                    const isPositive = toDecimal(card.value).greaterThan(0);
+                    const isConflicting =
+                      isPositive &&
+                      Boolean(resolvedLocId) &&
+                      duplicateSeparateBulkIds.has(resolvedLocId);
+                    const hintId = `${card.locationIdAttr}-hint`;
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                    return (
+                      <div
+                        key={card.slotKey}
+                        className={`rounded-xl border p-3.5 space-y-2.5 bg-surface-base/70 dark:bg-surface-raised/60 transition-colors ${
+                          isConflicting
+                            ? "border-accent-danger/60"
+                            : "border-ink-tertiary/15"
+                        }`}
+                      >
+                        <div>
+                          <label
+                            htmlFor={card.fieldId}
+                            className="block text-xs font-semibold text-ink-secondary mb-1"
+                          >
+                            {card.label}
+                          </label>
+                          <div className="relative">
+                            <input
+                              id={card.fieldId}
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={card.value}
+                              onChange={(e) => card.onValueChange(e.target.value)}
+                              className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-right text-xs text-ink-primary dark:bg-surface-raised"
+                            />
+                            <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
+                              kg
+                            </span>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor={card.locationIdAttr}
+                            className="block text-[11px] font-semibold text-ink-tertiary mb-1"
+                          >
+                            {t("mill.operations.fractionLocationLabel", "Vị trí lưu kho")}
+                            <span className="sr-only"> {card.label}</span>
+                          </label>
+                          <select
+                            id={card.locationIdAttr}
+                            value={validOwnLocId}
+                            aria-invalid={isConflicting ? "true" : "false"}
+                            aria-describedby={
+                              resolvedLoc && isPositive ? hintId : undefined
+                            }
+                            onChange={(e) => {
+                              const nextStageLocations = {
+                                ...stageLocationIds,
+                                [card.slotKey]: e.target.value,
+                              };
+                              setStageLocationIds(nextStageLocations);
+                              handleFieldChange({
+                                stageLocationIds: nextStageLocations,
+                              });
+                            }}
+                            className={`w-full min-h-10 rounded-lg border px-2.5 py-1.5 text-xs text-ink-primary bg-surface-base dark:bg-surface-raised ${
+                              isConflicting
+                                ? "border-accent-danger"
+                                : "border-ink-tertiary/25"
+                            }`}
+                          >
+                            <option value="">
+                              {defaultLocationName
+                                ? t("mill.operations.useDefaultLocation", {
+                                    name: defaultLocationName,
+                                  })
+                                : t(
+                                    "mill.operations.selectFractionLocation",
+                                    "Chọn vị trí lưu kho",
+                                  )}
+                            </option>
+                            {outputLocations.map((loc) => (
+                              <option key={loc.id} value={loc.id}>
+                                {formatOutputLocationOption(loc)}
+                              </option>
+                            ))}
+                          </select>
+                          {resolvedLoc && isPositive && (
+                            <p
+                              id={hintId}
+                              className={`mt-1 text-[11px] ${
+                                isConflicting
+                                  ? "text-accent-danger font-medium"
+                                  : "text-ink-tertiary"
+                              }`}
+                            >
+                              {resolvedLoc.mixedBulk === true
+                                ? t("mill.operations.mixedBulkHint")
+                                : resolvedLoc.kind === "SILO" ||
+                                    resolvedLoc.kind === "COMPARTMENT"
+                                  ? t("mill.operations.separateBulkHint")
+                                  : null}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+
+            {duplicateSeparateBulkNames.length > 0 && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3 text-xs text-accent-danger"
+              >
+                <Warning size={16} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {t("mill.operations.duplicateSeparateLocationError", {
+                    locations: duplicateSeparateBulkNames.join(", "),
+                  })}
+                </span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-ink-tertiary/15">
               <div>
                 <label
                   htmlFor="declared-loss-field"
@@ -1281,7 +1463,7 @@ export const OperationEntryPage: React.FC = () => {
                     value={declaredLossKg}
                     onChange={(e) => {
                       setDeclaredLossKg(e.target.value);
-                      handleFieldChange();
+                      handleFieldChange({ declaredLossKg: e.target.value });
                     }}
                     className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-right text-xs text-ink-primary dark:bg-surface-raised"
                   />
@@ -1304,10 +1486,13 @@ export const OperationEntryPage: React.FC = () => {
                   value={lossReason}
                   onChange={(e) => {
                     setLossReason(e.target.value);
-                    handleFieldChange();
+                    handleFieldChange({ lossReason: e.target.value });
                   }}
                   className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 />
+                <p className="mt-1 text-[11px] text-ink-tertiary">
+                  {t("mill.operations.lossNoLocationNote")}
+                </p>
               </div>
             </div>
           </div>
