@@ -34,6 +34,8 @@ import {
   Table as TableIcon,
   Check,
   FileText,
+  PencilSimple,
+  Trash,
 } from "@phosphor-icons/react";
 
 export type LabReportItem = LabReportResponse;
@@ -773,63 +775,68 @@ export const MrlComplianceCheckPage: React.FC = () => {
         isOpen={Boolean(selectedReport) && !editor && !deleting}
         onClose={() => setSelectedReport(null)}
         ariaLabel="Chi tiết báo cáo kiểm nghiệm"
+        className="w-[calc(100vw-2rem)] max-w-3xl rounded-2xl shadow-xl"
       >
         {selectedReport && (
-          <div className="w-full max-w-3xl bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 rounded-2xl shadow-xl overflow-hidden animate-ledger-in">
-            <header className="p-5 border-b border-ink-tertiary/15 flex items-center justify-between bg-surface-raised">
-              <div className="flex items-center gap-3">
-                <div className="h-9 w-9 rounded-xl bg-accent-primary/10 text-accent-primary flex items-center justify-center shrink-0">
-                  <TestTube size={18} weight="bold" />
-                </div>
-                <div>
-                  <h2 className="font-display font-bold text-base text-ink-primary">
-                    Báo cáo: {selectedReport.reportNumber}
-                  </h2>
-                  <p className="text-[11px] text-ink-secondary">
-                    Kết quả phân tích sắc ký & đối soát dư lượng MRL thị trường
-                    đích
-                  </p>
-                </div>
+          <div className="flex max-h-[90vh] flex-col overflow-hidden rounded-2xl border border-ink-tertiary/20 bg-surface-base text-ink-primary dark:bg-surface-raised animate-ledger-in">
+            <header className="flex items-center gap-3 border-b border-ink-tertiary/15 bg-surface-raised/60 px-5 py-4 dark:bg-surface-overlay/30">
+              <span aria-hidden="true" className="record-icon-tile">
+                <TestTube size={19} weight="duotone" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h2 className="font-display text-lg font-bold text-ink-primary">
+                  Báo cáo: {selectedReport.reportNumber}
+                </h2>
+                <p className="mt-0.5 text-xs text-ink-secondary">
+                  Kết quả phân tích sắc ký & đối soát dư lượng MRL thị trường
+                  đích
+                </p>
               </div>
               <button
                 type="button"
+                aria-label={t("common.close", "Đóng")}
                 onClick={() => setSelectedReport(null)}
-                className="p-1 rounded-md text-ink-tertiary hover:text-ink-primary transition-colors disabled:opacity-50"
+                className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-ink-tertiary/20 bg-surface-base text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-primary dark:bg-surface-raised"
               >
-                <X size={18} />
+                <X size={18} aria-hidden="true" />
               </button>
             </header>
 
-            <div className="p-5 space-y-4 text-xs">
+            <div className="flex-1 space-y-4 overflow-y-auto p-5 text-xs">
               {/* General Report Information */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-xl bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/15 text-xs">
-                <div>
-                  <span className="text-ink-tertiary block">
+              <div className="grid grid-cols-1 gap-3 rounded-xl border border-ink-tertiary/15 bg-surface-raised/60 p-4 text-xs sm:grid-cols-2 lg:grid-cols-4 dark:bg-surface-overlay/40">
+                <div className="min-w-0">
+                  <span className="block text-[11px] text-ink-tertiary">
                     Đơn vị thử nghiệm:
                   </span>
-                  <span className="font-semibold text-ink-primary">
+                  <span className="mt-0.5 block font-semibold text-ink-primary">
                     {selectedReport.laboratoryName}
                   </span>
                 </div>
-                <div>
-                  <span className="text-ink-tertiary block">
+                <div className="min-w-0">
+                  <span className="block text-[11px] text-ink-tertiary">
                     Ngày phát hành:
                   </span>
-                  <span className="font-medium text-ink-primary">
+                  <span className="mt-0.5 block font-mono font-medium text-ink-primary">
                     {selectedReport.issuedOn}
                   </span>
                 </div>
-                <div>
-                  <span className="text-ink-tertiary block">Đánh giá MRL:</span>
-                  <div className="mt-0.5">
-                    {getStatusBadge(selectedReport.assessmentStatus)}
+                <div className="min-w-0">
+                  <span className="block text-[11px] text-ink-tertiary">
+                    Đánh giá MRL:
+                  </span>
+                  <div className="mt-1 [&>span]:whitespace-nowrap">
+                    {getStatusBadge(
+                      selectedReport.assessmentStatus,
+                      selectedReport.statedStandard,
+                    )}
                   </div>
                 </div>
-                <div>
-                  <span className="text-ink-tertiary block">
+                <div className="min-w-0">
+                  <span className="block text-[11px] text-ink-tertiary">
                     Quy chuẩn đối chiếu:
                   </span>
-                  <span className="font-medium text-ink-primary">
+                  <span className="mt-0.5 block font-medium text-ink-primary">
                     {selectedReport.statedStandard?.trim() ||
                       t(
                         "compliance.mrl.noStatedStandard",
@@ -841,21 +848,35 @@ export const MrlComplianceCheckPage: React.FC = () => {
 
               {/* Assessment Reasons / Conclusions */}
               {selectedReport.assessmentReasons &&
-                selectedReport.assessmentReasons.length > 0 && (
-                  <div className="p-3.5 rounded-xl bg-functional-balanced-bg/40 border border-functional-balanced-border/40 text-xs space-y-1.5">
-                    <span className="font-bold text-accent-primary uppercase tracking-wider flex items-center gap-1.5">
-                      <ShieldCheck size={16} />
-                      <span>Kết luận đánh giá từ hệ thống GrainLedger</span>
-                    </span>
-                    <ul className="list-disc list-inside space-y-1 text-ink-secondary">
-                      {selectedReport.assessmentReasons.map((reason, idx) => (
-                        <li key={idx} className="text-ink-primary font-medium">
-                          {reason}
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+                selectedReport.assessmentReasons.length > 0 && (() => {
+                  const compliant = isCompliantStatus(selectedReport.assessmentStatus);
+                  const nonCompliant = isNonCompliantStatus(selectedReport.assessmentStatus);
+                  const toneBox = compliant
+                    ? "bg-functional-balanced-bg/40 border-functional-balanced-border/40"
+                    : nonCompliant
+                      ? "bg-functional-rejected-bg/60 border-functional-rejected-border/40"
+                      : "bg-functional-stale-bg/50 border-functional-stale-border/40";
+                  const toneTitle = compliant
+                    ? "text-accent-primary"
+                    : nonCompliant
+                      ? "text-accent-danger"
+                      : "text-accent-warning";
+                  return (
+                    <div className={`rounded-xl border p-3.5 text-xs space-y-1.5 ${toneBox}`}>
+                      <span className={`flex items-center gap-1.5 font-bold uppercase tracking-wider ${toneTitle}`}>
+                        <ShieldCheck size={16} aria-hidden="true" />
+                        <span>Kết luận đánh giá từ hệ thống GrainLedger</span>
+                      </span>
+                      <ul className="list-inside list-disc space-y-1 text-ink-secondary">
+                        {selectedReport.assessmentReasons.map((reason, idx) => (
+                          <li key={idx} className="font-mono text-[11px] font-medium text-ink-primary">
+                            {reason}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })()}
 
               {/* Test Results Table */}
               <div className="space-y-2">
@@ -1125,19 +1146,22 @@ export const MrlComplianceCheckPage: React.FC = () => {
                   selectedReport.status,
                 ) && (
                   <>
-                    <div className="gl-workflow flex flex-wrap gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => setEditor({ report: selectedReport })}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3.5 text-xs font-semibold text-ink-primary transition-colors hover:bg-surface-raised dark:bg-surface-raised"
                       >
-                        {t("workflows.lab.edit")}
+                        <PencilSimple size={14} aria-hidden="true" />
+                        <span>{t("workflows.lab.edit")}</span>
                       </button>
                       <button
                         type="button"
-                        className="!text-accent-danger"
                         onClick={() => setDeleting(selectedReport)}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-accent-danger/30 bg-accent-danger/5 px-3.5 text-xs font-semibold text-accent-danger transition-colors hover:bg-accent-danger/10"
                       >
-                        {t("workflows.lab.delete")}
+                        <Trash size={14} aria-hidden="true" />
+                        <span>{t("workflows.lab.delete")}</span>
                       </button>
                     </div>
                     {!!selectedReport.resultSets.length && (
@@ -1154,28 +1178,30 @@ export const MrlComplianceCheckPage: React.FC = () => {
                   </>
                 )}
               {canSelectEvidence && isConfirmed(selectedReport) && (
-                <Link
-                  className="font-semibold text-accent-primary underline"
-                  to={
-                    compliancePaths.residueEvidence +
-                    "?report=" +
-                    encodeURIComponent(selectedReport.id)
-                  }
-                >
-                  {t("workflows.residue.selection")}
-                </Link>
+                <div>
+                  <Link
+                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-accent-primary/30 bg-accent-primary/10 px-3.5 text-xs font-semibold text-accent-primary transition-colors hover:bg-accent-primary/20"
+                    to={
+                      compliancePaths.residueEvidence +
+                      "?report=" +
+                      encodeURIComponent(selectedReport.id)
+                    }
+                  >
+                    <span>{t("workflows.residue.selection")}</span>
+                  </Link>
+                </div>
               )}
-
-              <div className="pt-3 border-t border-ink-tertiary/15 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setSelectedReport(null)}
-                  className="px-4 py-2 rounded-lg border border-ink-tertiary/20 text-xs font-semibold text-ink-secondary hover:bg-surface-raised transition-colors"
-                >
-                  {t("common.close", "Đóng")}
-                </button>
-              </div>
             </div>
+
+            <footer className="flex flex-wrap items-center justify-end gap-2 border-t border-ink-tertiary/15 bg-surface-raised/40 px-5 py-3.5 dark:bg-surface-overlay/20">
+              <button
+                type="button"
+                onClick={() => setSelectedReport(null)}
+                className="inline-flex h-10 items-center justify-center rounded-lg border border-ink-tertiary/25 bg-surface-base px-4 text-xs font-semibold text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-primary dark:bg-surface-raised"
+              >
+                {t("common.close", "Đóng")}
+              </button>
+            </footer>
           </div>
         )}
       </Modal>
