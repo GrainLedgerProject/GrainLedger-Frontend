@@ -290,10 +290,21 @@ export async function apiFetch<T>(
 
   if (!response.ok) {
     const problem = data as ProblemDetails;
+    const isEn =
+      (typeof document !== "undefined" &&
+        document.documentElement.lang?.toLowerCase().startsWith("en")) ||
+      (typeof localStorage !== "undefined" &&
+        localStorage.getItem("grainledger_lang")?.toLowerCase().startsWith("en"));
     const msg =
       isLoginEndpoint && response.status === 401
-        ? "Tài khoản hoặc mật khẩu không đúng"
-        : problem?.detail || problem?.title || `Lỗi máy chủ (${response.status})`;
+        ? isEn
+          ? "Invalid email or password"
+          : "Tài khoản hoặc mật khẩu không đúng"
+        : problem?.detail ||
+          problem?.title ||
+          (isEn
+            ? `Server error (${response.status})`
+            : `Lỗi máy chủ (${response.status})`);
     throw new ApiError(response.status, msg, problem);
   }
 

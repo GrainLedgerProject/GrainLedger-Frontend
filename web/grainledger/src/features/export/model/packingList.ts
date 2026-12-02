@@ -5,6 +5,27 @@ export const SYSTEM_GENERATED_TAG = "[SYSTEM_GENERATED]";
 export const UPLOADED_TAG = "[UPLOADED]";
 export const LEGACY_TAG = "[LEGACY]";
 
+export const STANDARD_CONTAINER_DOCUMENT_TYPES: Record<string, [string, string]> = {
+  PACKING_LIST: ["Phiếu đóng gói", "Packing list"],
+  BILL_OF_LADING: ["Vận đơn", "Bill of lading"],
+  CERTIFICATE_OF_ANALYSIS: ["Chứng nhận phân tích", "Certificate of analysis"],
+  CERTIFICATE_OF_ORIGIN: ["Chứng nhận xuất xứ", "Certificate of origin"],
+  PHYTOSANITARY: ["Chứng nhận kiểm dịch thực vật", "Phytosanitary certificate"],
+  FUMIGATION: ["Chứng nhận khử trùng", "Fumigation certificate"],
+  QUALITY_INSPECTION: ["Biên bản giám định chất lượng", "Quality inspection certificate"],
+};
+
+export function formatContainerDocumentType(
+  value: string,
+  text: (vi: string, en: string) => string,
+): string {
+  const normalized = value.trim().toUpperCase().replace(/\s+/g, "_");
+  const entry =
+    STANDARD_CONTAINER_DOCUMENT_TYPES[normalized] ??
+    STANDARD_CONTAINER_DOCUMENT_TYPES[value];
+  return entry ? text(...entry) : value;
+}
+
 export type DocumentOriginKind =
   | "SYSTEM_GENERATED"
   | "UPLOADED"

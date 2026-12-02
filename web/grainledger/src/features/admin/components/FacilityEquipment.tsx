@@ -72,7 +72,9 @@ export function FacilityEquipment({ canConfigure = true, displayEquipment, handl
                           : undefined
                       }
                     >
-                      {text("ĐANG HOẠT ĐỘNG", "ACTIVE")}
+                      {inActiveUse
+                        ? text("ĐANG THAM CHIẾU", "IN USE")
+                        : text("ĐÃ ĐĂNG KÝ", "REGISTERED")}
                     </span>
                   </div>
                 </div>

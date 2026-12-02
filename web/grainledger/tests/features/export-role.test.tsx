@@ -340,6 +340,9 @@ describe("Export role workflow", () => {
       await within(dialog).findByLabelText("Giao hàng từ ngày"),
       { target: { value: "2026-12-02" } },
     );
+    expect(
+      within(dialog).getAllByRole("heading", { name: "Tạo đơn xuất khẩu" }),
+    ).toHaveLength(1);
     fireEvent.click(
       within(dialog).getByRole("button", { name: "Đóng thao tác" }),
     );
@@ -721,5 +724,113 @@ describe("Export role workflow", () => {
     await waitFor(() => expect(saved).toHaveBeenCalledWith("new-order"));
     expect(send.mock.calls[0][0].unit).toBe("KG");
     expect(send.mock.calls[0][0].requiredRiceVarietyId).toBe("var-st25");
+  });
+  it("supports adding and removing multiple container allocations in ExportOrderForm and validates total mass", async () => {
+    vi.spyOn(catalogsEndpoints, "getMarkets").mockResolvedValue(
+      page([{ id: "market", code: "EU", name: "Europe" }]),
+    );
+    vi.spyOn(catalogsEndpoints, "getCommodities").mockResolvedValue(
+      page([
+        {
+          id: "commodity",
+          code: "RICE",
+          name: "Rice",
+          isArchived: false,
+          createdBy: null,
+          version: 1,
+          canEdit: false,
+          canDelete: false,
+        },
+      ]),
+    );
+    vi.spyOn(catalogsEndpoints, "getQualityAttributes").mockResolvedValue(
+      page([{ id: "quality", code: "BROKEN", name: "Broken", unit: "%" }]),
+    );
+    vi.spyOn(catalogsEndpoints, "getMeasurementUnits").mockResolvedValue(
+      page([
+        {
+          id: "unit",
+          code: "kg",
+          name: "Kilograms",
+          quantityKind: "MASS",
+          isDeleted: false,
+          createdBy: null,
+          version: 1,
+          canEdit: false,
+          canDelete: false,
+        },
+      ]),
+    );
+    vi.spyOn(catalogsEndpoints, "getRiceVarieties").mockResolvedValue(
+      page([{ id: "var-st25", code: "ST25", name: "ST25" }]),
+    );
+    const send = vi.spyOn(exportEndpoints, "createOrder").mockResolvedValue({
+      ...order,
+      id: "new-order-multi",
+      limits: [],
+      allocatedMassKg: "10",
+      remainingMassKg: "0",
+      specificationVersion: 1,
+      canEdit: true,
+    });
+    const saved = vi.fn();
+    mount(<ExportOrderForm saved={saved} />);
+    await screen.findByLabelText("Thị trường");
+    fireEvent.change(screen.getByLabelText("Thị trường"), {
+      target: { value: "market" },
+    });
+    fireEvent.change(screen.getByLabelText("Hàng hóa"), {
+      target: { value: "commodity" },
+    });
+    fireEvent.change(screen.getByLabelText(/Giống lúa yêu cầu/), {
+      target: { value: "var-st25" },
+    });
+    fireEvent.change(screen.getByLabelText("Khối lượng hợp đồng"), {
+      target: { value: "10" },
+    });
+    fireEvent.change(screen.getByLabelText("Giao hàng từ ngày"), {
+      target: { value: "2026-12-02" },
+    });
+    fireEvent.change(screen.getByLabelText("Giao hàng đến ngày"), {
+      target: { value: "2026-12-10" },
+    });
+    fireEvent.change(
+      screen.getByLabelText("Khối lượng mục tiêu của container đầu tiên"),
+      { target: { value: "6" } },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Thêm container" }));
+    const secondInput = screen.getByLabelText(
+      "Khối lượng mục tiêu của container 2",
+    );
+    fireEvent.change(secondInput, { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Thuộc tính"), {
+      target: { value: "quality" },
+    });
+    fireEvent.change(screen.getByLabelText("Giới hạn trên"), {
+      target: { value: "5" },
+    });
+    const form = screen.getByRole("form", { name: "Tạo đơn xuất khẩu" });
+    fireEvent.submit(form);
+    expect(send).not.toHaveBeenCalled();
+
+    fireEvent.change(secondInput, { target: { value: "4" } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(saved).toHaveBeenCalledWith("new-order-multi"));
+    expect(send.mock.calls[0][0].containers).toEqual([
+      { targetMass: "6", unit: "KG" },
+      { targetMass: "4", unit: "KG" },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Thêm container" }));
+    expect(
+      screen.getByLabelText("Khối lượng mục tiêu của container 3"),
+    ).toBeTruthy();
+    const removeButtons = screen.getAllByRole("button", {
+      name: "Xóa container",
+    });
+    fireEvent.click(removeButtons[removeButtons.length - 1]);
+    expect(
+      screen.queryByLabelText("Khối lượng mục tiêu của container 3"),
+    ).toBeNull();
   });
 });

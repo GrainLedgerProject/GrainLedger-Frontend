@@ -18,13 +18,16 @@ export function sumMass(values: string[]) {
     .toFixed();
 }
 export function allocationPercent(allocated: string, required: string) {
-  if (new Decimal(required).lte(0)) return 0;
-  return Decimal.min(
-    100,
-    Decimal.max(0, new Decimal(allocated).div(required).times(100)),
-  )
-    .toDecimalPlaces(1)
+  const req = new Decimal(required);
+  const alloc = new Decimal(allocated);
+  if (req.lte(0) || alloc.lte(0)) return 0;
+  if (alloc.gte(req)) return 100;
+  const floored = alloc
+    .div(req)
+    .times(100)
+    .toDecimalPlaces(1, Decimal.ROUND_DOWN)
     .toNumber();
+  return Math.min(99.9, Math.max(0, floored));
 }
 /** API shipping dates are calendar dates; do not convert them through a UTC timestamp. */
 export function shippingDate(value: string, locale = "vi") {

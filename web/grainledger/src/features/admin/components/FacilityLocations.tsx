@@ -1,5 +1,6 @@
 import { Broom, CheckCircle, Copy, PencilSimple, ShieldWarning, Trash, Warehouse, WarningCircle } from "@phosphor-icons/react";
 import type { LocationDto } from "@/api/ledger";
+import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import type { FacilityConfigModel } from "../hooks/useFacilityConfig";
 
 export function FacilityLocations({ canConfigure = true, displayLocations, handleOpenEditLocation, handleDeleteLocation, handleOpenClearance, handleCopyId }: {
@@ -10,6 +11,7 @@ export function FacilityLocations({ canConfigure = true, displayLocations, handl
   handleOpenClearance: FacilityConfigModel["facilities"]["handleOpenClearance"];
   handleCopyId: FacilityConfigModel["facilities"]["handleCopyId"];
 }) {
+  const text = useWorkflowText();
   return (
     <div className="space-y-4">
       {displayLocations.length === 0 ? (
@@ -19,8 +21,10 @@ export function FacilityLocations({ canConfigure = true, displayLocations, handl
             className="mx-auto text-ink-tertiary"
           />
           <p>
-            Không có vị trí lưu trữ nào phù hợp với bộ lọc hiện
-            tại.
+            {text(
+              "Không có vị trí lưu trữ nào phù hợp với bộ lọc hiện tại.",
+              "No storage locations match the current filter.",
+            )}
           </p>
         </div>
       ) : (
@@ -63,10 +67,10 @@ export function FacilityLocations({ canConfigure = true, displayLocations, handl
                       <button
                         type="button"
                         onClick={() =>
-                          handleCopyId(loc.id, "Vị trí")
+                          handleCopyId(loc.id, text("Vị trí", "Location"))
                         }
                         className="inline-flex items-center gap-1 font-mono text-[10px] text-ink-tertiary hover:text-ink-primary"
-                        title="Bấm để sao chép UUID"
+                        title={text("Bấm để sao chép UUID", "Click to copy UUID")}
                       >
                         <span>{loc.id.slice(0, 8)}...</span>
                         <Copy size={10} />
@@ -86,12 +90,12 @@ export function FacilityLocations({ canConfigure = true, displayLocations, handl
                       }`}
                     >
                       {isIsolation
-                        ? "CÁCH LY"
+                        ? text("CÁCH LY", "ISOLATION")
                         : loc.kind === "SILO"
                           ? "SILO"
                           : loc.kind === "COMPARTMENT"
-                            ? "NGĂN CHỨA"
-                            : "KHO CHỨA"}
+                            ? text("NGĂN CHỨA", "COMPARTMENT")
+                            : text("KHO CHỨA", "STORE")}
                     </span>
                   </div>
 
@@ -99,12 +103,12 @@ export function FacilityLocations({ canConfigure = true, displayLocations, handl
                   <div className="space-y-1.5 pt-1 text-xs">
                     <div className="flex items-center justify-between">
                       <span className="text-ink-secondary text-[11px]">
-                        Trạng thái mặt bằng:
+                        {text("Trạng thái mặt bằng:", "Clearance status:")}
                       </span>
                       {loc.cleared ? (
                         <span className="inline-flex items-center gap-1 text-functional-balanced font-semibold text-[11px]">
                           <CheckCircle size={13} weight="fill" />
-                          <span>Đã vệ sinh (Sẵn sàng)</span>
+                          <span>{text("Đã vệ sinh (Sẵn sàng)", "Cleared (Ready)")}</span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-accent-warning font-semibold text-[11px]">
@@ -112,14 +116,14 @@ export function FacilityLocations({ canConfigure = true, displayLocations, handl
                             size={13}
                             weight="fill"
                           />
-                          <span>Đang chứa / Chưa vệ sinh</span>
+                          <span>{text("Đang chứa / Chưa vệ sinh", "Occupied / Not cleared")}</span>
                         </span>
                       )}
                     </div>
 
                     <div className="flex items-center justify-between">
                       <span className="text-ink-secondary text-[11px]">
-                        Hình thức lưu trữ:
+                        {text("Hình thức lưu trữ:", "Storage mode:")}
                       </span>
                       <span
                         className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
@@ -129,8 +133,8 @@ export function FacilityLocations({ canConfigure = true, displayLocations, handl
                         }`}
                       >
                         {loc.mixedBulk
-                          ? "Hỗn hợp (Mixed Bulk)"
-                          : "Định danh riêng (Identity Preserved)"}
+                          ? text("Hỗn hợp (Mixed Bulk)", "Mixed Bulk")
+                          : text("Định danh riêng (Identity Preserved)", "Identity Preserved")}
                       </span>
                     </div>
                   </div>
@@ -143,10 +147,10 @@ export function FacilityLocations({ canConfigure = true, displayLocations, handl
                       type="button"
                       onClick={() => handleOpenClearance(loc)}
                       className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent-primary hover:underline p-1 rounded hover:bg-surface-base"
-                      title="Thực hiện quy trình kiểm tra vệ sinh và giải phóng mặt bằng Silo"
+                      title={text("Thực hiện quy trình kiểm tra vệ sinh và giải phóng mặt bằng Silo", "Run clearance inspection for this location")}
                     >
                       <Broom size={13} />
-                      <span>Vệ sinh Silo</span>
+                      <span>{text("Vệ sinh Silo", "Clear location")}</span>
                     </button>
 
                     <div className="flex items-center gap-1">
@@ -155,7 +159,7 @@ export function FacilityLocations({ canConfigure = true, displayLocations, handl
                           type="button"
                           onClick={() => handleOpenEditLocation(loc)}
                           className="p-1 rounded text-ink-tertiary hover:text-ink-primary hover:bg-surface-base transition-colors"
-                          title="Chỉnh sửa vị trí"
+                          title={text("Chỉnh sửa vị trí", "Edit location")}
                         >
                           <PencilSimple size={14} />
                         </button>
@@ -165,7 +169,7 @@ export function FacilityLocations({ canConfigure = true, displayLocations, handl
                           type="button"
                           onClick={() => handleDeleteLocation(loc)}
                           className="p-1 rounded text-ink-tertiary hover:text-accent-danger hover:bg-surface-base transition-colors"
-                          title="Xóa vị trí"
+                          title={text("Xóa vị trí", "Delete location")}
                         >
                           <Trash size={14} />
                         </button>

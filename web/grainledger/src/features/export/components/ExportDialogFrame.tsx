@@ -22,7 +22,7 @@ export function ExportDialogFrame({
   onClose, headingRef, bodyRef, onBodyScroll, children,
 }: ExportDialogFrameProps) {
   return (
-    <div className="text-ink-primary [container:workspace/inline-size] flex w-[calc(100dvw-2rem)] max-w-[76rem] max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-2xl border border-ink-tertiary/20 bg-surface-base dark:bg-surface-raised data-[kind=allocate]:max-w-lg data-[kind=create-order]:max-w-3xl data-[kind=order]:max-w-[60rem] data-[kind=closure]:max-w-[60rem]" data-kind={kind}>
+    <div className="text-ink-primary [container:workspace/inline-size] flex w-[calc(100dvw-2rem)] max-w-[76rem] max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-2xl border border-ink-tertiary/20 bg-surface-base dark:bg-surface-raised data-[kind=allocate]:max-w-lg data-[kind=create-order]:max-w-3xl data-[kind=order-maintenance]:max-w-2xl data-[kind=order]:max-w-[60rem] data-[kind=closure]:max-w-[60rem]" data-kind={kind}>
       <header className="flex shrink-0 items-center justify-between gap-4 border-b border-ink-tertiary/15 bg-surface-raised px-4 py-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-2.5">
           {backAction}

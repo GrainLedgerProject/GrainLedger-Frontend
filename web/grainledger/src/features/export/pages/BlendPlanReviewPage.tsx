@@ -412,7 +412,22 @@ export function BlendPlanReviewContent({
                         className="flex flex-wrap justify-between gap-2 rounded-lg border border-ink-tertiary/15 p-3"
                       >
                         <span>
-                          {finding.code} · {finding.status}
+                          {finding.code === "MRL"
+                            ? text("Kiểm tra dư lượng MRL", "MRL residue check")
+                            : finding.code === "QUALITY"
+                              ? text("Kiểm tra chỉ tiêu chất lượng", "Quality attribute check")
+                              : finding.code}{" "}
+                          ·{" "}
+                          {finding.status === "PASS"
+                            ? text("Đạt", "Pass")
+                            : finding.status === "FAIL"
+                              ? text("Không đạt", "Fail")
+                              : finding.status === "WARN"
+                                ? text("Cảnh báo", "Warning")
+                                : finding.status}
+                          <code className="ml-1.5 font-mono text-[10px] text-ink-tertiary">
+                            ({finding.code})
+                          </code>
                         </span>
                         <span className="font-mono">
                           {finding.actual ?? "—"} / {finding.limit ?? "—"}{" "}

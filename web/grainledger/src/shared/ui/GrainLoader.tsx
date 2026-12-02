@@ -1,4 +1,5 @@
 import React from "react";
+import { useWorkflowText } from "./useWorkflowText";
 import "@/index.css";
 
 export interface GrainLoaderProps {
@@ -23,6 +24,7 @@ export const GrainLoader: React.FC<GrainLoaderProps> = ({
   className = "",
   labelClassName = ""
 }) => {
+  const text = useWorkflowText();
   const dimension = sizeMap[size];
 
   const loader = (
@@ -103,7 +105,8 @@ export const GrainLoader: React.FC<GrainLoaderProps> = ({
       )}
 
       <span className="sr-only">
-        {label ? `${label}. ` : ""}Đang tải dữ liệu...
+        {label ? `${label}. ` : ""}
+        {text("Đang tải dữ liệu...", "Loading data...")}
       </span>
     </div>
   );

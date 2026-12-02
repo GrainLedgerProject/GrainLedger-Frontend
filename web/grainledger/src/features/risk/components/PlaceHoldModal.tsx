@@ -139,6 +139,18 @@ function PlaceHoldModalContent({
     enabled: isOpen && Boolean(activeContainerId),
   });
 
+  const containerWorkflow = useQuery({
+    queryKey: ["hold-modal-container-workflow", activeContainerId],
+    queryFn: () => containerExecutionEndpoints.getWorkflow(activeContainerId),
+    enabled: isOpen && targetKind === "container" && Boolean(activeContainerId),
+  });
+
+  const proposalFacilityId =
+    containerWorkflow.data?.proposals?.find((p) => p.context?.facilityId)
+      ?.context.facilityId ?? "";
+  const resolvedContainerFacilityId =
+    containerDetail.data?.container.facilityId || proposalFacilityId || "";
+
   const mergedLots = useMemo(() => {
     const map = new Map<string, HoldSelectableLot>();
     if (initialLot) map.set(initialLot.id, initialLot);
@@ -247,17 +259,14 @@ function PlaceHoldModalContent({
     const facilityId =
       facilityOverride ||
       (targetKind === "container"
-        ? containerDetail.data?.container.facilityId
+        ? resolvedContainerFacilityId
         : chosenLot?.facilityId) ||
-      containerDetail.data?.container.facilityId ||
-      chosenLot?.facilityId ||
-      setup.data?.facilities?.[0]?.id ||
       "";
     if (!ownerId || !facilityId) {
       throw new Error(
         text(
-          "Chọn cơ sở lưu giữ để tải tệp chứng cứ lên sổ cái.",
-          "Select a facility before uploading evidence to the ledger.",
+          "Không tự xác định được cơ sở phạm vi. Vui lòng chọn đúng cơ sở gắn với lô hoặc đề xuất container trước khi tải chứng cứ.",
+          "Could not automatically detect the target facility. Please choose the exact facility associated with the lot or container proposal before uploading evidence.",
         ),
       );
     }
@@ -351,10 +360,15 @@ function PlaceHoldModalContent({
             <p className="text-xs text-ink-secondary">
               {traceId
                 ? `${text("Mã truy vết tham chiếu", "Reference Trace ID")}: ${traceId}`
-                : text(
-                    "Ghi nhận phong tỏa trên lô hàng hoặc container (bao gồm sau niêm phong).",
-                    "Issue a HOLD on the affected lot or container (including post-closure).",
-                  )}
+                : targetKind === "container"
+                  ? text(
+                      "Phong tỏa toàn bộ container đã chọn (bao gồm sau niêm phong); không hỗ trợ khóa một phần khối lượng.",
+                      "Issue a HOLD locking the entire selected container (including post-closure); partial-mass holds are not supported.",
+                    )
+                  : text(
+                      "Phong tỏa toàn bộ lô hàng đã chọn; không hỗ trợ khóa một phần khối lượng. Quản lý nhà máy sẽ xử lý cách ly và phản hồi.",
+                      "Issue a HOLD locking the entire selected lot; partial-mass holds are not supported. Mill Manager handles isolation and responses.",
+                    )}
             </p>
           </div>
         </div>
@@ -534,20 +548,25 @@ function PlaceHoldModalContent({
               />
               {evidenceFile &&
               !(targetKind === "container"
-                ? containerDetail.data?.container.facilityId
+                ? resolvedContainerFacilityId
                 : chosenLot?.facilityId) &&
               setup.data?.facilities?.length ? (
                 <label className="block space-y-1">
-                  <span className="text-[11px] text-ink-secondary">
-                    {text("Cơ sở lưu chứng cứ", "Evidence facility")}
+                  <span className="text-[11px] font-medium text-ink-secondary">
+                    {text("Cơ sở lưu chứng cứ (theo phạm vi đối tượng/proposal) *", "Evidence facility (must match target/proposal scope) *")}
                   </span>
                   <select
-                    value={
-                      facilityOverride || setup.data.facilities[0]?.id || ""
-                    }
+                    required
+                    value={facilityOverride}
                     onChange={(e) => setFacilityOverride(e.target.value)}
                     className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                   >
+                    <option value="">
+                      {text(
+                        "— Chọn đúng cơ sở của lô / đề xuất —",
+                        "— Select target / proposal facility —",
+                      )}
+                    </option>
                     {setup.data.facilities.map((f) => (
                       <option key={f.id} value={f.id}>
                         {f.name}
@@ -573,7 +592,20 @@ function PlaceHoldModalContent({
               </label>
             </div>
 
-            {localError && <Feedback error={new Error(localError)} />}
+            {localError && (
+              <Feedback
+                error={
+                  new Error(
+                    /facility|scope|403|forbidden/i.test(localError)
+                      ? text(
+                          `Sai phạm vi cơ sở hoặc thiếu quyền: chứng cứ phải được lưu tại đúng cơ sở của lô hoặc đề xuất container. (${localError})`,
+                          `Facility scope mismatch or unauthorized: evidence must belong to the facility of the target lot or container proposal. (${localError})`,
+                        )
+                      : localError,
+                  )
+                }
+              />
+            )}
             <ContainerCommandFeedback
               error={activeCmd.error}
               uncertain={activeCmd.uncertain}

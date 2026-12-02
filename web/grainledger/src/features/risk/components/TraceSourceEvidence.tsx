@@ -1,4 +1,5 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { useInfiniteQuery, useMutation } from "@tanstack/react-query";
 import { DownloadSimple, Flask, SealCheck, ArrowSquareOut } from "@phosphor-icons/react";
 import { Link } from "react-router-dom";
 import { labReportEndpoints, sampleEndpoints } from "@/api/compliance";
@@ -31,19 +32,61 @@ export function TraceSourceEvidence({
     ["lab.read", "lab.write"].includes(p),
   );
 
-  const samples = useQuery({
+  const samples = useInfiniteQuery({
     queryKey: ["trace-source-samples", sourceLotId],
-    queryFn: () =>
-      sampleEndpoints.getSamples({ sourceLotId, pageSize: 25 }),
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
+      sampleEndpoints.getSamples({ sourceLotId, page: pageParam, pageSize: 25 }),
+    getNextPageParam: (lastPage) =>
+      lastPage?.hasMore ? (lastPage.page ?? 1) + 1 : undefined,
     enabled: canReadSamples,
   });
 
-  const reports = useQuery({
+  const reports = useInfiniteQuery({
     queryKey: ["trace-source-lab-reports", sourceLotId],
-    queryFn: () =>
-      labReportEndpoints.getLabReports({ sourceLotId, pageSize: 25 }),
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
+      labReportEndpoints.getLabReports({ sourceLotId, page: pageParam, pageSize: 25 }),
+    getNextPageParam: (lastPage) =>
+      lastPage?.hasMore ? (lastPage.page ?? 1) + 1 : undefined,
     enabled: canReadLab,
   });
+
+  const sampleItems = useMemo(() => {
+    const pages = samples.data?.pages ?? [];
+    const seen = new Set<string>();
+    const list: typeof pages[number]["items"] = [];
+    for (const p of pages) {
+      for (const item of p.items ?? []) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          list.push(item);
+        }
+      }
+    }
+    return list;
+  }, [samples.data?.pages]);
+  const sampleTotalCount = (
+    samples.data?.pages.at(-1) as { totalCount?: number } | undefined
+  )?.totalCount;
+
+  const reportItems = useMemo(() => {
+    const pages = reports.data?.pages ?? [];
+    const seen = new Set<string>();
+    const list: typeof pages[number]["items"] = [];
+    for (const p of pages) {
+      for (const item of p.items ?? []) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          list.push(item);
+        }
+      }
+    }
+    return list;
+  }, [reports.data?.pages]);
+  const reportTotalCount = (
+    reports.data?.pages.at(-1) as { totalCount?: number } | undefined
+  )?.totalCount;
 
   const downloadFile = useMutation({
     mutationFn: async ({
@@ -85,53 +128,93 @@ export function TraceSourceEvidence({
 
       {samples.data && (
         <div className="space-y-1.5">
-          <p className="font-semibold text-ink-secondary">
-            {text("Mẫu đã thu", "Samples")} ({samples.data.items.length})
-          </p>
-          {samples.data.items.length === 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold text-ink-secondary">
+              {text("Mẫu đã thu", "Samples")} ({sampleItems.length}
+              {sampleTotalCount != null
+                ? `/${sampleTotalCount}`
+                : samples.hasNextPage
+                  ? "+"
+                  : ""}
+              )
+            </p>
+            {samples.hasNextPage && (
+              <span className="text-[11px] text-accent-warning">
+                {text("Còn thêm mẫu chưa hiển thị", "More samples available")}
+              </span>
+            )}
+          </div>
+          {sampleItems.length === 0 ? (
             <p className="text-ink-tertiary">
               {text("Chưa có mẫu nào gắn với lô nguồn này.", "No samples attached to this source lot.")}
             </p>
           ) : (
-            <ul className="space-y-1.5">
-              {samples.data.items.map((sample) => (
-                <li
-                  key={sample.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-tertiary/15 bg-surface-base px-2.5 py-2"
-                >
-                  <div>
-                    <span className="font-mono font-semibold text-ink-primary">
-                      {sample.code || sample.id}
-                    </span>
-                    {sample.sealCode && (
-                      <span className="ml-2 font-mono text-ink-secondary">
-                        Seal: {sample.sealCode}
+            <>
+              <ul className="space-y-1.5">
+                {sampleItems.map((sample) => (
+                  <li
+                    key={sample.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-tertiary/15 bg-surface-base px-2.5 py-2"
+                  >
+                    <div>
+                      <span className="font-mono font-semibold text-ink-primary">
+                        {sample.code || sample.id}
                       </span>
-                    )}
-                    <p className="text-[11px] text-ink-secondary">
-                      {new Date(sample.collectedAt).toLocaleString()} ·{" "}
-                      {text("Bàn giao", "Handovers")}: {sample.handoverCount}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ul>
+                      {sample.sealCode && (
+                        <span className="ml-2 font-mono text-ink-secondary">
+                          Seal: {sample.sealCode}
+                        </span>
+                      )}
+                      <p className="text-[11px] text-ink-secondary">
+                        {new Date(sample.collectedAt).toLocaleString()} ·{" "}
+                        {text("Bàn giao", "Handovers")}: {sample.handoverCount}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {samples.hasNextPage && (
+                <button
+                  type="button"
+                  disabled={samples.isFetchingNextPage}
+                  onClick={() => void samples.fetchNextPage()}
+                  className="inline-flex items-center rounded-lg border border-ink-tertiary/20 bg-surface-base px-3 py-1.5 text-[11px] font-semibold text-accent-primary hover:bg-surface-raised disabled:opacity-50"
+                >
+                  {samples.isFetchingNextPage
+                    ? text("Đang tải thêm mẫu…", "Loading more samples…")
+                    : text("Tải thêm mẫu", "Load more samples")}
+                </button>
+              )}
+            </>
           )}
         </div>
       )}
 
       {reports.data && (
         <div className="space-y-2">
-          <p className="font-semibold text-ink-secondary">
-            {text("Phiếu kết quả lab", "Laboratory reports")} ({reports.data.items.length})
-          </p>
-          {reports.data.items.length === 0 ? (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold text-ink-secondary">
+              {text("Phiếu kết quả lab", "Laboratory reports")} ({reportItems.length}
+              {reportTotalCount != null
+                ? `/${reportTotalCount}`
+                : reports.hasNextPage
+                  ? "+"
+                  : ""}
+              )
+            </p>
+            {reports.hasNextPage && (
+              <span className="text-[11px] text-accent-warning">
+                {text("Còn thêm phiếu kết quả chưa hiển thị", "More lab reports available")}
+              </span>
+            )}
+          </div>
+          {reportItems.length === 0 ? (
             <p className="text-ink-tertiary">
               {text("Chưa có phiếu kiểm nghiệm nào cho lô nguồn này.", "No lab reports linked to this source lot.")}
             </p>
           ) : (
             <div className="space-y-2">
-              {reports.data.items.map((report) => {
+              {reportItems.map((report) => {
                 const confirmed =
                   report.confirmedAt != null || report.status === "CONFIRMED";
                 return (
@@ -223,6 +306,18 @@ export function TraceSourceEvidence({
                   </div>
                 );
               })}
+              {reports.hasNextPage && (
+                <button
+                  type="button"
+                  disabled={reports.isFetchingNextPage}
+                  onClick={() => void reports.fetchNextPage()}
+                  className="inline-flex items-center rounded-lg border border-ink-tertiary/20 bg-surface-base px-3 py-1.5 text-[11px] font-semibold text-accent-primary hover:bg-surface-raised disabled:opacity-50"
+                >
+                  {reports.isFetchingNextPage
+                    ? text("Đang tải thêm phiếu lab…", "Loading more lab reports…")
+                    : text("Tải thêm phiếu lab", "Load more lab reports")}
+                </button>
+              )}
             </div>
           )}
         </div>

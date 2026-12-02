@@ -549,6 +549,9 @@ describe("Export workspaces", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Chi tiết đơn hàng",
     });
+    expect(
+      within(dialog).getAllByRole("heading", { name: "Chi tiết đơn hàng" }),
+    ).toHaveLength(1);
     await waitFor(() =>
       expect(exportEndpoints.getOrderResource).toHaveBeenCalledWith("second"),
     );
@@ -557,6 +560,19 @@ describe("Export workspaces", () => {
         .getByRole("link", { name: "Quản lý container" })
         .getAttribute("href"),
     ).toBe("/export/containers?order=second");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sửa đơn hàng" }));
+    const maintenanceDialog = await screen.findByRole("dialog", {
+      name: "Sửa đơn hàng",
+    });
+    expect(
+      within(maintenanceDialog).getByRole("heading", { name: "Sửa đơn hàng" }),
+    ).toBeTruthy();
+    fireEvent.click(
+      within(maintenanceDialog).getByRole("button", { name: "Đóng" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Sửa đơn hàng" })).toBeNull(),
+    );
     fireEvent.click(within(dialog).getByRole("link", { name: "Quản lý container" }));
     const dispatch = await screen.findByRole("dialog", { name: "Điều phối container" });
     await within(dispatch).findByRole("heading", { name: "CT-LOAD" });

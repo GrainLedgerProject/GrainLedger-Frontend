@@ -5,7 +5,15 @@ export function localizeAuthError(
 ): string {
   const raw = error instanceof Error ? error.message : "";
   if (!raw) return fallback;
-  if (language.startsWith("en")) return raw;
+  if (language.startsWith("en")) {
+    if (raw === "Tài khoản hoặc mật khẩu không đúng") {
+      return "Invalid email or password.";
+    }
+    if (/^Lỗi máy chủ \((\d+)\)$/.test(raw)) {
+      return raw.replace(/^Lỗi máy chủ/, "Server error");
+    }
+    return raw;
+  }
 
   if (/smtp|mail server|email service|email delivery|unable to send email|failed to send.*email|not configured/i.test(raw)) {
     return "Dịch vụ gửi email (SMTP) chưa được cấu hình hoặc tạm thời không khả dụng. Vui lòng liên hệ quản trị viên.";

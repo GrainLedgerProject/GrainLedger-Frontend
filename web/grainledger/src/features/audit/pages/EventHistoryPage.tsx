@@ -40,6 +40,16 @@ export const EventHistoryPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { t, i18n } = useTranslation();
   const text = useWorkflowText();
+  const isEn = i18n.language.startsWith("en");
+  const formatEventTimestamp = (iso: string) =>
+    new Intl.DateTimeFormat(isEn ? "en-GB" : "vi-VN", {
+      day: "2-digit",
+      month: isEn ? "short" : "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    }).format(new Date(iso));
   const user = useAuthStore((s) => s.user);
   const canViewLedgerAudit = user?.role !== "MILL_ADMIN";
   const entityFilterId = React.useId();
@@ -627,9 +637,7 @@ export const EventHistoryPage: React.FC = () => {
                         className="hover:bg-surface-raised/60 transition-colors"
                       >
                         <td className="py-3.5 px-4 font-mono text-ink-secondary whitespace-nowrap">
-                          {new Date(item.timestamp).toLocaleString(
-                            i18n.language.startsWith("en") ? "en-US" : "vi-VN",
-                          )}
+                          {formatEventTimestamp(item.timestamp)}
                         </td>
                         <td className="py-3.5 px-4 font-semibold text-ink-primary">
                           {item.category}
@@ -996,13 +1004,7 @@ export const EventHistoryPage: React.FC = () => {
                         <td className="py-3.5 px-4 text-ink-secondary whitespace-nowrap">
                           <div className="flex items-center gap-1.5 font-mono text-xs">
                             <Calendar size={13} className="text-ink-tertiary" />
-                            <span>
-                              {new Date(evt.timestamp).toLocaleString(
-                                i18n.language.startsWith("en")
-                                  ? "en-US"
-                                  : "vi-VN",
-                              )}
-                            </span>
+                            <span>{formatEventTimestamp(evt.timestamp)}</span>
                           </div>
                         </td>
                         <td className="py-3.5 px-4">

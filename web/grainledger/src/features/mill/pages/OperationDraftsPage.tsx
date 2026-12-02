@@ -1162,6 +1162,9 @@ export function OperationDraftsPage() {
                 void client.invalidateQueries({
                   queryKey: ["operation-variance"],
                 });
+                void client.invalidateQueries({
+                  queryKey: ["export-assessment"],
+                });
               }}
             />
           )}

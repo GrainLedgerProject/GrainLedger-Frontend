@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowsClockwise,
@@ -66,16 +66,61 @@ export function ContainerTracePage() {
   );
   const canBrowseOrders = Boolean(user?.permissions.includes("export-orders.read"));
   const [pickerOrderId, setPickerOrderId] = useState("");
-  const orderPicker = useQuery({
-    queryKey: ["container-trace-orders", user?.id, user?.organizationId],
-    queryFn: () => exportEndpoints.getOrders({ page: 1, pageSize: 30 }),
+  const [orderSearch, setOrderSearch] = useState("");
+  const trimmedOrderSearch = orderSearch.trim();
+  const orderPicker = useInfiniteQuery({
+    queryKey: ["container-trace-orders", user?.id, user?.organizationId, trimmedOrderSearch],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
+      exportEndpoints.getOrders({
+        page: pageParam,
+        pageSize: 30,
+        ...(trimmedOrderSearch ? { q: trimmedOrderSearch } : {}),
+      }),
+    getNextPageParam: (lastPage) =>
+      lastPage?.hasMore ? (lastPage.page ?? 1) + 1 : undefined,
     enabled: Boolean(allowed && canBrowseOrders),
   });
-  const containerPicker = useQuery({
+  const pickerOrders = useMemo(() => {
+    const pages = orderPicker.data?.pages ?? [];
+    const seen = new Set<string>();
+    const merged: typeof pages[number]["items"] = [];
+    for (const p of pages) {
+      for (const item of p.items ?? []) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          merged.push(item);
+        }
+      }
+    }
+    return merged;
+  }, [orderPicker.data?.pages]);
+  const totalPickerOrders = orderPicker.data?.pages.at(-1)?.totalCount;
+
+  const containerPicker = useInfiniteQuery({
     queryKey: ["container-trace-order-containers", pickerOrderId],
-    queryFn: () => exportEndpoints.getContainers(pickerOrderId, { page: 1, pageSize: 50 }),
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
+      exportEndpoints.getContainers(pickerOrderId, { page: pageParam, pageSize: 50 }),
+    getNextPageParam: (lastPage) =>
+      lastPage?.hasMore ? (lastPage.page ?? 1) + 1 : undefined,
     enabled: Boolean(allowed && canBrowseOrders && pickerOrderId),
   });
+  const pickerContainers = useMemo(() => {
+    const pages = containerPicker.data?.pages ?? [];
+    const seen = new Set<string>();
+    const merged: typeof pages[number]["items"] = [];
+    for (const p of pages) {
+      for (const item of p.items ?? []) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          merged.push(item);
+        }
+      }
+    }
+    return merged;
+  }, [containerPicker.data?.pages]);
+  const totalPickerContainers = containerPicker.data?.pages.at(-1)?.totalCount;
 
   const [input, setInput] = useState(containerId);
   const [prevContainerId, setPrevContainerId] = useState(containerId);
@@ -534,56 +579,119 @@ export function ContainerTracePage() {
             </div>
 
             <div className="p-4 sm:p-5 space-y-3">
-              {canBrowseOrders && (orderPicker.data?.items?.length ?? 0) > 0 && (
-                <div className="grid gap-3 sm:grid-cols-2 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 dark:bg-surface-overlay/20">
-                  <label className="block text-xs font-semibold text-ink-secondary">
-                    <span>{text("Chọn nhanh theo đơn xuất khẩu", "Quick pick by export order")}</span>
-                    <select
-                      value={pickerOrderId}
-                      onChange={(e) => setPickerOrderId(e.target.value)}
-                      className="mt-1 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
-                    >
-                      <option value="">
-                        {text("-- Chọn đơn xuất khẩu --", "-- Select export order --")}
-                      </option>
-                      {orderPicker.data?.items.map((ord) => (
-                        <option key={ord.id} value={ord.id}>
-                          {ord.code} · {ord.requiredMassKg} kg ({ord.shippingFrom} → {ord.shippingTo})
+              {canBrowseOrders && (pickerOrders.length > 0 || Boolean(trimmedOrderSearch)) && (
+                <div className="space-y-3 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 dark:bg-surface-overlay/20">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs font-semibold text-ink-secondary">
+                        <label htmlFor="trace-order-picker">
+                          {text("Chọn nhanh theo đơn xuất khẩu", "Quick pick by export order")}
+                        </label>
+                        <span className="font-mono text-[11px] font-normal text-ink-tertiary">
+                          {pickerOrders.length}
+                          {totalPickerOrders != null
+                            ? ` / ${totalPickerOrders}`
+                            : orderPicker.hasNextPage
+                              ? "+"
+                              : ""}
+                        </span>
+                      </div>
+                      <input
+                        type="search"
+                        aria-label={text("Tìm mã đơn xuất khẩu", "Search export orders")}
+                        value={orderSearch}
+                        onChange={(e) => setOrderSearch(e.target.value)}
+                        placeholder={text("Tìm mã đơn...", "Filter order code...")}
+                        className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-1.5 text-xs text-ink-primary dark:bg-surface-raised"
+                      />
+                      <select
+                        id="trace-order-picker"
+                        value={pickerOrderId}
+                        onChange={(e) => setPickerOrderId(e.target.value)}
+                        className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
+                      >
+                        <option value="">
+                          {text("-- Chọn đơn xuất khẩu --", "-- Select export order --")}
                         </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="block text-xs font-semibold text-ink-secondary">
-                    <span>{text("Chọn container theo mã", "Pick container by code")}</span>
-                    <select
-                      disabled={!pickerOrderId || containerPicker.isPending}
-                      value={
-                        containerPicker.data?.items.some((c) => c.id === input) ? input : ""
-                      }
-                      onChange={(e) => {
-                        const selectedId = e.target.value;
-                        if (!selectedId) return;
-                        setInput(selectedId);
-                        setAncestryLotsPage(1);
-                        setAncestryEdgesPage(1);
-                        setParams({ container: selectedId });
-                      }}
-                      className="mt-1 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
-                    >
-                      <option value="">
-                        {!pickerOrderId
-                          ? text("-- Chọn đơn trước --", "-- Select order first --")
-                          : containerPicker.isPending
-                            ? text("Đang tải container…", "Loading containers…")
-                            : text("-- Chọn container để truy vết --", "-- Select container to trace --")}
-                      </option>
-                      {containerPicker.data?.items.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.internalCode} · {c.status} · {c.targetMassKg} kg
+                        {pickerOrders.map((ord) => (
+                          <option key={ord.id} value={ord.id}>
+                            {ord.code} · {ord.requiredMassKg} kg ({ord.shippingFrom} → {ord.shippingTo})
+                          </option>
+                        ))}
+                      </select>
+                      {orderPicker.hasNextPage && (
+                        <button
+                          type="button"
+                          disabled={orderPicker.isFetchingNextPage}
+                          onClick={() => void orderPicker.fetchNextPage()}
+                          className="text-[11px] font-semibold text-accent-primary hover:underline disabled:opacity-50"
+                        >
+                          {orderPicker.isFetchingNextPage
+                            ? text("Đang tải thêm đơn…", "Loading more orders…")
+                            : text("Tải thêm đơn hàng", "Load more orders")}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs font-semibold text-ink-secondary">
+                        <label htmlFor="trace-container-picker">
+                          {text("Chọn container theo mã", "Pick container by code")}
+                        </label>
+                        {pickerOrderId && (
+                          <span className="font-mono text-[11px] font-normal text-ink-tertiary">
+                            {pickerContainers.length}
+                            {totalPickerContainers != null
+                              ? ` / ${totalPickerContainers}`
+                              : containerPicker.hasNextPage
+                                ? "+"
+                                : ""}
+                          </span>
+                        )}
+                      </div>
+                      <select
+                        id="trace-container-picker"
+                        disabled={!pickerOrderId || containerPicker.isPending}
+                        value={
+                          pickerContainers.some((c) => c.id === input) ? input : ""
+                        }
+                        onChange={(e) => {
+                          const selectedId = e.target.value;
+                          if (!selectedId) return;
+                          setInput(selectedId);
+                          setAncestryLotsPage(1);
+                          setAncestryEdgesPage(1);
+                          setParams({ container: selectedId });
+                        }}
+                        className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
+                      >
+                        <option value="">
+                          {!pickerOrderId
+                            ? text("-- Chọn đơn trước --", "-- Select order first --")
+                            : containerPicker.isPending
+                              ? text("Đang tải container…", "Loading containers…")
+                              : text("-- Chọn container để truy vết --", "-- Select container to trace --")}
                         </option>
-                      ))}
-                    </select>
-                  </label>
+                        {pickerContainers.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.internalCode} · {c.status} · {c.targetMassKg} kg
+                          </option>
+                        ))}
+                      </select>
+                      {containerPicker.hasNextPage && (
+                        <button
+                          type="button"
+                          disabled={containerPicker.isFetchingNextPage}
+                          onClick={() => void containerPicker.fetchNextPage()}
+                          className="text-[11px] font-semibold text-accent-primary hover:underline disabled:opacity-50"
+                        >
+                          {containerPicker.isFetchingNextPage
+                            ? text("Đang tải thêm container…", "Loading more containers…")
+                            : text("Tải thêm container", "Load more containers")}
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
 

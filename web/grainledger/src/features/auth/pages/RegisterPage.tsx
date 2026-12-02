@@ -171,7 +171,7 @@ export function RegisterPage() {
         className="w-full max-w-4xl bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 rounded-xl shadow-lg overflow-hidden grid grid-cols-1 md:grid-cols-12"
       >
         {/* Left Brand Panel */}
-        <div className="md:col-span-5 bg-surface-raised dark:bg-surface-overlay p-6 sm:p-8 flex flex-col justify-between border-b md:border-b-0 md:border-r border-ink-tertiary/20 space-y-6">
+        <div className="order-2 md:order-1 md:col-span-5 bg-surface-raised dark:bg-surface-overlay p-6 sm:p-8 flex flex-col justify-between border-t md:border-t-0 md:border-r border-ink-tertiary/20 space-y-6">
           <div className="space-y-4">
             <div className="flex items-center justify-center">
               <img src="/icons.svg" alt="GrainLedger" />
@@ -247,7 +247,7 @@ export function RegisterPage() {
         </div>
 
         {/* Right Form Panel */}
-        <div className="md:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
+        <div className="order-1 md:order-2 md:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
           <div className="space-y-2 mb-6">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-accent-primary">

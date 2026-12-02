@@ -561,8 +561,35 @@ export function ResidueRiskPage() {
                               size="sm"
                             />
                             {tgt.errorCode && (
-                              <span className="ml-1.5 font-mono text-[10px] text-accent-danger">
-                                ({tgt.errorCode})
+                              <span
+                                className="ml-1.5 text-[11px] text-accent-danger"
+                                title={tgt.errorCode}
+                              >
+                                —{" "}
+                                {/MISSING_PROFILE/i.test(tgt.errorCode)
+                                  ? text(
+                                      "Thiếu hồ sơ dư lượng hiệu lực",
+                                      "Missing active residue profile",
+                                    )
+                                  : /LEGAL_DATA_NOT_APPROVED/i.test(tgt.errorCode)
+                                    ? text(
+                                        "Chưa có dữ liệu pháp lý MRL được duyệt",
+                                        "MRL legal data not approved",
+                                      )
+                                    : /INTERPRETATION_POLICY_NOT_APPROVED/i.test(tgt.errorCode)
+                                      ? text(
+                                          "Thiếu chính sách biên an toàn hiệu lực",
+                                          "Safety margin policy not approved",
+                                        )
+                                      : /COVERAGE_POLICY_NOT_APPROVED/i.test(tgt.errorCode)
+                                        ? text(
+                                            "Chưa đủ hoạt chất theo chính sách bao phủ",
+                                            "Coverage policy not satisfied",
+                                          )
+                                        : tgt.errorCode}{" "}
+                                <code className="font-mono text-[10px] opacity-75">
+                                  ({tgt.errorCode})
+                                </code>
                               </span>
                             )}
                           </td>

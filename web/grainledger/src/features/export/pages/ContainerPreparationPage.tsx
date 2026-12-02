@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -23,6 +23,7 @@ import {
 import { ledgerEndpoints, type SetupApiResponse } from "@/api/ledger";
 import { pageItems } from "@/api/query";
 import { useAuthStore } from "@/app/store/authStore";
+import { confirmAction } from "@/app/store/feedbackStore";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Feedback } from "@/shared/ui/Workflow";
@@ -37,12 +38,20 @@ import {
   ExportStat,
 } from "../components/ExportWorkspaceUI";
 import { useContainerCommand } from "../hooks/useContainerCommand";
-import { containerStatus, massLabel, sumMass } from "../model/exportPresentation";
+import {
+  containerStatus,
+  massLabel,
+  sumMass,
+} from "../model/exportPresentation";
 import { exportPaths } from "../paths";
 
 const pageSize = 25;
 const massPattern = String.raw`[0-9]{1,14}(\.[0-9]{1,6})?`;
-const blankLine = (): PreparationLine => ({ lotId: "", locationId: "", quantityKg: "" });
+const blankLine = (): PreparationLine => ({
+  lotId: "",
+  locationId: "",
+  quantityKg: "",
+});
 
 const inputClass =
   "w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
@@ -75,7 +84,8 @@ export function ContainerPreparationPage() {
 
   const lookups = useQuery({
     queryKey: ["container-preparation-lookups", user?.id],
-    queryFn: async () => (await ledgerEndpoints.getLookups()) as SetupApiResponse,
+    queryFn: async () =>
+      (await ledgerEndpoints.getLookups()) as SetupApiResponse,
     enabled: Boolean(canWrite),
   });
 
@@ -104,7 +114,10 @@ export function ContainerPreparationPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {canAccessExportContainers && (
-              <Link to={exportPaths.containers} className={secondaryButtonClass}>
+              <Link
+                to={exportPaths.containers}
+                className={secondaryButtonClass}
+              >
                 <Truck size={15} aria-hidden="true" />
                 <span>{text("Container xuất khẩu", "Export containers")}</span>
               </Link>
@@ -172,7 +185,9 @@ export function ContainerPreparationPage() {
           onSaved={async (id) => {
             setSelected(id);
             setCreateOpen(false);
-            await cache.invalidateQueries({ queryKey: ["container-preparation"] });
+            await cache.invalidateQueries({
+              queryKey: ["container-preparation"],
+            });
           }}
         />
       )}
@@ -192,7 +207,10 @@ export function ContainerPreparationPage() {
               setSearch(value);
               setPage(1);
             }}
-            placeholder={text("Nhập mã container...", "Search container code...")}
+            placeholder={text(
+              "Nhập mã container...",
+              "Search container code...",
+            )}
           />
 
           <Feedback error={list.error} />
@@ -200,7 +218,10 @@ export function ContainerPreparationPage() {
           {list.isPending ? (
             <div className="flex justify-center py-10">
               <GrainLoader
-                label={text("Đang tải danh sách chuẩn bị...", "Loading preparations...")}
+                label={text(
+                  "Đang tải danh sách chuẩn bị...",
+                  "Loading preparations...",
+                )}
               />
             </div>
           ) : items.length === 0 ? (
@@ -221,7 +242,9 @@ export function ContainerPreparationPage() {
                     className={primaryButtonClass}
                   >
                     <Plus size={15} weight="bold" aria-hidden="true" />
-                    <span>{text("Tạo bản chuẩn bị", "Create preparation")}</span>
+                    <span>
+                      {text("Tạo bản chuẩn bị", "Create preparation")}
+                    </span>
                   </button>
                 ) : undefined
               }
@@ -352,7 +375,11 @@ function CreatePreparation({
         "Enter the internal code, loading facility, and initial target mass.",
       )}
       actions={
-        <button type="button" onClick={onClose} className={secondaryButtonClass}>
+        <button
+          type="button"
+          onClick={onClose}
+          className={secondaryButtonClass}
+        >
           <X size={14} aria-hidden="true" />
           <span>{text("Đóng", "Close")}</span>
         </button>
@@ -399,7 +426,9 @@ function CreatePreparation({
                 onChange={(event) => setFacility(event.target.value)}
                 className={`${inputClass} mt-1`}
               >
-                <option value="">{text("Chọn cơ sở", "Select facility")}</option>
+                <option value="">
+                  {text("Chọn cơ sở", "Select facility")}
+                </option>
                 {lookups?.facilities?.map((item) => (
                   <option value={item.id} key={item.id}>
                     {item.name}
@@ -461,7 +490,13 @@ type PreparationCommand =
       body: Omit<Parameters<typeof preparation.saveDraft>[1], "requestId">;
     };
 
-function PreparationDetail({ id, canWrite }: { id: string; canWrite: boolean }) {
+function PreparationDetail({
+  id,
+  canWrite,
+}: {
+  id: string;
+  canWrite: boolean;
+}) {
   const text = useWorkflowText();
   const locale: "vi" | "en" = text("vi", "en") === "en" ? "en" : "vi";
   const cache = useQueryClient();
@@ -491,12 +526,27 @@ function PreparationDetail({ id, canWrite }: { id: string; canWrite: boolean }) 
     refetchOnReconnect: false,
   });
 
+  const lastSubmittedActionRef = useRef<PreparationCommand["action"] | null>(
+    null,
+  );
+  const [metadataSavedNonce, setMetadataSavedNonce] = useState(0);
+  const [draftSavedNonce, setDraftSavedNonce] = useState(0);
+
   const command = useContainerCommand<PreparationCommand>(
-    (requestId, input) =>
-      input.action === "metadata"
+    (requestId, input) => {
+      lastSubmittedActionRef.current = input.action;
+      return input.action === "metadata"
         ? preparation.updateMetadata(id, { ...input.body, requestId })
-        : preparation.saveDraft(id, { ...input.body, requestId }),
+        : preparation.saveDraft(id, { ...input.body, requestId });
+    },
     async () => {
+      const action = lastSubmittedActionRef.current;
+      lastSubmittedActionRef.current = null;
+      if (action === "metadata") {
+        setMetadataSavedNonce((n) => n + 1);
+      } else if (action === "draft") {
+        setDraftSavedNonce((n) => n + 1);
+      }
       setCheckKey(null);
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["container-preparation"] }),
@@ -552,7 +602,9 @@ function PreparationDetail({ id, canWrite }: { id: string; canWrite: boolean }) 
 
         {current.isPending && (
           <div className="flex justify-center py-8">
-            <GrainLoader label={text("Đang tải chi tiết...", "Loading detail...")} />
+            <GrainLoader
+              label={text("Đang tải chi tiết...", "Loading detail...")}
+            />
           </div>
         )}
 
@@ -595,9 +647,11 @@ function PreparationDetail({ id, canWrite }: { id: string; canWrite: boolean }) 
 
             {canWrite && (
               <PreparationForms
-                key={data.version}
+                key={data.id}
                 data={data}
                 disabled={blocked}
+                metadataSavedNonce={metadataSavedNonce}
+                draftSavedNonce={draftSavedNonce}
                 submit={command.submit}
               />
             )}
@@ -639,7 +693,10 @@ function PreparationDetail({ id, canWrite }: { id: string; canWrite: boolean }) 
 
               {data.drafts.length === 0 ? (
                 <p className="rounded-xl border border-dashed border-ink-tertiary/20 py-4 text-center text-xs text-ink-secondary">
-                  {text("Chưa có bản nháp xếp hàng nào.", "No loading drafts saved yet.")}
+                  {text(
+                    "Chưa có bản nháp xếp hàng nào.",
+                    "No loading drafts saved yet.",
+                  )}
                 </p>
               ) : (
                 <ul className="space-y-2">
@@ -701,8 +758,14 @@ function PreparationDetail({ id, canWrite }: { id: string; canWrite: boolean }) 
                       )}
                       <span>
                         {check.data.scope === "CLOSURE"
-                          ? text("Kết quả kiểm tra trước đóng niêm", "Pre-closure check result")
-                          : text("Kết quả kiểm tra bản nháp", "Draft check result")}
+                          ? text(
+                              "Kết quả kiểm tra trước đóng niêm",
+                              "Pre-closure check result",
+                            )
+                          : text(
+                              "Kết quả kiểm tra bản nháp",
+                              "Draft check result",
+                            )}
                       </span>
                     </div>
                     <StatusBadge
@@ -718,7 +781,9 @@ function PreparationDetail({ id, canWrite }: { id: string; canWrite: boolean }) 
                   {check.data.findings.length > 0 && (
                     <ul className="list-disc space-y-1 ps-5 text-ink-primary">
                       {check.data.findings.map((finding, index) => (
-                        <li key={`${finding.code}-${index}`}>{finding.message}</li>
+                        <li key={`${finding.code}-${index}`}>
+                          {finding.message}
+                        </li>
                       ))}
                     </ul>
                   )}
@@ -785,20 +850,69 @@ function PreparationDetail({ id, canWrite }: { id: string; canWrite: boolean }) 
 function PreparationForms({
   data,
   disabled,
+  metadataSavedNonce,
+  draftSavedNonce,
   submit,
 }: {
   data: ContainerPreparation;
   disabled: boolean;
+  metadataSavedNonce: number;
+  draftSavedNonce: number;
   submit: (input: PreparationCommand) => void;
 }) {
   const text = useWorkflowText();
   const [number, setNumber] = useState(data.containerNumber ?? "");
   const [seal, setSeal] = useState(data.sealNumber ?? "");
+  const [metadataDirty, setMetadataDirty] = useState(false);
   const [draftId, setDraftId] = useState<string>(() => crypto.randomUUID());
   const [loadedAt, setLoadedAt] = useState("");
   const [lines, setLines] = useState<PreparationLine[]>([blankLine()]);
   const [draftOpen, setDraftOpen] = useState(false);
+  const [draftDirty, setDraftDirty] = useState(false);
   const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    if (!metadataDirty) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setNumber(data.containerNumber ?? "");
+      setSeal(data.sealNumber ?? "");
+    }
+  }, [data.containerNumber, data.sealNumber, metadataDirty]);
+
+  useEffect(() => {
+    if (metadataSavedNonce === 0) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setMetadataDirty(false);
+    setNumber(data.containerNumber ?? "");
+    setSeal(data.sealNumber ?? "");
+  }, [metadataSavedNonce, data.containerNumber, data.sealNumber]);
+
+  useEffect(() => {
+    if (draftSavedNonce === 0) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setDraftDirty(false);
+    setDraftOpen(false);
+    setDraftId(crypto.randomUUID());
+    setLoadedAt("");
+    setLines([blankLine()]);
+  }, [draftSavedNonce]);
+
+  const confirmDiscardDraft = async () => {
+    if (!draftOpen || !draftDirty) return true;
+    return confirmAction({
+      title: text(
+        "Bỏ thay đổi bản nháp chưa lưu?",
+        "Discard unsaved draft changes?",
+      ),
+      description: text(
+        "Bạn có dữ liệu xếp hàng chưa lưu trong bản nháp hiện tại.",
+        "You have unsaved loading entries in the current draft.",
+      ),
+      confirmLabel: text("Bỏ thay đổi", "Discard changes"),
+      cancelLabel: text("Tiếp tục sửa", "Keep editing"),
+      variant: "danger",
+    });
+  };
 
   const lots = useQuery({
     queryKey: ["preparation-load-positions", data.facilityId, search],
@@ -837,14 +951,51 @@ function PreparationForms({
 
   const positionKey = (line: PreparationLine) =>
     line.lotId && line.locationId ? `${line.lotId}:${line.locationId}` : "";
-  const changeLine = (index: number, values: Partial<PreparationLine>) =>
+  const positionKeyCounts = new Map<string, number>();
+  for (const line of lines) {
+    const key = positionKey(line);
+    if (key) {
+      positionKeyCounts.set(key, (positionKeyCounts.get(key) ?? 0) + 1);
+    }
+  }
+  const duplicateKeys = new Set(
+    Array.from(positionKeyCounts.entries())
+      .filter(([, count]) => count > 1)
+      .map(([key]) => key),
+  );
+  const hasDuplicatePositions = duplicateKeys.size > 0;
+  const hasMissingPosition = lines.some((line) => !positionKey(line));
+  const hasInvalidQuantity = lines.some(
+    (line) => !/[1-9]/.test(line.quantityKg),
+  );
+  const draftDisabledReason = hasDuplicatePositions
+    ? text(
+        "Có lô & vị trí bị chọn trùng giữa các dòng. Vui lòng chọn vị trí khác hoặc gộp khối lượng vào một dòng.",
+        "Duplicate lot & location selected across lines. Choose a distinct position or combine quantities into one line.",
+      )
+    : hasMissingPosition
+      ? text(
+          "Vui lòng chọn lô và vị trí cho tất cả các dòng.",
+          "Please select a lot and location for every line.",
+        )
+      : hasInvalidQuantity
+        ? text(
+            "Khối lượng mỗi dòng phải lớn hơn 0.",
+            "Every line must have a mass greater than 0.",
+          )
+        : "";
+
+  const changeLine = (index: number, values: Partial<PreparationLine>) => {
+    setDraftDirty(true);
     setLines((prev) =>
       prev.map((line, i) => (index === i ? { ...line, ...values } : line)),
     );
+  };
 
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (new Set(lines.map(positionKey)).size !== lines.length) return;
+    if (hasDuplicatePositions || hasMissingPosition || hasInvalidQuantity)
+      return;
     submit({
       action: "draft",
       body: {
@@ -880,14 +1031,20 @@ function PreparationForms({
       >
         <fieldset className="grid gap-3 sm:grid-cols-2" disabled={disabled}>
           <legend className="mb-2 text-xs font-semibold text-ink-primary">
-            {text("Thông tin container & niêm phong", "Container & seal metadata")}
+            {text(
+              "Thông tin container & niêm phong",
+              "Container & seal metadata",
+            )}
           </legend>
           <div>
             <label className={labelClass}>
               {text("Số container", "Container number")}
               <input
                 value={number}
-                onChange={(event) => setNumber(event.target.value)}
+                onChange={(event) => {
+                  setMetadataDirty(true);
+                  setNumber(event.target.value);
+                }}
                 placeholder="VD: MSCU1234567"
                 className={`${inputClass} mt-1 font-mono`}
               />
@@ -898,7 +1055,10 @@ function PreparationForms({
               {text("Số chì niêm phong", "Seal number")}
               <input
                 value={seal}
-                onChange={(event) => setSeal(event.target.value)}
+                onChange={(event) => {
+                  setMetadataDirty(true);
+                  setSeal(event.target.value);
+                }}
                 placeholder="VD: SEAL-VN-001"
                 className={`${inputClass} mt-1 font-mono`}
               />
@@ -920,10 +1080,14 @@ function PreparationForms({
               type="button"
               disabled={disabled}
               onClick={() => {
-                setDraftId(crypto.randomUUID());
-                setLoadedAt("");
-                setLines([blankLine()]);
-                setDraftOpen(true);
+                void confirmDiscardDraft().then((ok) => {
+                  if (!ok) return;
+                  setDraftId(crypto.randomUUID());
+                  setLoadedAt("");
+                  setLines([blankLine()]);
+                  setDraftDirty(false);
+                  setDraftOpen(true);
+                });
               }}
               className={primaryButtonClass}
             >
@@ -937,15 +1101,21 @@ function PreparationForms({
                 key={draft.id}
                 disabled={disabled}
                 onClick={() => {
-                  const date = new Date(draft.loadedAt);
-                  setDraftId(draft.id);
-                  setLoadedAt(
-                    new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
-                      .toISOString()
-                      .slice(0, 19),
-                  );
-                  setLines(draft.lines);
-                  setDraftOpen(true);
+                  void confirmDiscardDraft().then((ok) => {
+                    if (!ok) return;
+                    const date = new Date(draft.loadedAt);
+                    setDraftId(draft.id);
+                    setLoadedAt(
+                      new Date(
+                        date.getTime() - date.getTimezoneOffset() * 60_000,
+                      )
+                        .toISOString()
+                        .slice(0, 19),
+                    );
+                    setLines(draft.lines);
+                    setDraftDirty(false);
+                    setDraftOpen(true);
+                  });
                 }}
                 className={secondaryButtonClass}
               >
@@ -969,7 +1139,13 @@ function PreparationForms({
                   </legend>
                   <button
                     type="button"
-                    onClick={() => setDraftOpen(false)}
+                    onClick={() => {
+                      void confirmDiscardDraft().then((ok) => {
+                        if (!ok) return;
+                        setDraftDirty(false);
+                        setDraftOpen(false);
+                      });
+                    }}
                     className="text-xs font-semibold text-ink-secondary hover:text-ink-primary"
                   >
                     {text("Thu gọn", "Collapse")}
@@ -985,7 +1161,10 @@ function PreparationForms({
                         step="1"
                         required
                         value={loadedAt}
-                        onChange={(event) => setLoadedAt(event.target.value)}
+                        onChange={(event) => {
+                          setDraftDirty(true);
+                          setLoadedAt(event.target.value);
+                        }}
                         className={`${inputClass} mt-1`}
                       />
                     </label>
@@ -999,7 +1178,10 @@ function PreparationForms({
                             type="search"
                             value={search}
                             onChange={(event) => setSearch(event.target.value)}
-                            placeholder={text("Nhập mã lô...", "Filter lot code...")}
+                            placeholder={text(
+                              "Nhập mã lô...",
+                              "Filter lot code...",
+                            )}
                             className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 text-xs text-ink-primary dark:bg-surface-raised"
                           />
                         </ExportIconField>
@@ -1011,113 +1193,179 @@ function PreparationForms({
                 <Feedback error={lots.error} pending={lots.isFetching} />
 
                 <div className="space-y-2.5">
-                  {lines.map((line, index) => (
-                    <div
-                      key={index}
-                      className="grid gap-3 rounded-xl border border-ink-tertiary/15 bg-surface-base p-3 sm:grid-cols-[2fr_1fr_auto]"
-                    >
-                      <div>
-                        <label className={labelClass}>
-                          {text("Lô và vị trí", "Lot and location")}
-                          <select
-                            value={positionKey(line)}
-                            required
-                            onChange={(event) => {
-                              const position = positions.find(
-                                (item) => positionKey(item) === event.target.value,
-                              );
-                              if (position) {
-                                changeLine(index, {
-                                  lotId: position.lotId,
-                                  locationId: position.locationId,
-                                  poolRevision:
-                                    position.poolRevision != null
-                                      ? String(position.poolRevision)
-                                      : undefined,
-                                });
-                              } else {
-                                changeLine(index, blankLine());
-                              }
-                            }}
-                            className="mt-1 min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
-                          >
-                            <option value="">
-                              {text("Chọn vị trí tồn kho", "Select a stock position")}
-                            </option>
-                            {line.lotId &&
-                              !positions.some(
-                                (item) => positionKey(item) === positionKey(line),
-                              ) && (
-                                <option value={positionKey(line)}>
-                                  {line.lotId} · {line.locationId}
-                                </option>
-                              )}
-                            {positions.map((item) => (
-                              <option
-                                key={positionKey(item)}
-                                value={positionKey(item)}
-                              >
-                                {item.code} · {item.locationId} · {item.availableKg} kg
+                  {lines.map((line, index) => {
+                    const currentKey = positionKey(line);
+                    const isDuplicate = Boolean(
+                      currentKey && duplicateKeys.has(currentKey),
+                    );
+                    const usedByOtherRows = new Set(
+                      lines
+                        .filter((_, idx) => idx !== index)
+                        .map(positionKey)
+                        .filter(Boolean),
+                    );
+                    return (
+                      <div
+                        key={index}
+                        className={`grid gap-3 rounded-xl border p-3 sm:grid-cols-[2fr_1fr_auto] ${
+                          isDuplicate
+                            ? "border-functional-rejected-border bg-functional-rejected-bg/20"
+                            : "border-ink-tertiary/15 bg-surface-base"
+                        }`}
+                      >
+                        <div>
+                          <label className={labelClass}>
+                            {text("Lô và vị trí", "Lot and location")}
+                            <select
+                              value={currentKey}
+                              required
+                              aria-invalid={isDuplicate || undefined}
+                              onChange={(event) => {
+                                const position = positions.find(
+                                  (item) =>
+                                    positionKey(item) === event.target.value,
+                                );
+                                if (position) {
+                                  changeLine(index, {
+                                    lotId: position.lotId,
+                                    locationId: position.locationId,
+                                    poolRevision:
+                                      position.poolRevision != null
+                                        ? String(position.poolRevision)
+                                        : undefined,
+                                  });
+                                } else {
+                                  changeLine(index, blankLine());
+                                }
+                              }}
+                              className={`mt-1 min-w-0 w-full rounded-lg border bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised ${
+                                isDuplicate
+                                  ? "border-functional-rejected-border"
+                                  : "border-ink-tertiary/25"
+                              }`}
+                            >
+                              <option value="">
+                                {text(
+                                  "Chọn vị trí tồn kho",
+                                  "Select a stock position",
+                                )}
                               </option>
-                            ))}
-                          </select>
-                        </label>
-                      </div>
+                              {line.lotId &&
+                                !positions.some(
+                                  (item) => positionKey(item) === currentKey,
+                                ) && (
+                                  <option value={currentKey}>
+                                    {line.lotId} · {line.locationId}
+                                  </option>
+                                )}
+                              {positions.map((item) => {
+                                const itemKey = positionKey(item);
+                                const taken = usedByOtherRows.has(itemKey);
+                                return (
+                                  <option
+                                    key={itemKey}
+                                    value={itemKey}
+                                    disabled={taken}
+                                  >
+                                    {item.code} · {item.locationId} ·{" "}
+                                    {item.availableKg} kg
+                                    {taken
+                                      ? ` (${text("Đã chọn ở dòng khác", "Already selected")})`
+                                      : ""}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          </label>
+                          {isDuplicate && (
+                            <p
+                              role="alert"
+                              className="mt-1 text-[11px] font-medium text-accent-danger"
+                            >
+                              {text(
+                                "Vị trí lô này đang bị trùng với dòng khác.",
+                                "This lot position is duplicated in another line.",
+                              )}
+                            </p>
+                          )}
+                        </div>
 
-                      <div>
-                        <label className={labelClass}>
-                          {text("Khối lượng (kg)", "Mass (kg)")}
-                          <input
-                            required
-                            inputMode="decimal"
-                            pattern={massPattern}
-                            value={line.quantityKg}
-                            onChange={(event) =>
-                              changeLine(index, { quantityKg: event.target.value })
-                            }
-                            className={`${inputClass} mt-1 font-mono`}
-                          />
-                        </label>
-                      </div>
+                        <div>
+                          <label className={labelClass}>
+                            {text("Khối lượng (kg)", "Mass (kg)")}
+                            <input
+                              required
+                              inputMode="decimal"
+                              pattern={massPattern}
+                              value={line.quantityKg}
+                              onChange={(event) =>
+                                changeLine(index, {
+                                  quantityKg: event.target.value,
+                                })
+                              }
+                              className={`${inputClass} mt-1 font-mono`}
+                            />
+                          </label>
+                        </div>
 
-                      <div className="flex items-end">
-                        <button
-                          type="button"
-                          disabled={lines.length === 1}
-                          onClick={() =>
-                            setLines((prev) => prev.filter((_, i) => i !== index))
-                          }
-                          className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-functional-rejected-border px-2.5 py-1.5 text-xs font-semibold text-accent-danger hover:bg-functional-rejected-bg disabled:opacity-40"
-                        >
-                          <Trash size={14} aria-hidden="true" />
-                          <span>{text("Bỏ dòng", "Remove line")}</span>
-                        </button>
+                        <div className="flex items-end">
+                          <button
+                            type="button"
+                            disabled={lines.length === 1}
+                            onClick={() => {
+                              setDraftDirty(true);
+                              setLines((prev) =>
+                                prev.filter((_, i) => i !== index),
+                              );
+                            }}
+                            className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-functional-rejected-border px-2.5 py-1.5 text-xs font-semibold text-accent-danger hover:bg-functional-rejected-bg disabled:opacity-40"
+                          >
+                            <Trash size={14} aria-hidden="true" />
+                            <span>{text("Bỏ dòng", "Remove line")}</span>
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
+
+                {hasDuplicatePositions && (
+                  <p
+                    role="alert"
+                    className="rounded-lg border border-functional-rejected-border bg-functional-rejected-bg/40 px-3 py-2 text-xs font-medium text-accent-danger"
+                  >
+                    {draftDisabledReason}
+                  </p>
+                )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-tertiary/15 pt-3">
                   <button
                     type="button"
                     disabled={lines.length >= 100}
-                    onClick={() => setLines((prev) => [...prev, blankLine()])}
+                    onClick={() => {
+                      setDraftDirty(true);
+                      setLines((prev) => [...prev, blankLine()]);
+                    }}
                     className={secondaryButtonClass}
                   >
                     <Plus size={14} aria-hidden="true" />
                     <span>{text("Thêm dòng", "Add line")}</span>
                   </button>
-                  <button
-                    type="submit"
-                    disabled={
-                      new Set(lines.map(positionKey)).size !== lines.length ||
-                      lines.some((line) => !/[1-9]/.test(line.quantityKg))
-                    }
-                    className={primaryButtonClass}
-                  >
-                    <CheckCircle size={15} weight="bold" aria-hidden="true" />
-                    <span>{text("Lưu bản nháp", "Save draft")}</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {!hasDuplicatePositions && draftDisabledReason && (
+                      <span className="text-[11px] text-ink-secondary">
+                        {draftDisabledReason}
+                      </span>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={Boolean(draftDisabledReason)}
+                      className={primaryButtonClass}
+                    >
+                      <CheckCircle size={15} weight="bold" aria-hidden="true" />
+                      <span>{text("Lưu bản nháp", "Save draft")}</span>
+                    </button>
+                  </div>
                 </div>
               </fieldset>
             </form>

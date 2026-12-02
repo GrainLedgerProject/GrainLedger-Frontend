@@ -12,7 +12,7 @@ import { localizeAuthError } from "../utils/localizeAuthError";
 import { isPendingUserAccess } from "@/features/auth/api/sessionUser";
 import { authEndpoints } from "@/api/auth";
 import {
-  signInSchema,
+  createSignInSchema,
   type SignInFormValues,
 } from "@/features/auth/model/authSchemas";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
@@ -57,12 +57,17 @@ export const SignInPage: React.FC = () => {
   const googleFailed = searchParams.has("authError") || searchParams.get("google") === "complete";
   const googleReturnUrl = `/sign-in?google=complete&returnUrl=${encodeURIComponent(returnUrl)}`;
 
+  const activeSchema = React.useMemo(
+    () => createSignInSchema(language),
+    [language],
+  );
+
   const {
     register,
     handleSubmit,
     formState: { errors },
   } = useForm<SignInFormValues>({
-    resolver: zodResolver(signInSchema),
+    resolver: zodResolver(activeSchema),
     defaultValues: {
       email: "",
       password: "",
@@ -331,8 +336,7 @@ export const SignInPage: React.FC = () => {
                 </label>
                 <Link
                   to="/forgot-password"
-                  className="text-xs text-accent-primary hover:underline font-medium"
-                  tabIndex={-1}
+                  className="text-xs text-accent-primary hover:underline font-medium focus-visible:outline-2 focus-visible:outline-accent-primary focus-visible:rounded"
                 >
                   {t("auth.forgotPassword", "Quên mật khẩu?")}
                 </Link>
@@ -358,7 +362,11 @@ export const SignInPage: React.FC = () => {
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3 top-2.5 text-ink-tertiary hover:text-ink-primary"
-                  aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                  aria-label={
+                    showPassword
+                      ? text("Ẩn mật khẩu", "Hide password")
+                      : text("Hiện mật khẩu", "Show password")
+                  }
                 >
                   {showPassword ? <EyeSlash size={16} /> : <Eye size={16} />}
                 </button>
@@ -394,7 +402,7 @@ export const SignInPage: React.FC = () => {
                 className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-accent-primary text-white font-semibold text-sm hover:bg-accent-primary-dim transition-all shadow-xs disabled:opacity-60"
               >
                 {isLoading ? (
-                  <GrainLoader size="sm" label="Đang xác thực..." />
+                  <GrainLoader size="sm" label={text("Đang xác thực...", "Signing in...")} />
                 ) : (
                   <>
                     <span>{t("auth.signInButton", "Đăng nhập")}</span>

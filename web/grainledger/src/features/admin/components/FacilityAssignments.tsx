@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Buildings,
@@ -56,16 +56,57 @@ export function FacilityAssignments() {
         ["MillOperator", "MillManager"].includes(row.role ?? ""),
     ) ?? [];
   const [revision, setRevision] = useState(0);
+  const [selectedUserId, setSelectedUserId] = useState("");
+  const [selectedFacilityId, setSelectedFacilityId] = useState("");
   const facilities = setup.data?.facilities ?? [];
   const assignments = setup.data?.assignments ?? [];
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSelectedUserId(editing?.userId ?? "");
+    setSelectedFacilityId(editing?.facilityId ?? "");
+  }, [editing, revision]);
+
+  const editingUserRecord = editing
+    ? users.data?.find((row) => row.id === editing.userId)
+    : undefined;
+  const isEditingUserIneligible = Boolean(
+    editing && !staff.some((row) => row.id === editing.userId),
+  );
+  const isSelectedUserEligible = staff.some(
+    (row) => row.id === selectedUserId,
+  );
+  const canSubmitAssignment =
+    Boolean(selectedFacilityId) && isSelectedUserEligible;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (operation.isPending) return;
     const data = new FormData(event.currentTarget);
-    const userId = String(data.get("userId") ?? "");
-    const facilityId = String(data.get("facilityId") ?? "");
-    if (!userId || !facilityId) return;
+    const userId = String(data.get("userId") ?? selectedUserId);
+    const facilityId = String(data.get("facilityId") ?? selectedFacilityId);
+    if (!userId || !facilityId || !staff.some((row) => row.id === userId)) {
+      return;
+    }
+    if (
+      isEditingUserIneligible &&
+      editing &&
+      userId !== editing.userId &&
+      !(await confirmAction({
+        title: text(
+          "Xác nhận chuyển phân công sang nhân sự mới?",
+          "Confirm reassignment to a new active staff member?",
+        ),
+        description: text(
+          "Nhân sự được phân công trước đó không còn hoạt động hoặc không đủ điều kiện. Thao tác này sẽ chuyển quyền vận hành cơ sở sang nhân sự vừa chọn.",
+          "The previously assigned user is no longer active or eligible. Saving will transfer facility access to the newly selected staff member.",
+        ),
+        confirmLabel: text("Xác nhận chuyển phân công", "Confirm reassignment"),
+        cancelLabel: text("Hủy", "Cancel"),
+      }))
+    ) {
+      return;
+    }
     operation.mutate(
       () =>
         editing
@@ -326,6 +367,18 @@ export function FacilityAssignments() {
                   )}
                 </div>
 
+                {isEditingUserIneligible && editing && (
+                  <div
+                    role="status"
+                    className="rounded-lg border border-functional-stale-border/40 bg-functional-stale-bg p-3 text-xs text-accent-warning"
+                  >
+                    {text(
+                      "Nhân sự đang giữ phân công này đã bị vô hiệu hóa hoặc không còn đủ điều kiện. Vui lòng chủ động chọn một nhân sự đang hoạt động thay thế (hoặc gỡ phân công).",
+                      "The currently assigned user is inactive or no longer eligible. Explicitly choose an active replacement staff member before saving (or remove the assignment).",
+                    )}
+                  </div>
+                )}
+
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label>
                     <span>
@@ -334,11 +387,25 @@ export function FacilityAssignments() {
                     <select
                       name="userId"
                       required
-                      defaultValue={editing?.userId ?? ""}
+                      value={selectedUserId}
+                      onChange={(e) => setSelectedUserId(e.target.value)}
                     >
                       <option value="" disabled>
                         —
                       </option>
+                      {isEditingUserIneligible && editing && (
+                        <option value={editing.userId} disabled>
+                          {editingUserRecord
+                            ? `${editingUserRecord.displayName} · ${editingUserRecord.email}`
+                            : editing.userId}{" "}
+                          (
+                          {text(
+                            "Không còn đủ điều kiện",
+                            "Inactive / Ineligible",
+                          )}
+                          )
+                        </option>
+                      )}
                       {staff.map((row) => (
                         <option key={row.id} value={row.id}>
                           {row.displayName} · {row.email}
@@ -352,7 +419,8 @@ export function FacilityAssignments() {
                     <select
                       name="facilityId"
                       required
-                      defaultValue={editing?.facilityId ?? ""}
+                      value={selectedFacilityId}
+                      onChange={(e) => setSelectedFacilityId(e.target.value)}
                     >
                       <option value="" disabled>
                         —
@@ -381,7 +449,7 @@ export function FacilityAssignments() {
                 )}
                 <button
                   type="submit"
-                  disabled={operation.isPending}
+                  disabled={operation.isPending || !canSubmitAssignment}
                   className="record-button record-primary rounded-full px-5"
                 >
                   <FloppyDisk size={15} weight="bold" aria-hidden="true" />

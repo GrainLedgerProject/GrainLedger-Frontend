@@ -41,6 +41,7 @@ const evidenceWrapperClass =
 
 export function SafetyMarginPolicyPage() {
   const text = useWorkflowText();
+  const client = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const canPublish = Boolean(user?.permissions.includes("blend.assessment-policy.manage"));
   const canObserve = Boolean(user?.permissions.includes("blend.quality-evidence.manage"));
@@ -99,7 +100,12 @@ export function SafetyMarginPolicyPage() {
           {hasAccess && (
             <button
               type="button"
-              onClick={() => void catalogs.refetch()}
+              onClick={() =>
+                void Promise.all([
+                  catalogs.refetch(),
+                  client.invalidateQueries({ queryKey: [...key, "finished-lots"] }),
+                ])
+              }
               disabled={catalogs.isFetching}
               aria-label={text("Tải lại danh mục đánh giá", "Reload assessment catalogs")}
               title={text("Tải lại danh mục đánh giá", "Reload assessment catalogs")}
@@ -770,6 +776,7 @@ function QualityObservationEditor({
   const lots = useQuery({
     queryKey: [...key, "finished-lots", ownerId, facilityId],
     enabled: Boolean(facilityId),
+    staleTime: 0,
     queryFn: async () =>
       (
         await collectPages<FinishedLot>(
@@ -826,7 +833,24 @@ function QualityObservationEditor({
             </select>
           </label>
           <label>
-            <span>{text("Lô thành phẩm", "Finished lot")}</span>
+            <div className="flex items-center justify-between gap-2">
+              <span>{text("Lô thành phẩm", "Finished lot")}</span>
+              {facilityId && (
+                <button
+                  type="button"
+                  disabled={lots.isFetching}
+                  onClick={() => void lots.refetch()}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent-primary hover:underline disabled:opacity-50"
+                >
+                  <ArrowsClockwise
+                    size={12}
+                    aria-hidden="true"
+                    className={lots.isFetching ? "motion-safe:animate-spin" : undefined}
+                  />
+                  <span>{text("Tải lại lô", "Reload lots")}</span>
+                </button>
+              )}
+            </div>
             <select value={lotId} onChange={(e) => setLot(e.target.value)} disabled={!facilityId}>
               <option value="">—</option>
               {lots.data?.map((row) => (

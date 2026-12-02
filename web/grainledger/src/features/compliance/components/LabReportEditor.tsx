@@ -294,14 +294,12 @@ export function LabReportEditor({
                   "receivedAt",
                 ] as const
               ).map((key) => (
-                <label
-                  key={key}
-                  htmlFor={`${uid}-${key}`}
-                  className={labelClass}
-                >
+                <div key={key} className={labelClass}>
                   <span>
-                    {t(`workflows.lab.${key}`)}{" "}
-                    <span className="text-accent-danger">*</span>
+                    <label htmlFor={`${uid}-${key}`}>
+                      {t(`workflows.lab.${key}`)}
+                    </label>{" "}
+                    <span aria-hidden="true" className="text-accent-danger">*</span>
                   </span>
                   <input
                     id={`${uid}-${key}`}
@@ -321,12 +319,14 @@ export function LabReportEditor({
                     }
                     className={key === "reportNumber" ? "font-mono" : undefined}
                   />
-                </label>
+                </div>
               ))}
-              <label htmlFor={`${uid}-kind`} className={labelClass}>
+              <div className={labelClass}>
                 <span>
-                  {t("workflows.lab.kind")}{" "}
-                  <span className="text-accent-danger">*</span>
+                  <label htmlFor={`${uid}-kind`}>
+                    {t("workflows.lab.kind")}
+                  </label>{" "}
+                  <span aria-hidden="true" className="text-accent-danger">*</span>
                 </span>
                 <select
                   id={`${uid}-kind`}
@@ -341,14 +341,16 @@ export function LabReportEditor({
                     </option>
                   ))}
                 </select>
-              </label>
-              <label htmlFor={`${uid}-file`} className={labelClass}>
+              </div>
+              <div className={labelClass}>
                 <span>
-                  {t("workflows.lab.original")}
+                  <label htmlFor={`${uid}-file`}>
+                    {t("workflows.lab.original")}
+                  </label>
                   {!report && (
                     <>
                       {" "}
-                      <span className="text-accent-danger">*</span>
+                      <span aria-hidden="true" className="text-accent-danger">*</span>
                     </>
                   )}
                 </span>
@@ -364,7 +366,7 @@ export function LabReportEditor({
                     {t("workflows.lab.retained", { file: report.fileName })}
                   </span>
                 )}
-              </label>
+              </div>
               <div className="space-y-1.5 sm:col-span-2">
                 <label
                   htmlFor={`${uid}-related-search`}

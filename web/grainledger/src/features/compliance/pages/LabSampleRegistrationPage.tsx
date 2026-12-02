@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, useMemo } from "react";
+import React, { useEffect, useId, useRef, useState, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -141,22 +141,37 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
   const [loadingReports, setLoadingReports] = useState(false);
 
   // Create Modal
+  const uid = useId();
   const text = useWorkflowText();
   const [isCreateOpen, setIsCreateOpen] = useState(defaultTab === "CREATE");
   const [createSealCode, setCreateSealCode] = useState("");
   const [createSourceLotId, setCreateSourceLotId] = useState("");
+  const [sourceInputMode, setSourceInputMode] = useState<"picker" | "manual">("picker");
   const [pickerReceipts, setPickerReceipts] = useState<ProcurementSummary[]>([]);
   const [pickerReceiptId, setPickerReceiptId] = useState("");
   const [pickerReceiptItems, setPickerReceiptItems] = useState<ProcurementResponse["items"]>([]);
   const [loadingPickerItems, setLoadingPickerItems] = useState(false);
-  const [createMaterialDesc, setCreateMaterialDesc] = useState(
-    "Lúa tươi thu mua vụ Đông Xuân",
-  );
+  const pickerRequestSeqRef = useRef(0);
+  const [createMaterialDesc, setCreateMaterialDesc] = useState("");
   const [submittingCreate, setSubmittingCreate] = useState(false);
 
   const canBrowseReceipts = Boolean(
     user?.permissions.some((p) => p === "purchases.read" || p === "purchases.write"),
   );
+  const usingReceiptPicker =
+    canBrowseReceipts && pickerReceipts.length > 0 && sourceInputMode === "picker";
+
+  const resetCreateForm = useCallback(() => {
+    pickerRequestSeqRef.current += 1;
+    setCreateSealCode("");
+    setCreateSourceLotId("");
+    setSourceInputMode("picker");
+    setPickerReceiptId("");
+    setPickerReceiptItems([]);
+    setLoadingPickerItems(false);
+    setCreateMaterialDesc("");
+    setError(null);
+  }, []);
 
   useEffect(() => {
     if (!isCreateOpen || !canBrowseReceipts) return;
@@ -177,20 +192,29 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
   }, [isCreateOpen, canBrowseReceipts]);
 
   const handlePickerReceiptChange = (nextReceiptId: string) => {
+    const reqSeq = ++pickerRequestSeqRef.current;
     setPickerReceiptId(nextReceiptId);
     setPickerReceiptItems([]);
-    if (!nextReceiptId || !canBrowseReceipts) return;
+    setCreateSourceLotId("");
+    if (!nextReceiptId || !canBrowseReceipts) {
+      setLoadingPickerItems(false);
+      return;
+    }
     setLoadingPickerItems(true);
     procurementEndpoints
       .getProcurement(nextReceiptId)
       .then((res) => {
+        if (pickerRequestSeqRef.current !== reqSeq) return;
         setPickerReceiptItems(res?.items ?? []);
       })
       .catch(() => {
+        if (pickerRequestSeqRef.current !== reqSeq) return;
         setPickerReceiptItems([]);
       })
       .finally(() => {
-        setLoadingPickerItems(false);
+        if (pickerRequestSeqRef.current === reqSeq) {
+          setLoadingPickerItems(false);
+        }
       });
   };
 
@@ -198,14 +222,10 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
   const [isHandoverOpen, setIsHandoverOpen] = useState(false);
   const [handoverTargetSample, setHandoverTargetSample] =
     useState<SampleSummary | null>(null);
-  const [handoverFrom, setHandoverFrom] = useState(
-    "Đại diện Thu Mua & Kiểm Phẩm GrainLedger",
-  );
+  const [handoverFrom, setHandoverFrom] = useState("");
   const [handoverTo, setHandoverTo] = useState("");
-  const [handoverLab, setHandoverLab] = useState("Eurofins Sắc Ký Hải Đăng");
-  const [handoverSealCondition, setHandoverSealCondition] = useState(
-    "Niêm phong nguyên vẹn, số niêm chì trùng khớp với biên bản",
-  );
+  const [handoverLab, setHandoverLab] = useState("");
+  const [handoverSealCondition, setHandoverSealCondition] = useState("");
   const [handoverEvidenceRef, setHandoverEvidenceRef] = useState("");
   const [submittingHandover, setSubmittingHandover] = useState(false);
 
@@ -345,6 +365,20 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
   const handleCreateSample = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedSourceLotId = createSourceLotId.trim();
+    if (usingReceiptPicker) {
+      if (
+        !pickerReceiptId ||
+        !pickerReceiptItems.some((it) => it.sourceLotId === trimmedSourceLotId)
+      ) {
+        setError(
+          text(
+            "Vui lòng chọn đúng phiếu thu mua và lô nguồn tương ứng trước khi lưu.",
+            "Please select a procurement receipt and matching source lot before saving.",
+          ),
+        );
+        return;
+      }
+    }
     if (!createSealCode.trim() || !trimmedSourceLotId) {
       setError(t("compliance.lab.missingRequiredFields", "Vui lòng điền đầy đủ mã niêm chì và UUID lô nguyên liệu."));
       return;
@@ -368,7 +402,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
           entityId,
           code: null,
           sealCode: createSealCode.trim(),
-          sourceLotId: createSourceLotId.trim(),
+          sourceLotId: trimmedSourceLotId,
           collectedAt: capturedAt,
           materialDescription: createMaterialDesc.trim() || null,
         },
@@ -381,8 +415,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
           "Đã ghi nhận mẫu niêm phong mới thành công!",
         ),
       );
-      setCreateSealCode("");
-      setCreateSourceLotId("");
+      resetCreateForm();
       setIsCreateOpen(false);
       setPage(1);
       fetchSamples();
@@ -400,8 +433,12 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
   // Open Handover Modal for specific sample
   const handleOpenHandover = (sample: SampleSummary) => {
     setHandoverTargetSample(sample);
+    setHandoverLab("");
+    setHandoverFrom("");
     setHandoverTo("");
+    setHandoverSealCondition("");
     setHandoverEvidenceRef("");
+    setError(null);
     setIsHandoverOpen(true);
   };
 
@@ -410,9 +447,17 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
     e.preventDefault();
     if (!handoverTargetSample) return;
 
-    if (!handoverFrom.trim() || !handoverTo.trim() || !handoverLab.trim()) {
+    if (
+      !handoverFrom.trim() ||
+      !handoverTo.trim() ||
+      !handoverLab.trim() ||
+      !handoverSealCondition.trim()
+    ) {
       setError(
-        "Vui lòng điền đầy đủ thông tin bên giao, bên nhận và phòng kiểm nghiệm.",
+        text(
+          "Vui lòng điền đầy đủ thông tin phòng kiểm nghiệm, bên giao, bên nhận và tình trạng niêm chì.",
+          "Please fill in receiving lab, sender, recipient, and seal condition.",
+        ),
       );
       return;
     }
@@ -431,7 +476,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
           fromParty: handoverFrom.trim(),
           toParty: handoverTo.trim(),
           handedOverAt: capturedAt,
-          sealCondition: handoverSealCondition.trim() || "Nguyên vẹn",
+          sealCondition: handoverSealCondition.trim(),
           evidenceRef: handoverEvidenceRef.trim() || null,
           handoverKind: "LAB_DISPATCH",
           laboratoryName: handoverLab.trim(),
@@ -511,7 +556,10 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
           {canMutateSamples && (
             <button
               type="button"
-              onClick={() => setIsCreateOpen(true)}
+              onClick={() => {
+                resetCreateForm();
+                setIsCreateOpen(true);
+              }}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-accent-primary text-white font-semibold text-xs hover:bg-accent-primary-dim transition-all shadow-xs"
             >
               <Plus size={16} weight="bold" />
@@ -622,6 +670,10 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
             />
             <input
               type="text"
+              aria-label={t(
+                "compliance.lab.searchLabel",
+                "Tìm kiếm mẫu niêm chì",
+              )}
               placeholder={t(
                 "compliance.lab.searchPlaceholder",
                 "Tìm kiếm theo mã mẫu, mã niêm chì, mã lô lúa, mô tả...",
@@ -645,6 +697,10 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
 
           <div>
             <select
+              aria-label={t(
+                "compliance.lab.statusFilterLabel",
+                "Lọc theo tình trạng bàn giao",
+              )}
               value={statusFilter}
               onChange={(e) =>
                 setStatusFilter(
@@ -765,15 +821,16 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                       </td>
 
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5 font-mono text-xs text-ink-secondary">
-                          <Cube size={14} className="text-ink-tertiary" />
-                          <span>{sample.sourceLotId}</span>
+                        <div className="flex items-center gap-1.5 font-mono text-xs text-ink-secondary" title={sample.sourceLotId}>
+                          <Cube size={14} className="text-ink-tertiary shrink-0" />
+                          <span>
+                            Capture: {sample.sourceLotId.slice(0, 8)}…{sample.sourceLotId.slice(-4)}
+                          </span>
                         </div>
                       </td>
 
                       <td className="py-3.5 px-4 text-ink-secondary max-w-[200px] truncate">
-                        {sample.materialDescription ||
-                          "Lúa tươi thu hoạch vụ mùa"}
+                        {sample.materialDescription || "—"}
                       </td>
 
                       <td className="py-3.5 px-4 whitespace-nowrap">
@@ -914,9 +971,9 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                 </div>
                 <div>
                   <span className="text-ink-tertiary block">
-                    Lô nguyên liệu nguồn:
+                    {text("UUID lô nguồn thu mua (Capture):", "Capture source lot UUID:")}
                   </span>
-                  <span className="font-mono font-bold text-ink-primary">
+                  <span className="font-mono font-bold text-ink-primary break-all">
                     {selectedSample.sourceLotId}
                   </span>
                 </div>
@@ -935,8 +992,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                     Mô tả nguyên liệu:
                   </span>
                   <span className="text-ink-secondary">
-                    {selectedSample.materialDescription ||
-                      "Lúa tươi thu hoạch tại vùng nguyên liệu"}
+                    {selectedSample.materialDescription || "—"}
                   </span>
                 </div>
               </div>
@@ -1054,7 +1110,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                               Tình trạng seal:{" "}
                             </span>
                             <span className="font-medium text-accent-primary">
-                              {h.sealCondition || "Nguyên vẹn"}
+                              {h.sealCondition || "—"}
                             </span>
                           </div>
                           {h.evidenceRef && (
@@ -1125,100 +1181,167 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
           <form onSubmit={handleCreateSample} className="p-5 space-y-4 text-xs">
             <div className="space-y-3">
               {canBrowseReceipts && pickerReceipts.length > 0 && (
-                <div className="grid gap-2.5 sm:grid-cols-2 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 dark:bg-surface-overlay/20">
-                  <div>
-                    <label className="block text-ink-secondary font-medium mb-1">
-                      {text("Chọn phiếu thu mua", "Select procurement receipt")}
-                    </label>
-                    <select
-                      value={pickerReceiptId}
-                      onChange={(e) => handlePickerReceiptChange(e.target.value)}
-                      className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
-                    >
-                      <option value="">
-                        {text("-- Chọn phiếu thu mua --", "-- Select receipt --")}
-                      </option>
-                      {pickerReceipts.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.code} {r.farmerName ? `· ${r.farmerName}` : ""}
-                        </option>
-                      ))}
-                    </select>
+                <div className="space-y-3 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 dark:bg-surface-overlay/20">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-ink-secondary">
+                      {text("Nguồn chọn lô thu mua (Capture)", "Source lot selection (Capture)")}
+                    </span>
+                    <div className="inline-flex rounded-lg border border-ink-tertiary/20 bg-surface-base p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSourceInputMode("picker");
+                          setCreateSourceLotId("");
+                          setError(null);
+                        }}
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          sourceInputMode === "picker"
+                            ? "bg-accent-primary text-white"
+                            : "text-ink-secondary hover:text-ink-primary"
+                        }`}
+                      >
+                        {text("Theo phiếu thu mua", "By receipt")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSourceInputMode("manual");
+                          setPickerReceiptId("");
+                          setPickerReceiptItems([]);
+                          setCreateSourceLotId("");
+                          setError(null);
+                        }}
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          sourceInputMode === "manual"
+                            ? "bg-accent-primary text-white"
+                            : "text-ink-secondary hover:text-ink-primary"
+                        }`}
+                      >
+                        {text("Nhập UUID thủ công", "Manual UUID")}
+                      </button>
+                    </div>
                   </div>
-                  <div>
-                    <label className="block text-ink-secondary font-medium mb-1">
-                      {text("Chọn lô nguồn theo mã", "Pick source lot by code")}
-                    </label>
-                    <select
-                      disabled={!pickerReceiptId || loadingPickerItems}
-                      value={
-                        pickerReceiptItems.some((it) => it.sourceLotId === createSourceLotId)
-                          ? createSourceLotId
-                          : ""
-                      }
-                      onChange={(e) => {
-                        if (e.target.value) setCreateSourceLotId(e.target.value);
-                      }}
-                      className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
-                    >
-                      <option value="">
-                        {!pickerReceiptId
-                          ? text("-- Chọn phiếu trước --", "-- Select receipt first --")
-                          : loadingPickerItems
-                            ? text("Đang tải lô nguồn…", "Loading source lots…")
-                            : text("-- Chọn lô nguồn --", "-- Select source lot --")}
-                      </option>
-                      {pickerReceiptItems.map((it) => (
-                        <option key={it.sourceLotId} value={it.sourceLotId}>
-                          {it.lotCode} · {it.riceVariety}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+
+                  {sourceInputMode === "picker" && (
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <div>
+                        <label
+                          htmlFor={`${uid}-picker-receipt`}
+                          className="block text-ink-secondary font-medium mb-1"
+                        >
+                          {text("Chọn phiếu thu mua", "Select procurement receipt")}
+                        </label>
+                        <select
+                          id={`${uid}-picker-receipt`}
+                          value={pickerReceiptId}
+                          onChange={(e) => handlePickerReceiptChange(e.target.value)}
+                          className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
+                        >
+                          <option value="">
+                            {text("-- Chọn phiếu thu mua --", "-- Select receipt --")}
+                          </option>
+                          {pickerReceipts.map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.code} {r.farmerName ? `· ${r.farmerName}` : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label
+                          htmlFor={`${uid}-picker-lot`}
+                          className="block text-ink-secondary font-medium mb-1"
+                        >
+                          {text("Chọn lô nguồn theo mã", "Pick source lot by code")}
+                        </label>
+                        <select
+                          id={`${uid}-picker-lot`}
+                          required
+                          disabled={!pickerReceiptId || loadingPickerItems}
+                          value={
+                            pickerReceiptItems.some((it) => it.sourceLotId === createSourceLotId)
+                              ? createSourceLotId
+                              : ""
+                          }
+                          onChange={(e) => setCreateSourceLotId(e.target.value)}
+                          className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
+                        >
+                          <option value="">
+                            {!pickerReceiptId
+                              ? text("-- Chọn phiếu trước --", "-- Select receipt first --")
+                              : loadingPickerItems
+                                ? text("Đang tải lô nguồn…", "Loading source lots…")
+                                : text("-- Chọn lô nguồn --", "-- Select source lot --")}
+                          </option>
+                          {pickerReceiptItems.map((it) => (
+                            <option key={it.sourceLotId} value={it.sourceLotId}>
+                              {it.lotCode} · {it.riceVariety}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      {createSourceLotId && (
+                        <p className="sm:col-span-2 text-[11px] font-mono text-ink-secondary break-all">
+                          {text("UUID lô nguồn Capture đã chọn:", "Selected Capture source lot UUID:")}{" "}
+                          <span className="font-semibold text-ink-primary">{createSourceLotId}</span>
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {(!usingReceiptPicker) && (
+                <div>
+                  <label
+                    htmlFor={`${uid}-source-lot-uuid`}
+                    className="block text-ink-secondary font-medium mb-1"
+                  >
+                    {text(
+                      "UUID lô nguyên liệu nguồn thu mua (Capture Source Lot ID) *",
+                      "Capture Source Lot UUID *",
+                    )}
+                  </label>
+                  <input
+                    id={`${uid}-source-lot-uuid`}
+                    type="text"
+                    required
+                    maxLength={36}
+                    pattern="^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                    placeholder="Ví dụ: 550e8400-e29b-41d4-a716-446655440000"
+                    value={createSourceLotId}
+                    onChange={(e) => setCreateSourceLotId(e.target.value)}
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
+                  />
+                  {createSourceLotId.trim() &&
+                    !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(
+                      createSourceLotId.trim(),
+                    ) && (
+                      <p role="alert" className="text-[11px] text-accent-danger mt-1">
+                        {text(
+                          "UUID lô nguồn không đúng định dạng (8-4-4-4-12 ký tự hex).",
+                          "Source lot ID must be a valid UUID (8-4-4-4-12 hex characters).",
+                        )}
+                      </p>
+                    )}
+                  <p className="text-[11px] text-ink-tertiary mt-1">
+                    {text(
+                      "Chỉ dùng UUID của lô nguồn thu mua từ hệ thống Capture (không dùng UUID lô tồn kho Ledger tại Xay xát/Truy xuất).",
+                      "Use the Capture procurement source lot UUID only (Ledger mill/trace lot UUIDs are not interchangeable).",
+                    )}
+                  </p>
                 </div>
               )}
 
               <div>
-                <label className="block text-ink-secondary font-medium mb-1">
-                  {text(
-                    "UUID lô nguyên liệu nguồn (Source Lot ID) *",
-                    "Source Lot UUID *",
-                  )}
+                <label
+                  htmlFor={`${uid}-seal-code`}
+                  className="block text-ink-secondary font-medium mb-1"
+                >
+                  {text("Mã niêm chì vật lý (Seal Code) *", "Physical seal code *")}
                 </label>
                 <input
-                  type="text"
-                  required
-                  maxLength={36}
-                  pattern="^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-                  placeholder="Ví dụ: 550e8400-e29b-41d4-a716-446655440000"
-                  value={createSourceLotId}
-                  onChange={(e) => setCreateSourceLotId(e.target.value)}
-                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
-                />
-                {createSourceLotId.trim() &&
-                  !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(
-                    createSourceLotId.trim(),
-                  ) && (
-                    <p role="alert" className="text-[11px] text-accent-danger mt-1">
-                      {text(
-                        "UUID lô nguồn không đúng định dạng (8-4-4-4-12 ký tự hex).",
-                        "Source lot ID must be a valid UUID (8-4-4-4-12 hex characters).",
-                      )}
-                    </p>
-                  )}
-                <p className="text-[11px] text-ink-tertiary mt-1">
-                  {text(
-                    "Chọn từ phiếu thu mua ở trên hoặc nhập trực tiếp UUID của lô nguồn thu mua (Capture source lot).",
-                    "Select from a procurement receipt above or paste a Capture source lot UUID directly.",
-                  )}
-                </p>
-              </div>
-
-              <div>
-                <label className="block text-ink-secondary font-medium mb-1">
-                  Mã niêm chì vật lý (Seal Code) *
-                </label>
-                <input
+                  id={`${uid}-seal-code`}
                   type="text"
                   required
                   placeholder="Ví dụ: SEAL-VN-984321"
@@ -1233,10 +1356,14 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className="block text-ink-secondary font-medium mb-1">
-                  Mô tả quy cách mẫu & giống lúa
+                <label
+                  htmlFor={`${uid}-material-desc`}
+                  className="block text-ink-secondary font-medium mb-1"
+                >
+                  {text("Mô tả quy cách mẫu & giống lúa", "Sample & variety description")}
                 </label>
                 <input
+                  id={`${uid}-material-desc`}
                   type="text"
                   placeholder="Ví dụ: Lúa tươi ST25 - Độ ẩm 14.5% - Trọng lượng 1.0kg"
                   value={createMaterialDesc}
@@ -1339,14 +1466,22 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
 
             <div className="space-y-3">
               <div>
-                <label className="block text-ink-secondary font-medium mb-1">
+                <label
+                  htmlFor={`${uid}-handover-lab`}
+                  className="block text-ink-secondary font-medium mb-1"
+                >
                   Phòng kiểm nghiệm / Đơn vị tiếp nhận *
                 </label>
                 <select
+                  id={`${uid}-handover-lab`}
+                  required
                   value={handoverLab}
                   onChange={(e) => setHandoverLab(e.target.value)}
                   className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
+                  <option value="">
+                    {text("— Chọn đơn vị kiểm nghiệm —", "— Select laboratory —")}
+                  </option>
                   <option value="Eurofins Sắc Ký Hải Đăng">
                     Eurofins Sắc Ký Hải Đăng (ISO 17025)
                   </option>
@@ -1367,12 +1502,17 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-ink-secondary font-medium mb-1">
+                  <label
+                    htmlFor={`${uid}-handover-from`}
+                    className="block text-ink-secondary font-medium mb-1"
+                  >
                     Đại diện bên giao *
                   </label>
                   <input
+                    id={`${uid}-handover-from`}
                     type="text"
                     required
+                    placeholder="Ví dụ: Đại diện Thu mua & Kiểm phẩm"
                     value={handoverFrom}
                     onChange={(e) => setHandoverFrom(e.target.value)}
                     className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
@@ -1380,10 +1520,14 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                 </div>
 
                 <div>
-                  <label className="block text-ink-secondary font-medium mb-1">
+                  <label
+                    htmlFor={`${uid}-handover-to`}
+                    className="block text-ink-secondary font-medium mb-1"
+                  >
                     Người / Đơn vị nhận mẫu *
                   </label>
                   <input
+                    id={`${uid}-handover-to`}
                     type="text"
                     required
                     placeholder="Ví dụ: Nguyễn Văn A (Eurofins)"
@@ -1395,12 +1539,17 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className="block text-ink-secondary font-medium mb-1">
+                <label
+                  htmlFor={`${uid}-handover-seal`}
+                  className="block text-ink-secondary font-medium mb-1"
+                >
                   Tình trạng niêm chì khi giao nhận *
                 </label>
                 <input
+                  id={`${uid}-handover-seal`}
                   type="text"
                   required
+                  placeholder="Ví dụ: Niêm phong nguyên vẹn, số niêm chì trùng khớp biên bản"
                   value={handoverSealCondition}
                   onChange={(e) => setHandoverSealCondition(e.target.value)}
                   className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
@@ -1408,10 +1557,14 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
               </div>
 
               <div>
-                <label className="block text-ink-secondary font-medium mb-1">
+                <label
+                  htmlFor={`${uid}-handover-evidence`}
+                  className="block text-ink-secondary font-medium mb-1"
+                >
                   Mã chứng từ / Biên bản giao nhận đính kèm
                 </label>
                 <input
+                  id={`${uid}-handover-evidence`}
                   type="text"
                   placeholder="Ví dụ: BBGN-2026/04/EF-09"
                   value={handoverEvidenceRef}

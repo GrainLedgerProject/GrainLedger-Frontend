@@ -120,6 +120,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
+            data-mobile-menu-trigger="true"
             onClick={() => setMobileSidebarOpen(true)}
             className="lg:hidden w-10 h-10 -ml-2 rounded-full flex items-center justify-center text-ink-secondary hover:text-ink-primary dark:hover:text-white hover:bg-black/[0.04] dark:hover:bg-white/[0.08] active:scale-95 transition-all"
             aria-label={t("header.openMenu", "Mở menu điều hướng")}

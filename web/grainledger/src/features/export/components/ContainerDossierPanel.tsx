@@ -5,6 +5,8 @@ import {
   type ContainerDocumentRequest,
   type ContainerExecution,
 } from "@/api/containerExecution";
+import { ApiError } from "@/api/client";
+import { ledgerEndpoints } from "@/api/ledger";
 import { Feedback } from "@/shared/ui/Workflow";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
@@ -15,8 +17,10 @@ import {
   buildPackingListDocument,
   classifyDocumentOrigin,
   displayDocumentReason,
+  formatContainerDocumentType,
   originBadgeProps,
   rememberUploadedDocument,
+  STANDARD_CONTAINER_DOCUMENT_TYPES,
 } from "../model/packingList";
 import {
   DownloadSimple,
@@ -61,6 +65,28 @@ export function ContainerDossierPanel({
         ? await containerExecutionEndpoints.downloadDocument(c.id, input.id)
         : await containerExecutionEndpoints.downloadDossier(c.id);
       saveExportFile(blob, input.name);
+    },
+  });
+  const [supplementDownloadError, setSupplementDownloadError] = useState("");
+  const downloadSupplementEvidence = useMutation({
+    mutationFn: async (evidenceId: string) => {
+      setSupplementDownloadError("");
+      const blob = await ledgerEndpoints.getEvidence(evidenceId);
+      saveExportFile(blob, `supplement-${evidenceId.slice(0, 8)}`);
+    },
+    onError: (err) => {
+      if (err instanceof ApiError && err.status === 403) {
+        setSupplementDownloadError(
+          text(
+            "Tài khoản hiện tại không có quyền tải tệp chứng cứ từ sổ cái.",
+            "Current account does not have permission to download this ledger evidence file.",
+          ),
+        );
+        return;
+      }
+      setSupplementDownloadError(
+        err instanceof Error ? err.message : String(err),
+      );
     },
   });
 
@@ -286,8 +312,8 @@ export function ContainerDossierPanel({
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-medium text-ink-primary">
-                        <span className="font-semibold">
-                          {doc.documentType}
+                        <span className="font-semibold" title={doc.documentType}>
+                          {formatContainerDocumentType(doc.documentType, text)}
                         </span>{" "}
                         · <span className="font-mono">v{doc.version}</span> ·{" "}
                         <span className="font-mono text-accent-primary">
@@ -363,14 +389,37 @@ export function ContainerDossierPanel({
               {workflow.data.supplements.map((s) => (
                 <div
                   key={s.id}
-                  className="p-3 rounded-xl bg-surface-raised/40 dark:bg-surface-overlay/20 border border-ink-tertiary/15 text-xs text-ink-primary flex items-center justify-between"
+                  className="p-3 rounded-xl bg-surface-raised/40 dark:bg-surface-overlay/20 border border-ink-tertiary/15 text-xs text-ink-primary flex flex-wrap items-center justify-between gap-2"
                 >
-                  <p>
-                    {s.reason} · {new Date(s.recordedAt).toLocaleString()}
-                  </p>
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="font-medium">
+                      {s.reason} · {new Date(s.recordedAt).toLocaleString()}
+                    </p>
+                    <p className="text-[11px] font-mono text-ink-secondary break-all">
+                      {text("Mã chứng cứ:", "Evidence ID:")} {s.evidenceId}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={downloadSupplementEvidence.isPending}
+                    onClick={() => downloadSupplementEvidence.mutate(s.evidenceId)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-base hover:bg-surface-raised border border-ink-tertiary/20 text-ink-primary text-xs font-semibold shadow-xs transition-all shrink-0 disabled:opacity-50"
+                  >
+                    <DownloadSimple size={14} />
+                    <span>{text("Tải chứng cứ", "Download evidence")}</span>
+                  </button>
                 </div>
               ))}
             </div>
+          )}
+
+          {supplementDownloadError && (
+            <p
+              role="alert"
+              className="rounded-lg border border-functional-rejected-border bg-functional-rejected-bg/40 p-2.5 text-xs text-accent-danger"
+            >
+              {supplementDownloadError}
+            </p>
           )}
 
           {canWrite && c.status === "CLOSED" && (
@@ -399,6 +448,8 @@ function ContainerDocumentForm({
 }) {
   const text = useWorkflowText();
   const uid = useId();
+  const [selectedDocType, setSelectedDocType] = useState("");
+  const [customDocType, setCustomDocType] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState("");
@@ -456,9 +507,23 @@ function ContainerDocumentForm({
           return;
         }
         const data = new FormData(form);
+        const rawType = String(data.get("documentType") ?? "").trim();
+        const normalizedDocumentType =
+          rawType === "OTHER"
+            ? customDocType.trim().toUpperCase().replace(/\s+/g, "_")
+            : rawType;
+        if (!normalizedDocumentType) {
+          setError(
+            text(
+              "Vui lòng chọn hoặc nhập mã loại chứng từ.",
+              "Please choose or enter a document type.",
+            ),
+          );
+          return;
+        }
         const input = {
           version,
-          documentType: String(data.get("documentType")).trim(),
+          documentType: normalizedDocumentType,
           filename: file.name,
           contentType: file.type || "application/octet-stream",
           reason: String(data.get("reason")).trim(),
@@ -499,15 +564,46 @@ function ContainerDocumentForm({
           <div>
             <label htmlFor={`${uid}-type`} className={labelClass}>
               {text("Loại chứng từ", "Document type")}
-              <input
+              <select
                 id={`${uid}-type`}
                 name="documentType"
                 required
-                maxLength={80}
-                placeholder="PACKING_LIST, PHYTOSANITARY..."
+                value={selectedDocType}
+                onChange={(e) => setSelectedDocType(e.target.value)}
                 className={`${inputClass} mt-1`}
-              />
+              >
+                <option value="">
+                  {text("— Chọn loại chứng từ —", "— Select document type —")}
+                </option>
+                {Object.entries(STANDARD_CONTAINER_DOCUMENT_TYPES).map(
+                  ([code, label]) => (
+                    <option key={code} value={code}>
+                      {text(...label)} ({code})
+                    </option>
+                  ),
+                )}
+                <option value="OTHER">
+                  {text("Khác (nhập mã tùy chỉnh)", "Other (custom code)")}
+                </option>
+              </select>
             </label>
+            {selectedDocType === "OTHER" && (
+              <div className="mt-2">
+                <label htmlFor={`${uid}-custom-type`} className={labelClass}>
+                  {text("Mã loại chứng từ khác", "Custom document type code")}
+                  <input
+                    id={`${uid}-custom-type`}
+                    name="customDocumentType"
+                    required
+                    maxLength={80}
+                    value={customDocType}
+                    onChange={(e) => setCustomDocType(e.target.value)}
+                    placeholder="VD: HEALTH_CERTIFICATE"
+                    className={`${inputClass} mt-1 font-mono`}
+                  />
+                </label>
+              </div>
+            )}
           </div>
 
           <div>

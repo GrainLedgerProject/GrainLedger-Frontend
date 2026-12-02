@@ -121,9 +121,9 @@ export function FacilityList(props: FacilityConfigModel["facilities"]) {
                       </h2>
                       <button
                         type="button"
-                        onClick={() => handleCopyId(fac.id, "Nhà máy")}
+                        onClick={() => handleCopyId(fac.id, text("Nhà máy", "Facility"))}
                         className="inline-flex items-center gap-1 font-mono text-[11px] text-ink-tertiary hover:text-ink-primary bg-surface-raised px-2 py-0.5 rounded border border-ink-tertiary/15 transition-colors"
-                        title="Bấm để sao chép UUID"
+                        title={text("Bấm để sao chép UUID", "Click to copy UUID")}
                       >
                         <span>{fac.id.slice(0, 13)}...</span>
                         <Copy size={11} />
@@ -133,17 +133,17 @@ export function FacilityList(props: FacilityConfigModel["facilities"]) {
                     <div className="flex flex-wrap items-center gap-3 text-xs text-ink-secondary pl-11">
                       <span className="flex items-center gap-1 font-medium">
                         <Warehouse size={14} className="text-accent-primary" />
-                        <span>{facLocations.length} Vị trí lưu trữ</span>
+                        <span>{facLocations.length} {text("Vị trí lưu trữ", "Storage locations")}</span>
                       </span>
                       <span>•</span>
                       <span className="flex items-center gap-1 font-medium">
                         <Wrench size={14} className="text-accent-primary" />
-                        <span>{facEquipment.length} Thiết bị vận hành</span>
+                        <span>{facEquipment.length} {text("Thiết bị vận hành", "Equipment")}</span>
                       </span>
                       <span>•</span>
                       <span className="flex items-center gap-1 font-medium">
                         <Scales size={14} className="text-accent-primary" />
-                        <span>{facPolicies.length} Chính sách công đoạn</span>
+                        <span>{facPolicies.length} {text("Chính sách công đoạn", "Stage policies")}</span>
                       </span>
                     </div>
                   </div>
@@ -157,7 +157,7 @@ export function FacilityList(props: FacilityConfigModel["facilities"]) {
                         className="px-3 py-1.5 rounded-lg bg-surface-raised hover:bg-surface-overlay text-ink-primary border border-ink-tertiary/20 text-xs font-medium inline-flex items-center gap-1 transition-colors"
                       >
                         <Plus size={13} weight="bold" />
-                        <span>Thêm Silo/Kho</span>
+                        <span>{text("Thêm Silo/Kho", "Add Location")}</span>
                       </button>
                       <button
                         type="button"
@@ -165,17 +165,17 @@ export function FacilityList(props: FacilityConfigModel["facilities"]) {
                         className="px-3 py-1.5 rounded-lg bg-surface-raised hover:bg-surface-overlay text-ink-primary border border-ink-tertiary/20 text-xs font-medium inline-flex items-center gap-1 transition-colors"
                       >
                         <Plus size={13} weight="bold" />
-                        <span>Thêm Thiết bị</span>
+                        <span>{text("Thêm Thiết bị", "Add Equipment")}</span>
                       </button>
                       {fac.canEdit !== false && (
                         <button
                           type="button"
                           onClick={() => handleOpenEditFacility(fac)}
                           className="p-1.5 rounded-lg hover:bg-surface-raised text-ink-secondary hover:text-accent-primary transition-colors text-xs inline-flex items-center gap-1 border border-ink-tertiary/15"
-                          title="Sửa tên cơ sở nhà máy"
+                          title={text("Sửa tên cơ sở nhà máy", "Edit facility name")}
                         >
                           <PencilSimple size={14} />
-                          <span className="hidden sm:inline">Sửa</span>
+                          <span className="hidden sm:inline">{text("Sửa", "Edit")}</span>
                         </button>
                       )}
                       {fac.canDelete !== false && (
@@ -183,10 +183,10 @@ export function FacilityList(props: FacilityConfigModel["facilities"]) {
                           type="button"
                           onClick={() => handleDeleteFacility(fac)}
                           className="p-1.5 rounded-lg hover:bg-surface-raised text-ink-secondary hover:text-accent-danger transition-colors text-xs inline-flex items-center gap-1 border border-ink-tertiary/15"
-                          title="Xóa nhà máy nếu chưa phát sinh giao dịch"
+                          title={text("Xóa nhà máy nếu chưa phát sinh giao dịch", "Delete facility if unused")}
                         >
                           <Trash size={14} />
-                          <span className="hidden sm:inline">Xóa</span>
+                          <span className="hidden sm:inline">{text("Xóa", "Delete")}</span>
                         </button>
                       )}
                     </div>
@@ -206,7 +206,7 @@ export function FacilityList(props: FacilityConfigModel["facilities"]) {
                       }`}
                     >
                       <Warehouse size={15} />
-                      <span>Vị trí Lưu trữ & Silo</span>
+                      <span>{text("Vị trí Lưu trữ & Silo", "Locations & Silos")}</span>
                       <span
                         className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
                           activeTab === "locations"
@@ -228,7 +228,7 @@ export function FacilityList(props: FacilityConfigModel["facilities"]) {
                       }`}
                     >
                       <Wrench size={15} />
-                      <span>Thiết bị Máy móc</span>
+                      <span>{text("Thiết bị Máy móc", "Equipment")}</span>
                       <span
                         className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
                           activeTab === "equipment"
@@ -250,7 +250,7 @@ export function FacilityList(props: FacilityConfigModel["facilities"]) {
                       }`}
                     >
                       <Scales size={15} />
-                      <span>Chính sách Dung sai</span>
+                      <span>{text("Chính sách Dung sai", "Tolerance Policies")}</span>
                       <span
                         className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
                           activeTab === "policies"
@@ -267,7 +267,7 @@ export function FacilityList(props: FacilityConfigModel["facilities"]) {
                   {activeTab === "locations" && (
                     <div className="flex items-center gap-1 text-[11px]">
                       <span className="text-ink-tertiary hidden md:inline">
-                        Loại:
+                        {text("Loại:", "Type:")}
                       </span>
                       <button
                         type="button"
@@ -278,7 +278,7 @@ export function FacilityList(props: FacilityConfigModel["facilities"]) {
                             : "text-ink-secondary hover:text-ink-primary"
                         }`}
                       >
-                        Tất cả
+                        {text("Tất cả", "All")}
                       </button>
                       <button
                         type="button"
@@ -289,7 +289,7 @@ export function FacilityList(props: FacilityConfigModel["facilities"]) {
                             : "text-ink-secondary hover:text-ink-primary"
                         }`}
                       >
-                        Kho chứa
+                        {text("Kho chứa", "Store")}
                       </button>
                       <button
                         type="button"
@@ -311,7 +311,7 @@ export function FacilityList(props: FacilityConfigModel["facilities"]) {
                             : "text-ink-secondary hover:text-ink-primary"
                         }`}
                       >
-                        Ngăn chứa
+                        {text("Ngăn chứa", "Compartment")}
                       </button>
                       <button
                         type="button"
@@ -322,7 +322,7 @@ export function FacilityList(props: FacilityConfigModel["facilities"]) {
                             : "text-ink-secondary hover:text-ink-primary"
                         }`}
                       >
-                        Cách ly
+                        {text("Cách ly", "Isolation")}
                       </button>
                     </div>
                   )}

@@ -1,6 +1,6 @@
 import { useAuthStore } from "@/app/store/authStore";
 import { useExportAction } from "../model/exportActions";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ExportActionLink as Link } from "./ExportActionLink";
 import { useQueryClient } from "@tanstack/react-query";
@@ -9,9 +9,11 @@ import {
   Calendar,
   Export,
   FileText,
+  PencilSimple,
   Plus,
   Scales,
   ShieldCheck,
+  SlidersHorizontal,
   Truck,
   SortAscendingIcon,
 } from "@phosphor-icons/react";
@@ -317,26 +319,39 @@ export function ExportOrdersWorkspace({
   );
 }
 
-export function ExportOrderDetails({ orderId }: { orderId: string }) {
+export function ExportOrderDetails({
+  orderId,
+  embedded = false,
+}: {
+  orderId: string;
+  embedded?: boolean;
+}) {
   const data = useExportWorkspaceData("orders", orderId);
   const canWrite = useAuthStore(
     (state) => state.user?.permissions.includes("export-orders.write") ?? false,
   );
-  return <OrderAllocation data={data} canWrite={canWrite} />;
+  return <OrderAllocation data={data} canWrite={canWrite} embedded={embedded} />;
 }
 
 function OrderAllocation({
   data,
   canWrite,
+  embedded = false,
 }: {
   data: WorkspaceData;
   canWrite: boolean;
+  embedded?: boolean;
 }) {
   const { t } = useTranslation();
   const text = useWorkflowText();
   const locale = text("vi", "en");
   const cache = useQueryClient();
   const [mass, setMass] = useState("");
+  const massInputRef = useRef<HTMLInputElement>(null);
+  const updateMass = (nextValue: string) => {
+    setMass(nextValue);
+    massInputRef.current?.setCustomValidity("");
+  };
   const [maintenance, setMaintenance] = useState<OrderMaintenance | null>(null);
   const [maintenanceSaved, setMaintenanceSaved] = useState(false);
   const id = useId();
@@ -379,37 +394,89 @@ function OrderAllocation({
     : new Decimal(completedMassKg).gt(0)
       ? { type: "PENDING", label: ["Đang đóng niêm", "Closing in progress"] }
       : { type: "HOLD", label: ["Chưa hoàn thành", "Not completed"] };
-  return (
-    <ExportSection
-      title={order?.code ?? text("Chi tiết đơn hàng", "Order details")}
-      description={text(
-        "Quy cách hợp đồng và kế hoạch phân bổ theo container.",
-        "Contract specifications and planned container allocations.",
-      )}
-      actions={
-        order && (
-          <Link
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border py-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:min-h-12 border-ink-tertiary/25 bg-surface-base text-ink-secondary hover:bg-surface-raised hover:text-ink-primary px-4"
-            to={`${exportPaths.containers}?order=${encodeURIComponent(order.id)}`}
-          >
-            {text("Quản lý container", "Manage containers")}
-            <ArrowRight size={14} aria-hidden="true" />
-          </Link>
-        )
-      }
+  const manageContainersLink = order && (
+    <Link
+      className="inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-accent-primary/30 bg-accent-primary/10 px-4 py-2 text-xs font-semibold text-accent-primary transition-colors hover:bg-accent-primary/20 [@media(pointer:coarse)]:min-h-11"
+      to={`${exportPaths.containers}?order=${encodeURIComponent(order.id)}`}
     >
+      {text("Quản lý container", "Manage containers")}
+      <ArrowRight size={14} aria-hidden="true" />
+    </Link>
+  );
+
+  const maintenanceActions = order && canWrite && order.canEdit && etag && (
+    <>
+      <button
+        type="button"
+        disabled={data.detail.isFetching || add.isPending}
+        onClick={() => setMaintenance({ type: "order", order, etag })}
+        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-ink-tertiary/25 bg-surface-base px-3.5 py-2 text-xs font-semibold text-ink-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-50 dark:bg-surface-raised"
+      >
+        <PencilSimple size={14} aria-hidden="true" />
+        <span>{t("workflows.export.order")}</span>
+      </button>
+      <button
+        type="button"
+        disabled={data.detail.isFetching || add.isPending}
+        onClick={() => setMaintenance({ type: "spec", order, etag })}
+        className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-ink-tertiary/25 bg-surface-base px-3.5 py-2 text-xs font-semibold text-ink-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-50 dark:bg-surface-raised"
+      >
+        <SlidersHorizontal size={14} aria-hidden="true" />
+        <span>{t("workflows.export.spec")}</span>
+      </button>
+    </>
+  );
+
+  const marketName = order
+    ? data.markets.find((m) => m.id === order.marketId)?.name
+    : undefined;
+  const commodityName = order
+    ? data.commodities.find((c) => c.id === order.commodityId)?.name
+    : undefined;
+
+  const content = (
+    <>
       <Feedback
         error={data.detail.error ?? data.containers.error}
         pending={data.detail.isPending || data.containers.isPending}
       />
       {order && (
-        <div className="space-y-6">
-          <SelectedOrderSummary order={order} />
-          {maintenanceSaved && <p className="text-sm text-accent-primary" role="status">{t("workflows.export.saved")}</p>}
-          {canWrite && order.canEdit && etag && <div className="gl-workflow flex flex-wrap gap-2">
-            <button type="button" disabled={data.detail.isFetching || add.isPending} onClick={() => setMaintenance({ type: "order", order, etag })}>{t("workflows.export.order")}</button>
-            <button type="button" disabled={data.detail.isFetching || add.isPending} onClick={() => setMaintenance({ type: "spec", order, etag })}>{t("workflows.export.spec")}</button>
-          </div>}
+        <div className="space-y-5">
+          {embedded ? (
+            <div className="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-ink-tertiary/15 bg-surface-raised/60 p-4 dark:bg-surface-overlay/40">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-sm font-bold text-ink-primary">
+                    {order.code}
+                  </span>
+                  {(marketName || commodityName) && (
+                    <span className="rounded-md border border-ink-tertiary/20 bg-surface-base px-2 py-0.5 text-[11px] font-medium text-ink-secondary dark:bg-surface-raised">
+                      {[marketName, commodityName].filter(Boolean).join(" · ")}
+                    </span>
+                  )}
+                </div>
+                <SelectedOrderSummary order={order} />
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {maintenanceActions}
+                {manageContainersLink}
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <SelectedOrderSummary order={order} />
+              {maintenanceActions && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {maintenanceActions}
+                </div>
+              )}
+            </div>
+          )}
+          {maintenanceSaved && (
+            <p className="rounded-lg border border-functional-balanced-border bg-functional-balanced-bg px-3 py-2 text-xs font-medium text-accent-primary" role="status">
+              {t("workflows.export.saved")}
+            </p>
+          )}
           <div className="space-y-5">
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/50 p-4">
@@ -535,6 +602,7 @@ function OrderAllocation({
                     const input = e.currentTarget.elements.namedItem(
                       "targetMass",
                     ) as HTMLInputElement;
+                    input.setCustomValidity("");
                     if (
                       !e.currentTarget.reportValidity() ||
                       !data.detail.data?.etag
@@ -554,16 +622,19 @@ function OrderAllocation({
                     if (e.currentTarget.reportValidity())
                       add.submit({ mass, etag: data.detail.data.etag });
                   }}
-                  className="space-y-3 border-t border-ink-tertiary/15 pt-4"
+                  className="space-y-3 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-4 dark:bg-surface-overlay/25"
                 >
                   <fieldset
                     disabled={add.isPending || add.uncertain}
                     className="space-y-3"
                   >
-                    <legend className="mb-2 text-xs font-semibold">
+                    <legend className="mb-1 text-xs font-bold text-ink-primary">
                       {text("Thêm container", "Add container")}
                     </legend>
-                    <label htmlFor={id} className="mb-1 block">
+                    <label
+                      htmlFor={id}
+                      className="mb-1.5 block text-xs font-semibold text-ink-secondary"
+                    >
                       {text(
                         "Khối lượng mục tiêu của container mới (kg)",
                         "New container target (kg)",
@@ -571,17 +642,16 @@ function OrderAllocation({
                     </label>
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <input
+                        ref={massInputRef}
                         id={id}
                         name="targetMass"
                         required
                         inputMode="decimal"
                         pattern="[0-9]+([.][0-9]{1,6})?"
+                        placeholder="VD: 25000"
                         value={mass}
-                        onChange={(e) => {
-                          setMass(e.target.value);
-                          e.target.setCustomValidity("");
-                        }}
-                        className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pl-9 font-mono text-xs text-ink-primary dark:bg-surface-raised"
+                        onChange={(e) => updateMass(e.target.value)}
+                        className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                       />
                       <button
                         className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border py-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:min-h-12 border-accent-primary bg-accent-primary px-4 text-ink-inverse hover:bg-accent-primary-dim shrink-0"
@@ -600,7 +670,7 @@ function OrderAllocation({
                         <button
                           type="button"
                           className="px-2.5 py-1 rounded-lg bg-surface-base border border-ink-tertiary/20 text-xs font-mono font-medium hover:bg-surface-raised text-ink-primary transition-colors"
-                          onClick={() => setMass("25000")}
+                          onClick={() => updateMass("25000")}
                         >
                           25,000 kg (20ft)
                         </button>
@@ -609,7 +679,7 @@ function OrderAllocation({
                         <button
                           type="button"
                           className="px-2.5 py-1 rounded-lg bg-surface-base border border-ink-tertiary/20 text-xs font-mono font-medium hover:bg-surface-raised text-ink-primary transition-colors"
-                          onClick={() => setMass("28000")}
+                          onClick={() => updateMass("28000")}
                         >
                           28,000 kg (40ft)
                         </button>
@@ -618,7 +688,7 @@ function OrderAllocation({
                         <button
                           type="button"
                           className="px-2.5 py-1 rounded-lg bg-surface-base border border-ink-tertiary/20 text-xs font-mono font-medium hover:bg-surface-raised text-accent-primary transition-colors"
-                          onClick={() => setMass(order.remainingMassKg)}
+                          onClick={() => updateMass(order.remainingMassKg)}
                         >
                           {text("Toàn bộ còn lại", "All remaining")} (
                           {massLabel(order.remainingMassKg, locale)} kg)
@@ -658,7 +728,7 @@ function OrderAllocation({
                   return (
                     <li
                       key={c.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-tertiary/15 p-3"
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-tertiary/15 bg-surface-base p-3.5 dark:bg-surface-raised/60"
                     >
                       <div>
                         <div className="flex items-center gap-2">
@@ -676,7 +746,16 @@ function OrderAllocation({
                         </p>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
-                        {canWrite && order.canEdit && c.status === "PLANNED" && <button type="button" className="min-h-11 rounded-full border border-ink-tertiary/25 px-3 text-xs font-semibold text-accent-primary" onClick={() => setMaintenance({ type: "target", container: c })}>{t("workflows.export.target")}</button>}
+                        {canWrite && order.canEdit && c.status === "PLANNED" && (
+                          <button
+                            type="button"
+                            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-accent-primary/30 bg-accent-primary/5 px-3.5 py-2 text-xs font-semibold text-accent-primary transition-colors hover:bg-accent-primary/15"
+                            onClick={() => setMaintenance({ type: "target", container: c })}
+                          >
+                            <PencilSimple size={13} aria-hidden="true" />
+                            <span>{t("workflows.export.target")}</span>
+                          </button>
+                        )}
                         {c.status === "CLOSED" ? (
                           <Link
                             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border py-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:min-h-12 border-ink-tertiary/25 bg-surface-base text-ink-secondary hover:bg-surface-raised hover:text-ink-primary px-4"
@@ -721,13 +800,44 @@ function OrderAllocation({
             )}
           </div>
           <ExportOrderHistory key={order.id} orderId={order.id} />
-          {maintenance && <ExportOrderMaintenance action={maintenance} onClose={() => { setMaintenance(null); void data.refresh(); void cache.invalidateQueries({ queryKey: ["export-order-history", order.id] }); }} onSaved={async () => {
-            setMaintenance(null);
-            setMaintenanceSaved(true);
-            await Promise.all([data.refresh(), cache.invalidateQueries({ queryKey: ["export-order-history", order.id] }), cache.invalidateQueries({ queryKey: ["export-target-edit"] })]);
-          }} />}
+          {maintenance && (
+            <ExportOrderMaintenance
+              action={maintenance}
+              onClose={() => {
+                setMaintenance(null);
+                void data.refresh();
+                void cache.invalidateQueries({ queryKey: ["export-order-history", order.id] });
+              }}
+              onSaved={async () => {
+                setMaintenance(null);
+                setMaintenanceSaved(true);
+                await Promise.all([
+                  data.refresh(),
+                  cache.invalidateQueries({ queryKey: ["export-order-history", order.id] }),
+                  cache.invalidateQueries({ queryKey: ["export-target-edit"] }),
+                ]);
+              }}
+            />
+          )}
         </div>
       )}
+    </>
+  );
+
+  if (embedded) {
+    return <div className="space-y-5">{content}</div>;
+  }
+
+  return (
+    <ExportSection
+      title={order?.code ?? text("Chi tiết đơn hàng", "Order details")}
+      description={text(
+        "Quy cách hợp đồng và kế hoạch phân bổ theo container.",
+        "Contract specifications and planned container allocations.",
+      )}
+      actions={manageContainersLink}
+    >
+      {content}
     </ExportSection>
   );
 }

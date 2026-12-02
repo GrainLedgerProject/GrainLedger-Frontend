@@ -49,6 +49,7 @@ export function useMrlWorkspace(
   const catalogs = useQuery({
     queryKey: listKey,
     enabled: canRead,
+    staleTime: 0,
     retry: false,
     queryFn: async () => {
       const [versions, markets, commodities, substances] = await Promise.all([

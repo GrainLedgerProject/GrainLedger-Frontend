@@ -27,6 +27,7 @@ import {
   exportPaths,
   planReviewPath,
 } from "../paths";
+import { planStatus } from "../model/exportPresentation";
 import { BlendPlanRequestModalContent } from "./BlendPlanRequestPage";
 import { saveExportFile } from "../model/saveExportFile";
 import {
@@ -646,39 +647,54 @@ export function ContainerWorkflowContent({
 
             {plans.data && plans.data.length > 0 ? (
               <div className="space-y-2">
-                {plans.data.map((p) => (
-                  <div
-                    key={p.id}
-                    className="p-3.5 rounded-xl bg-surface-raised/40 dark:bg-surface-overlay/20 border border-ink-tertiary/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-                  >
-                    <p className="font-medium text-ink-primary flex items-center gap-2">
-                      <span className="font-mono font-bold">
-                        v{p.versionNo}
-                      </span>
-                      <span>·</span>
-                      <span className="rounded bg-surface-base px-2 py-0.5 text-xs font-semibold">
-                        {p.status}
-                      </span>
-                      <span>·</span>
-                      <span className="font-mono">{p.targetMassKg} kg</span>
-                    </p>
-
-                    {p.hasProposal && (
-                      <Link
-                        to={planReviewPath(p.id)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-base hover:bg-surface-raised border border-ink-tertiary/20 text-accent-primary text-xs font-semibold transition-all shadow-xs"
-                      >
-                        <FileText size={14} />
-                        <span>
-                          {text(
-                            "Xem quyết định và bảo lưu",
-                            "View decision and reservation",
-                          )}
+                {plans.data.map((p) => {
+                  const statusMeta = planStatus(p);
+                  const isApprovedPlan = c.approval?.planId === p.id;
+                  return (
+                    <div
+                      key={p.id}
+                      className="p-3.5 rounded-xl bg-surface-raised/40 dark:bg-surface-overlay/20 border border-ink-tertiary/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="font-medium text-ink-primary flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-bold">
+                          v{p.versionNo}
                         </span>
-                      </Link>
-                    )}
-                  </div>
-                ))}
+                        <StatusBadge
+                          status={statusMeta.type}
+                          label={text(...statusMeta.label)}
+                          size="sm"
+                        />
+                        {isApprovedPlan && (
+                          <StatusBadge
+                            status="COMPLIANT"
+                            label={text(
+                              "Đã phê duyệt · Bảo lưu tồn",
+                              "Approved · Reserved",
+                            )}
+                            size="sm"
+                          />
+                        )}
+                        <span>·</span>
+                        <span className="font-mono">{p.targetMassKg} kg</span>
+                      </div>
+
+                      {p.hasProposal && (
+                        <Link
+                          to={planReviewPath(p.id)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-base hover:bg-surface-raised border border-ink-tertiary/20 text-accent-primary text-xs font-semibold transition-all shadow-xs"
+                        >
+                          <FileText size={14} />
+                          <span>
+                            {text(
+                              "Xem quyết định và bảo lưu",
+                              "View decision and reservation",
+                            )}
+                          </span>
+                        </Link>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <p className="text-xs text-ink-secondary py-2">

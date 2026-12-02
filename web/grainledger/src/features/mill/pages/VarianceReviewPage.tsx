@@ -516,7 +516,10 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
                             : t("workflows.variance.committed"),
                         );
                         setId("");
-                        await cache.invalidateQueries({ queryKey: key });
+                        await Promise.all([
+                          cache.invalidateQueries({ queryKey: key }),
+                          cache.invalidateQueries({ queryKey: ["export-assessment"] }),
+                        ]);
                       }}
                     />
                   )

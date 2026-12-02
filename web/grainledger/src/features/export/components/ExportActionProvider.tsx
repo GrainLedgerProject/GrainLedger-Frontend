@@ -203,6 +203,23 @@ export function ExportActionProvider({ children }: { children: ReactNode }) {
         <ExportDialogFrame
           kind={current?.action.kind}
           title={current ? titles[current.action.kind] : ""}
+          subtitle={
+            current?.action.kind === "create-order" ? (
+              <p className="mt-0.5 text-xs text-ink-secondary">
+                {text(
+                  "Khai báo thông tin hợp đồng xuất khẩu, lịch trình và các chỉ tiêu kỹ thuật cam kết.",
+                  "Define export contract specifications, delivery timeline and quality requirements.",
+                )}
+              </p>
+            ) : current?.action.kind === "order" ? (
+              <p className="mt-0.5 text-xs text-ink-secondary">
+                {text(
+                  "Quy cách hợp đồng và kế hoạch phân bổ theo container.",
+                  "Contract specifications and planned container allocations.",
+                )}
+              </p>
+            ) : undefined
+          }
           icon={<ActionIcon size={20} weight="duotone" />}
           headingRef={heading}
           bodyRef={body}
@@ -267,9 +284,9 @@ export function ExportActionProvider({ children }: { children: ReactNode }) {
                 }
               >
                 {frame.action.kind === "create-order" ? (
-                  <CreateOrder saved={created} />
+                  <CreateOrder saved={created} embedded />
                 ) : frame.action.kind === "order" ? (
-                  <Order orderId={frame.action.orderId} />
+                  <Order orderId={frame.action.orderId} embedded />
                 ) : frame.action.kind === "containers" ? (
                   <OrderContainers orderId={frame.action.orderId} />
                 ) : frame.action.kind === "plan" ? (

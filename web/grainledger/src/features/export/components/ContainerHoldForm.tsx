@@ -76,13 +76,12 @@ export function ContainerHoldForm({
     const facilityId =
       container.facilityId ||
       facilityOverride ||
-      lookups.data?.facilities?.[0]?.id ||
       "";
     if (!ownerId || !facilityId) {
       throw new Error(
         text(
-          "Chọn cơ sở lưu giữ để tải tệp chứng cứ lên sổ cái.",
-          "Select a facility before uploading evidence to the ledger.",
+          "Chọn đúng cơ sở phạm vi trước khi tải tệp chứng cứ lên sổ cái.",
+          "Select the target facility before uploading evidence to the ledger.",
         ),
       );
     }
@@ -151,13 +150,17 @@ export function ContainerHoldForm({
               {evidenceFile && !container.facilityId && lookups.data?.facilities?.length ? (
                 <label className="block space-y-1">
                   <span className="text-[11px] text-ink-secondary">
-                    {text("Cơ sở lưu chứng cứ", "Evidence facility")}
+                    {text("Cơ sở lưu chứng cứ *", "Evidence facility *")}
                   </span>
                   <select
-                    value={facilityOverride || lookups.data.facilities[0]?.id || ""}
+                    required
+                    value={facilityOverride}
                     onChange={(e) => setFacilityOverride(e.target.value)}
                     className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                   >
+                    <option value="">
+                      {text("— Chọn cơ sở phạm vi —", "— Select facility in scope —")}
+                    </option>
                     {lookups.data.facilities.map((f) => (
                       <option key={f.id} value={f.id}>
                         {f.name}
