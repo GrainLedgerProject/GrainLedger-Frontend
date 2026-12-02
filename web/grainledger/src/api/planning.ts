@@ -261,6 +261,7 @@ export interface BlendPlanProposal {
   assessment: unknown;
   demandCurrent: boolean;
   stockAndEvidenceCurrent: boolean | null;
+  residueFreshness?: unknown;
   freshness: "CURRENT" | "STALE" | "NOT_RECHECKED";
   freshnessReasons: string[];
   stockReserved: boolean;
@@ -288,6 +289,7 @@ export interface BlendPlanDecision {
       BlendReservationAmounts & {
         lotId: string;
         locationId: string | null;
+        locationName?: string | null;
       }
     >;
   };
@@ -317,7 +319,7 @@ export interface BlendPreview {
     mode?: string;
     compatibilityPolicyId?: string | null;
     selectedMassKg: string;
-    allocations: { lotId: string; lotCode: string; locationId: string; quantityKg: string }[];
+    allocations: { lotId: string; lotCode: string; locationId: string; locationName?: string | null; quantityKg: string }[];
   } | null;
   assessmentFindings: {
     code: string;
@@ -326,6 +328,10 @@ export interface BlendPreview {
     limit: string | null;
     unit: string | null;
     reference?: string | null;
+    substanceName?: string | null;
+    substanceCode?: string | null;
+    attributeName?: string | null;
+    attributeCode?: string | null;
   }[];
   iterations?: number;
   predictedOutputKg?: string | null;

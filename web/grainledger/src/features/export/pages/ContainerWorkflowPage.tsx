@@ -28,6 +28,7 @@ import {
   planReviewPath,
 } from "../paths";
 import { planStatus } from "../model/exportPresentation";
+import { exportHistoryEventLabel } from "../model/blendCodeLabels";
 import { BlendPlanRequestModalContent } from "./BlendPlanRequestPage";
 import { saveExportFile } from "../model/saveExportFile";
 import {
@@ -746,8 +747,8 @@ function ContainerHistory({ id }: { id: string }) {
                   key={e.id}
                   className="p-3 rounded-xl bg-surface-raised/40 dark:bg-surface-overlay/20 border border-ink-tertiary/10 flex items-center justify-between text-xs"
                 >
-                  <span className="font-mono font-semibold text-ink-primary">
-                    {e.kind}
+                  <span className="font-semibold text-ink-primary">
+                    {exportHistoryEventLabel(e.kind, text)}
                   </span>
                   <span className="text-ink-secondary">
                     {new Date(e.recorded_at).toLocaleString()}

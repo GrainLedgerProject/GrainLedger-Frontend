@@ -19,8 +19,14 @@ import {
 } from "@/api/exports";
 import { Modal } from "@/shared/ui/Modal";
 import { Feedback } from "@/shared/ui/Workflow";
+import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { useContainerCommand } from "../hooks/useContainerCommand";
 import { useExportOrderCatalogs } from "../hooks/useExportOrderCatalogs";
+import {
+  exportHistoryEventLabel,
+  formatExportEventActor,
+  formatExportOrderEventDetail,
+} from "../model/blendCodeLabels";
 import { ContainerCommandFeedback } from "./ContainerCommandFeedback";
 import { ExportDialogFrame } from "./ExportDialogFrame";
 
@@ -530,6 +536,7 @@ function OrderEditorFields({
 
 export function ExportOrderHistory({ orderId }: { orderId: string }) {
   const { t, i18n } = useTranslation();
+  const text = useWorkflowText();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(1);
   const history = useQuery({
@@ -562,21 +569,41 @@ export function ExportOrderHistory({ orderId }: { orderId: string }) {
             <p className="text-ink-secondary">{t("workflows.empty")}</p>
           )}
           <ol className="divide-y divide-ink-tertiary/15">
-            {history.data?.items.map((event, index) => (
-              <li key={`${event.recordedAt}:${index}`} className="space-y-1 py-2.5">
-                <p className="font-semibold text-ink-primary">
-                  {t(`workflows.export.event.${event.action}`, {
-                    defaultValue: event.action,
-                  })}
-                </p>
-                <p className="text-xs text-ink-secondary">
-                  {event.actorName} ·{" "}
-                  <time dateTime={event.recordedAt}>
-                    {date.format(new Date(event.recordedAt))}
-                  </time>
-                </p>
-              </li>
-            ))}
+            {history.data?.items.map((event, index) => {
+              const normalizedAction = event.action
+                .trim()
+                .toUpperCase()
+                .replace(/-/g, "_");
+              const fallbackLabel = exportHistoryEventLabel(event.action, text);
+              const label = t(`workflows.export.event.${normalizedAction}`, {
+                defaultValue: fallbackLabel,
+              });
+              const detail = formatExportOrderEventDetail(
+                normalizedAction,
+                event.snapshot,
+                text,
+              );
+              const actor = formatExportEventActor(event.actorName, text);
+
+              return (
+                <li key={`${event.recordedAt}:${index}`} className="space-y-1 py-2.5">
+                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <p className="font-semibold text-ink-primary">{label}</p>
+                    {detail && (
+                      <span className="text-xs font-medium text-ink-secondary">
+                        {detail}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-ink-secondary">
+                    {actor} ·{" "}
+                    <time dateTime={event.recordedAt}>
+                      {date.format(new Date(event.recordedAt))}
+                    </time>
+                  </p>
+                </li>
+              );
+            })}
           </ol>
           <div className="flex flex-wrap gap-2">
             <button

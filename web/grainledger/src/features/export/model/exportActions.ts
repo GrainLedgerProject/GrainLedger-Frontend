@@ -15,6 +15,12 @@ export const ExportActionContext = createContext<
 >(null);
 export const useExportAction = () => useContext(ExportActionContext);
 
+export const ExportDialogHeaderSlotContext = createContext<HTMLElement | null>(
+  null,
+);
+export const useExportDialogHeaderSlot = () =>
+  useContext(ExportDialogHeaderSlotContext);
+
 export function exportActionFromPath(path: string): ExportAction | null {
   const url = new URL(path, "https://grainledger.invalid");
   for (const kind of ["loading", "closure", "dossier"] as const) {

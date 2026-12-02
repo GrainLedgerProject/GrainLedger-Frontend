@@ -394,12 +394,14 @@ select:not([multiple]):is(:not([size]), [size="1"]) {
   padding: 0;
   border: 0;
   background: transparent;
-  overflow: hidden;
+  overflow: auto;
+  scrollbar-width: none;
   overscroll-behavior: contain;
 }
 .grain-modal::backdrop {
   background: rgb(0 0 0 / 40%);
-  overflow: hidden;
+  overflow: auto;
+  scrollbar-width: none;
   overscroll-behavior: contain;
 }
 

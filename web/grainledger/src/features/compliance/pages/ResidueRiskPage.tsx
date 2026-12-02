@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -16,11 +16,23 @@ import {
   type ResidueRiskEvent,
   type ResidueRiskTargetKind,
 } from "@/api/residue";
+import { catalogsEndpoints } from "@/api/catalogs";
+import { collectPages } from "@/api/query";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { Modal } from "@/shared/ui/Modal";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+import {
+  assessmentStatusLabel,
+  blendCodeLabel,
+  formatCatalogDisplay,
+  formatFindingActual,
+  formatFindingLimit,
+  formatFindingTitle,
+  formatResidueBound,
+  type NamedCatalogEntry,
+} from "@/features/export/model/blendCodeLabels";
 import { compliancePaths } from "../paths";
 
 function formatTimestamp(iso?: string | null): string {
@@ -110,6 +122,38 @@ export function ResidueRiskPage() {
     queryFn: () => residueEndpoints.getResidueRiskEvent(selectedEventId!),
     enabled: Boolean(selectedEventId),
   });
+
+  const substancesQuery = useQuery({
+    queryKey: ["catalog-active-substances"],
+    queryFn: () => collectPages(catalogsEndpoints.getActiveSubstances),
+    enabled: Boolean(selectedEventId),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+
+  const attributesQuery = useQuery({
+    queryKey: ["catalog-quality-attributes"],
+    queryFn: () => collectPages(catalogsEndpoints.getQualityAttributes),
+    enabled: Boolean(selectedEventId),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+
+  const substanceMap = useMemo(() => {
+    const map: Record<string, NamedCatalogEntry> = {};
+    for (const s of substancesQuery.data ?? []) {
+      map[s.id] = { name: s.name, code: s.code };
+    }
+    return map;
+  }, [substancesQuery.data]);
+
+  const attributeMap = useMemo(() => {
+    const map: Record<string, NamedCatalogEntry> = {};
+    for (const a of attributesQuery.data ?? []) {
+      map[a.id] = { name: a.name, code: a.code };
+    }
+    return map;
+  }, [attributesQuery.data]);
 
   const changeDetail = useQuery({
     queryKey: ["residue-change", selectedChangeId],
@@ -681,7 +725,10 @@ export function ResidueRiskPage() {
                     </span>
                     <StatusBadge
                       status={badgeStatus(eventDetail.data.assessmentStatus)}
-                      label={eventDetail.data.assessmentStatus}
+                      label={assessmentStatusLabel(
+                        eventDetail.data.assessmentStatus,
+                        text,
+                      )}
                       size="sm"
                     />
                   </div>
@@ -689,9 +736,14 @@ export function ResidueRiskPage() {
                     <span className="text-ink-tertiary block">
                       {text("Động cơ / Căn cứ", "Material basis")}
                     </span>
-                    <span className="font-mono text-ink-primary">
-                      {eventDetail.data.assessment?.materialBasis || "—"} (
-                      {eventDetail.data.relationshipBasis})
+                    <span className="text-ink-primary">
+                      {eventDetail.data.assessment?.materialBasis
+                        ? blendCodeLabel(
+                            eventDetail.data.assessment.materialBasis,
+                            text,
+                          )
+                        : "—"}{" "}
+                      ({eventDetail.data.relationshipBasis})
                     </span>
                   </div>
                   <div>
@@ -709,32 +761,47 @@ export function ResidueRiskPage() {
                     <div className="space-y-2">
                       <h3 className="font-semibold text-ink-primary">
                         {text(
-                          "Phát hiện đánh giá (Findings)",
+                          "Phát hiện đánh giá",
                           "Assessment findings",
                         )}
                       </h3>
                       <ul className="space-y-1.5">
-                        {eventDetail.data.assessment.findings.map((f, idx) => (
-                          <li
-                            key={`${f.code ?? "finding"}-${idx}`}
-                            className="rounded-lg border border-ink-tertiary/15 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
-                          >
-                            <span className="font-mono font-semibold text-ink-primary">
-                              {f.code || "FINDING"}
-                            </span>
-                            <span className="font-mono text-ink-secondary">
-                              {f.actual ?? "—"} / {f.limit ?? "—"}{" "}
-                              {f.unit ?? ""}
-                            </span>
-                            {f.status && (
-                              <StatusBadge
-                                status={badgeStatus(f.status)}
-                                label={f.status}
-                                size="sm"
-                              />
-                            )}
-                          </li>
-                        ))}
+                        {eventDetail.data.assessment.findings.map((f, idx) => {
+                          const code = f.code ?? "FINDING";
+                          return (
+                            <li
+                              key={`${code}-${idx}`}
+                              className="rounded-lg border border-ink-tertiary/15 px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+                            >
+                              <span className="font-semibold text-ink-primary">
+                                {formatFindingTitle(
+                                  {
+                                    code,
+                                    substanceId: f.substanceId,
+                                    attributeId: f.attributeId,
+                                  },
+                                  text,
+                                  {
+                                    substances: substanceMap,
+                                    attributes: attributeMap,
+                                  },
+                                )}
+                              </span>
+                              <span className="font-mono text-ink-secondary">
+                                {formatFindingActual(f.actual)} /{" "}
+                                {formatFindingLimit(code, f.limit)}{" "}
+                                {f.unit ?? ""}
+                              </span>
+                              {f.status && (
+                                <StatusBadge
+                                  status={badgeStatus(f.status)}
+                                  label={assessmentStatusLabel(f.status, text)}
+                                  size="sm"
+                                />
+                              )}
+                            </li>
+                          );
+                        })}
                       </ul>
                     </div>
                   )}
@@ -742,45 +809,83 @@ export function ResidueRiskPage() {
                 {eventDetail.data.assessment?.results &&
                   eventDetail.data.assessment.results.length > 0 && (
                     <div className="space-y-2">
-                      <h3 className="font-semibold text-ink-primary">
+                      <h3
+                        id="risk-event-substances-heading"
+                        className="font-semibold text-ink-primary"
+                      >
                         {text(
                           "Kết quả ước lượng theo hoạt chất",
                           "Substance assessment results",
                         )}
                       </h3>
-                      <div className="overflow-x-auto rounded-lg border border-ink-tertiary/15">
+                      <div
+                        role="region"
+                        aria-labelledby="risk-event-substances-heading"
+                        tabIndex={0}
+                        className="overflow-x-auto rounded-lg border border-ink-tertiary/15"
+                      >
                         <table className="min-w-full divide-y divide-ink-tertiary/15 text-xs">
+                          <caption className="sr-only">
+                            {text(
+                              "Kết quả ước lượng theo hoạt chất",
+                              "Substance assessment results",
+                            )}
+                          </caption>
                           <thead className="bg-surface-raised/60">
                             <tr>
-                              <th className="px-3 py-2 text-left">Substance</th>
-                              <th className="px-3 py-2 text-left">Status</th>
-                              <th className="px-3 py-2 text-right">Range</th>
+                              <th scope="col" className="px-3 py-2 text-left">
+                                {text("Hoạt chất", "Substance")}
+                              </th>
+                              <th scope="col" className="px-3 py-2 text-left">
+                                {text("Trạng thái", "Status")}
+                              </th>
+                              <th scope="col" className="px-3 py-2 text-right">
+                                {text("Khoảng dư lượng", "Residue bound")}
+                              </th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-ink-tertiary/10">
                             {eventDetail.data.assessment.results.map(
-                              (r, idx) => (
-                                <tr key={`${r.substanceId ?? "sub"}-${idx}`}>
-                                  <td className="px-3 py-2 font-mono">
-                                    {r.substanceId || r.profileCode || "—"}
-                                  </td>
-                                  <td className="px-3 py-2">
-                                    {r.status ? (
-                                      <StatusBadge
-                                        status={badgeStatus(r.status)}
-                                        label={r.status}
-                                        size="sm"
-                                      />
-                                    ) : (
-                                      "—"
-                                    )}
-                                  </td>
-                                  <td className="px-3 py-2 text-right font-mono">
-                                    {r.lower ?? "?"} – {r.upper ?? "?"}{" "}
-                                    {r.unit ?? ""}
-                                  </td>
-                                </tr>
-                              ),
+                              (r, idx) => {
+                                const sub = r.substanceId
+                                  ? substanceMap[r.substanceId]
+                                  : undefined;
+                                return (
+                                  <tr key={`${r.substanceId ?? "sub"}-${idx}`}>
+                                    <th
+                                      scope="row"
+                                      className="px-3 py-2 text-left font-semibold text-ink-primary"
+                                    >
+                                      {formatCatalogDisplay(
+                                        sub?.name,
+                                        sub?.code,
+                                        r.substanceId || r.profileCode || "—",
+                                      )}
+                                    </th>
+                                    <td className="px-3 py-2">
+                                      {r.status ? (
+                                        <StatusBadge
+                                          status={badgeStatus(r.status)}
+                                          label={assessmentStatusLabel(
+                                            r.status,
+                                            text,
+                                          )}
+                                          size="sm"
+                                        />
+                                      ) : (
+                                        "—"
+                                      )}
+                                    </td>
+                                    <td className="px-3 py-2 text-right font-mono">
+                                      {formatResidueBound(
+                                        r.lower,
+                                        r.upper,
+                                        r.unit,
+                                      )}
+                                    </td>
+                                  </tr>
+                                );
+                              },
                             )}
                           </tbody>
                         </table>

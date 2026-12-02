@@ -13,6 +13,7 @@ import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { useContainerCommand } from "../hooks/useContainerCommand";
 import { ContainerCommandFeedback } from "./ContainerCommandFeedback";
 import { saveExportFile } from "../model/saveExportFile";
+import { assessmentStatusLabel } from "../model/blendCodeLabels";
 import {
   buildPackingListDocument,
   classifyDocumentOrigin,
@@ -183,7 +184,7 @@ export function ContainerDossierPanel({
                     )}
                     :{" "}
                     <strong className="text-accent-primary">
-                      {d.assessment.assessmentStatus}
+                      {assessmentStatusLabel(d.assessment.assessmentStatus, text)}
                     </strong>
                   </p>
                 ) : (

@@ -14,6 +14,15 @@ import { sourceLotPath } from "@/features/field/paths";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+import {
+  assessmentStatusLabel,
+  blendCodeLabel,
+  formatCatalogDisplay,
+  optimizationMethodLabel,
+  optimizationObjectiveLabel,
+  productIdentityLabel,
+  varietyStatusLabel,
+} from "../model/blendCodeLabels";
 
 export function BlendCandidateList({
   data,
@@ -223,12 +232,23 @@ export function BlendCandidateList({
                         )}
                         <span className="text-ink-secondary">
                           {[
-                            row.productIdentity,
-                            row.riceVariety || row.varietyStatus,
-                            row.productCompatibility,
-                            row.varietyExclusion,
-                            ...(row.restrictions ?? []),
-                            ...(row.reasons ?? []),
+                            productIdentityLabel(row.productIdentity, text),
+                            row.riceVariety ||
+                              (row.varietyStatus
+                                ? varietyStatusLabel(row.varietyStatus, text)
+                                : null),
+                            row.productCompatibility
+                              ? blendCodeLabel(row.productCompatibility, text)
+                              : null,
+                            row.varietyExclusion
+                              ? blendCodeLabel(row.varietyExclusion, text)
+                              : null,
+                            ...(row.restrictions ?? []).map((r) =>
+                              blendCodeLabel(r, text),
+                            ),
+                            ...(row.reasons ?? []).map((r) =>
+                              blendCodeLabel(r, text),
+                            ),
                           ]
                             .filter(Boolean)
                             .join(" · ") || "—"}
@@ -298,7 +318,7 @@ export function BlendCandidateList({
               <p className="font-medium text-ink-secondary">
                 {text("Trạng thái quy nguồn theo vị trí", "Position attribution")}:{" "}
                 <strong className="text-ink-primary">
-                  {trace.data.positionAttributionStatus}
+                  {blendCodeLabel(trace.data.positionAttributionStatus, text)}
                 </strong>
               </p>
               <ul className="list-disc space-y-1 ps-5">
@@ -323,7 +343,9 @@ export function BlendCandidateList({
               </ul>
               {trace.data.lineage.reasons.length > 0 && (
                 <p className="text-ink-secondary">
-                  {trace.data.lineage.reasons.join(" · ")}
+                  {trace.data.lineage.reasons
+                    .map((r) => blendCodeLabel(r, text))
+                    .join(" · ")}
                 </p>
               )}
               <ol className="list-decimal space-y-1 ps-5 font-mono">
@@ -346,7 +368,7 @@ export function BlendCandidateList({
                 <ul className="list-disc space-y-1 ps-5 text-ink-secondary">
                   {trace.data.lineage.operations.map((op) => (
                     <li key={op.id}>
-                      {op.kind} ·{" "}
+                      {blendCodeLabel(op.kind, text)} ·{" "}
                       {op.occurredAt
                         ? new Date(op.occurredAt).toLocaleString()
                         : op.id}
@@ -543,8 +565,11 @@ export function BlendDiagnostics({ result }: { result: BlendPreview }) {
             <dt className="text-[11px] text-ink-secondary">
               {text("Phương pháp", "Method")}
             </dt>
-            <dd className="font-mono font-semibold mt-0.5">
-              {optimization.method} · {optimization.objective ?? "—"}
+            <dd className="font-semibold mt-0.5">
+              {optimizationMethodLabel(optimization.method, text)}
+              {optimization.objective
+                ? ` · ${optimizationObjectiveLabel(optimization.objective, text)}`
+                : ""}
             </dd>
           </div>
           <div className="rounded-lg bg-surface-base p-2.5 border border-ink-tertiary/10">
@@ -612,12 +637,19 @@ export function BlendDiagnostics({ result }: { result: BlendPreview }) {
           <h4 className="font-semibold">
             {text("Đầu vào bị loại theo dư lượng", "Residue-screened inputs")}
           </h4>
-          <ul className="list-disc ps-5 space-y-0.5 font-mono">
+          <ul className="list-disc ps-5 space-y-0.5">
             {inputResidueExclusions.map((row, index) => (
               <li key={index}>
-                {row.lotCode} ·{" "}
-                {result.substanceNames?.[row.substanceId] ?? row.substanceId} ·{" "}
-                {row.code} · {row.upper ?? "—"} / {row.mrl ?? "—"} {row.unit}
+                <span className="font-mono">{row.lotCode}</span> ·{" "}
+                {formatCatalogDisplay(
+                  result.substanceNames?.[row.substanceId],
+                  null,
+                  row.substanceId,
+                )}{" "}
+                · {blendCodeLabel(row.code, text)} ·{" "}
+                <span className="font-mono">
+                  {row.upper ?? "—"} / {row.mrl ?? "—"} {row.unit}
+                </span>
               </li>
             ))}
           </ul>
@@ -628,11 +660,12 @@ export function BlendDiagnostics({ result }: { result: BlendPreview }) {
           <h4 className="font-semibold">
             {text("Lô bị loại theo giống lúa", "Variety-excluded lots")}
           </h4>
-          <ul className="list-disc ps-5 space-y-0.5 font-mono">
+          <ul className="list-disc ps-5 space-y-0.5">
             {varietyExclusions.map((row, index) => (
               <li key={`${row.lotId}:${index}`}>
-                {row.lotCode} · {row.riceVariety ?? row.varietyStatus} ·{" "}
-                {row.code}
+                <span className="font-mono">{row.lotCode}</span> ·{" "}
+                {row.riceVariety ?? varietyStatusLabel(row.varietyStatus, text)}{" "}
+                · {blendCodeLabel(row.code, text)}
               </li>
             ))}
           </ul>
@@ -642,12 +675,12 @@ export function BlendDiagnostics({ result }: { result: BlendPreview }) {
         <div className="space-y-1">
           <h4 className="font-semibold">
             {text("Các lần chạy bộ giải", "Solver attempts")} ·{" "}
-            {calculationSteps.method}
+            {optimizationMethodLabel(calculationSteps.method, text)}
           </h4>
           <ol className="list-decimal ps-5 space-y-0.5 font-mono">
             {calculationSteps.attempts.map((attempt, index) => (
               <li key={index}>
-                {attempt.mode} · {attempt.candidateCount}{" "}
+                {blendCodeLabel(attempt.mode, text)} · {attempt.candidateCount}{" "}
                 {text("ứng viên", "candidates")} · {attempt.inputKg} kg ·{" "}
                 {attempt.status} · {attempt.elapsedMs} ms · {attempt.variables}{" "}
                 {text("biến", "variables")} · {attempt.constraints}{" "}
@@ -659,7 +692,7 @@ export function BlendDiagnostics({ result }: { result: BlendPreview }) {
                   ? ` · ${text("Cận", "Bound")} ${attempt.bestBound}`
                   : ""}
                 {attempt.assessmentStatus
-                  ? ` · ${attempt.assessmentStatus}`
+                  ? ` · ${assessmentStatusLabel(attempt.assessmentStatus, text)}`
                   : ""}
               </li>
             ))}

@@ -371,6 +371,13 @@ describe("Export workspaces", () => {
     const dialog = await screen.findByRole("dialog", {
       name: "Chi tiết đề xuất phối trộn",
     });
+    const dialogHeader = dialog.querySelector("header");
+    expect(dialogHeader).toBeTruthy();
+    expect(
+      await within(dialogHeader!).findByRole("button", {
+        name: "Kiểm tra lại đề xuất",
+      }),
+    ).toBeTruthy();
     const approve = await within(dialog).findByRole("button", {
       name: "Phê duyệt phương án",
     });
@@ -916,5 +923,268 @@ describe("Export workspaces", () => {
         reason: "Replan container demand",
       }),
     );
+  });
+  it("renders readable code labels, active substance names, quality attribute names, residue bounds, and formatted limits on BlendPlanReviewPage", async () => {
+    vi.mocked(planningEndpoints.getBlendPlan).mockResolvedValue({
+      ...draft,
+      targetProductIdentity: "HEAD_RICE",
+    });
+    vi.mocked(planningEndpoints.getProposal).mockResolvedValue({
+      ...proposal,
+      freshness: "NOT_RECHECKED",
+      assessment: {
+        assessmentStatus: "PASS",
+        predictedOutputKg: "10",
+        requiredRiceVarietyName: "ST25",
+        selection: {
+          mode: "DIRECT_STOCK",
+          outcome: "MASS_COVERED",
+          selectedMassKg: "10",
+          remainingMassKg: "0",
+          allocations: [
+            {
+              lotId: "a76ee901-d2b0-40f7-bdac-0107b42dbc92",
+              lotCode: "HDR-20261201-000012",
+              locationId: "30846242-4f07-4539-93eb-4130e07466aa",
+              locationName: "ST25 - Head Rice Store",
+              quantityKg: "10",
+            },
+          ],
+        },
+        varietyExclusions: [
+          {
+            code: "VARIETY_MISMATCH",
+            lotId: "1e2bdea6-5d07-4629-b307-e17036dd8dc6",
+            lotCode: "RAW-20261130-000006",
+            riceVariety: "OM5451",
+            riceVarietyId: "30175814-838a-4df5-8578-e1d6327a42fc",
+            varietyStatus: "SINGLE",
+          },
+        ],
+        assessmentFindings: [
+          {
+            code: "OUTPUT_MASS",
+            unit: "kg",
+            limit: "10",
+            actual: "10",
+            status: "PASS",
+            reference: null,
+          },
+          {
+            code: "RESIDUE_LIMIT",
+            unit: "mg/kg",
+            limit: "0.45",
+            actual: "0.1",
+            status: "PASS",
+            reference: "dadf4dd3-1d38-4fab-981b-3818a0fcbf36",
+            substanceName: "Isoprothiolane",
+            substanceCode: "IPT002",
+          },
+          {
+            code: "QUALITY_LIMIT",
+            unit: "%",
+            limit: "-..14.000000000000",
+            actual: "13",
+            status: "PASS",
+            reference: "3ac1fb7e-1614-4e90-95cf-bd739985c495",
+            attributeName: "Moisture",
+            attributeCode: "MOISTURE",
+          },
+        ],
+        evidence: {
+          applicableMrl: {
+            status: "FOUND",
+            versionNo: 1,
+            limits: [
+              {
+                substanceId: "dadf4dd3-1d38-4fab-981b-3818a0fcbf36",
+                limitValue: 0.5,
+                unit: "mg/kg",
+              },
+            ],
+          },
+          assessmentPolicy: {
+            versionNo: 1,
+            mrlMarginFraction: "0.1",
+            residueBasis: "AS_RECEIVED",
+            requiredSubstanceIds: ["dadf4dd3-1d38-4fab-981b-3818a0fcbf36"],
+          },
+          residueBounds: [
+            {
+              substanceId: "dadf4dd3-1d38-4fab-981b-3818a0fcbf36",
+              status: "COMPLETE",
+              lower: null,
+              upper: "0.1",
+              unit: "mg/kg",
+              profileCode: "GL-E2E-IPT002-ST25",
+              productStage: "HEAD_RICE",
+              productIdentity: "HEAD_RICE",
+              reasons: [],
+              provenance: [
+                {
+                  kind: "DIRECT",
+                  originalNumericValue: "0.15",
+                  originalAbsoluteUncertainty: "0.05",
+                  originalUnit: "mg/kg",
+                },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    mount("/export/plans/plan-42/review");
+
+    await screen.findByText("HDR-20261201-000012");
+    const pageHeader = screen.getByRole("banner");
+    expect(
+      within(pageHeader).getByRole("button", {
+        name: "Kiểm tra lại đề xuất",
+      }),
+    ).toBeTruthy();
+    expect(screen.getAllByText("Gạo nguyên").length).toBeGreaterThan(0);
+    expect(screen.getByText("ST25 - Head Rice Store")).toBeTruthy();
+    expect(screen.getByText("Xuất trực tiếp từ tồn kho")).toBeTruthy();
+    expect(await screen.findByText("Chưa bảo lưu")).toBeTruthy();
+
+    const findingsRegion = screen.getByRole("region", {
+      name: /Kết quả kiểm tra tiêu chuẩn/,
+    });
+    expect(findingsRegion.className).toContain("overflow-y-auto");
+    expect(
+      within(findingsRegion).getByText("Khối lượng đầu ra dự kiến"),
+    ).toBeTruthy();
+    expect(
+      within(findingsRegion).getByText(
+        /Giới hạn dư lượng hoạt chất \(MRL\).*Isoprothiolane \(IPT002\)/,
+      ),
+    ).toBeTruthy();
+    expect(
+      within(findingsRegion).getByText(/Chỉ tiêu chất lượng.*Moisture \(MOISTURE\)/),
+    ).toBeTruthy();
+    expect(within(findingsRegion).getByText(/13 \/ ≤ 14 %/)).toBeTruthy();
+    expect(within(findingsRegion).getByText(/0\.1 \/ ≤ 0\.45 mg\/kg/)).toBeTruthy();
+    expect(within(findingsRegion).getByText(/10 \/ ≥ 10 kg/)).toBeTruthy();
+
+    const residueRegion = screen.getByRole("region", {
+      name: "Kết quả dư lượng theo hoạt chất",
+    });
+    expect(within(residueRegion).getByText("Isoprothiolane (IPT002)")).toBeTruthy();
+    expect(within(residueRegion).getByText("≤ 0.1 mg/kg")).toBeTruthy();
+    expect(within(residueRegion).getByText(/0\.15 ± 0\.05 mg\/kg/)).toBeTruthy();
+    expect(within(residueRegion).getByText(/≤ 0\.45 mg\/kg/)).toBeTruthy();
+    expect(within(residueRegion).getByText("GL-E2E-IPT002-ST25")).toBeTruthy();
+
+    expect(screen.getByText(/Khác giống lúa yêu cầu/)).toBeTruthy();
+    expect(screen.queryByText("OUTPUT_MASS")).toBeNull();
+    expect(screen.queryByText("RESIDUE_LIMIT")).toBeNull();
+    expect(screen.queryByText("QUALITY_LIMIT")).toBeNull();
+    expect(screen.queryByText("NOT_RESERVED")).toBeNull();
+  });
+
+  it("renders readable Vietnamese labels and details for export order history events without raw codes", async () => {
+    vi.spyOn(exportEndpoints, "getOrderHistory").mockResolvedValue({
+      items: [
+        {
+          action: "BLEND_PLAN_DRAFT_CANCELLED",
+          actorName: "Trần Minh",
+          recordedAt: "2026-12-02T09:15:00Z",
+          snapshot: JSON.stringify({ planId: "plan-1" }),
+        },
+        {
+          action: "BLEND_PLAN_PROPOSED",
+          actorName: "Nguyễn Lan",
+          recordedAt: "2026-12-02T09:10:00Z",
+          snapshot: JSON.stringify({
+            planId: "plan-1",
+            proposalId: "prop-1",
+            previewId: "prev-1",
+          }),
+        },
+        {
+          action: "BLEND_PLAN_DRAFT_CREATED",
+          actorName: "Unknown user",
+          recordedAt: "2026-12-02T09:05:00Z",
+          snapshot: JSON.stringify({
+            planId: "plan-1",
+            containerId: "loading",
+            versionNo: 1,
+          }),
+        },
+        {
+          action: "CONTAINERS_ADDED",
+          actorName: "Export",
+          recordedAt: "2026-12-02T09:03:00Z",
+          snapshot: JSON.stringify({
+            containers: [
+              { targetMass: "20", unit: "KG" },
+              { targetMass: "20", unit: "KG" },
+            ],
+          }),
+        },
+        {
+          action: "SPECIFICATION_VERSION_ADDED",
+          actorName: "Export",
+          recordedAt: "2026-12-02T09:01:00Z",
+          snapshot: JSON.stringify({ versionNo: 2 }),
+        },
+        {
+          action: "ORDER_CREATED",
+          actorName: "Export",
+          recordedAt: "2026-12-02T09:00:00Z",
+          snapshot: JSON.stringify({}),
+        },
+      ],
+      page: 1,
+      pageSize: 20,
+      totalCount: 6,
+      hasMore: false,
+    });
+
+    mount("/export/orders?order=order");
+
+    const table = await screen.findByRole("table", {
+      name: "Danh sách hợp đồng xuất khẩu",
+    });
+    fireEvent.click(
+      within(table).getByRole("button", { name: /Xem đơn.*EXP-001/ }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Chi tiết đơn hàng",
+    });
+    const summary = await within(dialog).findByText("Lịch sử đơn hàng");
+    fireEvent.click(summary);
+
+    const historyScope = within(summary.closest("details")!);
+    await historyScope.findByText("Tạo đơn hàng xuất khẩu");
+    expect(
+      historyScope.getByText("Thêm phiên bản quy cách chất lượng"),
+    ).toBeTruthy();
+    expect(historyScope.getByText("Phân bổ mục tiêu container")).toBeTruthy();
+    expect(
+      historyScope.getByText("Tạo bản nháp phương án phối trộn"),
+    ).toBeTruthy();
+    expect(
+      historyScope.getByText("Gửi đề xuất phương án phối trộn"),
+    ).toBeTruthy();
+    expect(
+      historyScope.getByText("Hủy bản nháp phương án phối trộn"),
+    ).toBeTruthy();
+    expect(historyScope.getByText("Phiên bản v1")).toBeTruthy();
+    expect(historyScope.getByText("Phiên bản v2")).toBeTruthy();
+    expect(historyScope.getByText("2 container")).toBeTruthy();
+    expect(historyScope.getByText(/Người dùng hệ thống/)).toBeTruthy();
+
+    expect(historyScope.queryByText("BLEND_PLAN_DRAFT_CREATED")).toBeNull();
+    expect(historyScope.queryByText("BLEND_PLAN_PROPOSED")).toBeNull();
+    expect(
+      historyScope.queryByText("BLEND_PLAN_DRAFT_CANCELLED"),
+    ).toBeNull();
+    expect(historyScope.queryByText("CONTAINERS_ADDED")).toBeNull();
+    expect(
+      historyScope.queryByText("SPECIFICATION_VERSION_ADDED"),
+    ).toBeNull();
+    expect(historyScope.queryByText("ORDER_CREATED")).toBeNull();
+    expect(historyScope.queryByText(/Unknown user/)).toBeNull();
   });
 });

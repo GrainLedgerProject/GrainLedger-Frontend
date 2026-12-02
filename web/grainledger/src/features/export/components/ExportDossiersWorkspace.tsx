@@ -23,6 +23,7 @@ import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { useAuthStore } from "@/app/store/authStore";
 import { containerPath, exportPaths } from "../paths";
 import { massLabel } from "../model/exportPresentation";
+import { assessmentStatusLabel } from "../model/blendCodeLabels";
 import {
   classifyDocumentOrigin,
   displayDocumentReason,
@@ -341,7 +342,10 @@ function DossierPreview({ container }: { container: ExportContainerDto }) {
                       d.assessment && !d.redacted
                         ? d.assessment.assessmentStatus === "PASS"
                           ? text("Đạt khi đóng niêm", "Passed at closure")
-                          : d.assessment.assessmentStatus
+                          : assessmentStatusLabel(
+                              d.assessment.assessmentStatus,
+                              text,
+                            )
                         : text("Ẩn theo phạm vi quyền", "Redacted")
                     }
                   />

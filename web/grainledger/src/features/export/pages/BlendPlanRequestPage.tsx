@@ -1,10 +1,11 @@
 import { ExportActionLink as Link } from "../components/ExportActionLink";
 import { ExportActionProvider } from "../components/ExportActionProvider";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { exportEndpoints, type StockCandidate } from "@/api/exports";
 import { ledgerEndpoints } from "@/api/ledger";
+import { catalogsEndpoints } from "@/api/catalogs";
 import {
   planningEndpoints,
   type BlendPlanDraftDto,
@@ -13,6 +14,7 @@ import {
 } from "@/api/planning";
 import { collectPages } from "@/api/query";
 import { useAuthStore } from "@/app/store/authStore";
+import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { useExportCommand } from "../hooks/useExportCommand";
@@ -20,6 +22,23 @@ import { exportPaths, planReviewPath } from "../paths";
 import { compliancePaths } from "@/features/compliance/paths";
 import { ContainerCommandFeedback } from "../components/ContainerCommandFeedback";
 import { ExportWorkspaceNav } from "../components/ExportWorkspaceUI";
+import {
+  assessmentStatusLabel,
+  blendCodeLabel,
+  blendFindingHint,
+  findingBadgeStatus,
+  formatFindingActual,
+  formatFindingLimit,
+  formatFindingTitle,
+  isQualityFindingCode,
+  isResidueFindingCode,
+  outcomeLabel,
+  planDraftStatusLabel,
+  productIdentityLabel,
+  varietyStatusLabel,
+  type NamedCatalogEntry,
+} from "../model/blendCodeLabels";
+import { containerStatus } from "../model/exportPresentation";
 import {
   BlendCandidateList,
   BlendDiagnostics,
@@ -45,8 +64,8 @@ import {
 const panelClass =
   "rounded-2xl border border-ink-tertiary/20 bg-surface-base dark:bg-surface-raised shadow-xs p-5 space-y-4";
 const inputClass =
-  "w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
-const labelClass = "block text-xs font-semibold text-ink-secondary mb-1.5";
+  "h-10 w-full rounded-xl border border-ink-tertiary/25 bg-surface-base px-3 text-xs font-normal text-ink-primary dark:bg-surface-raised";
+const labelClass = "flex flex-col gap-1.5 text-xs font-semibold text-ink-secondary";
 
 export function BlendPlanRequestPage() {
   const { orderId = "", containerId = "" } = useParams();
@@ -264,8 +283,8 @@ function BlendPlanRequestContent({
               <div>
                 <h2 className="font-display text-base font-bold text-ink-primary flex items-center gap-2">
                   <span>{container.data.internalCode}</span>
-                  <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-surface-raised dark:bg-surface-base text-ink-secondary">
-                    {container.data.status}
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded bg-surface-raised dark:bg-surface-base text-ink-secondary">
+                    {text(...containerStatus(container.data.status).label)}
                   </span>
                 </h2>
                 <p className="text-xs text-ink-secondary mt-0.5">
@@ -327,7 +346,7 @@ function BlendPlanRequestContent({
                       </option>
                       {context.data.allowedTargetProducts.map((x) => (
                         <option key={x} value={x}>
-                          {x}
+                          {productIdentityLabel(x, text)}
                         </option>
                       ))}
                     </select>
@@ -338,7 +357,7 @@ function BlendPlanRequestContent({
                   <button
                     type="submit"
                     disabled={create.isPending}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-accent-primary hover:bg-accent-primary/90 text-white text-xs font-semibold shadow-xs transition-all disabled:opacity-50"
+                    className="inline-flex h-10 items-center justify-center gap-2 px-5 rounded-xl bg-accent-primary hover:bg-accent-primary/90 text-white text-xs font-semibold shadow-xs transition-all disabled:opacity-50"
                   >
                     <Plus size={16} weight="bold" />
                     <span>
@@ -382,7 +401,7 @@ function BlendPlanRequestContent({
 
           {plans.data.length > 0 ? (
             <div className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2 items-end">
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,28rem)_auto] sm:justify-start items-end">
                 <div>
                   <label className={labelClass}>
                     {text("Chọn phiên bản", "Select version")}
@@ -396,8 +415,9 @@ function BlendPlanRequestContent({
                       </option>
                       {plans.data.map((p) => (
                         <option key={p.id} value={p.id}>
-                          v{p.versionNo} · {p.targetProductIdentity} ·{" "}
-                          {p.status}
+                          v{p.versionNo} ·{" "}
+                          {productIdentityLabel(p.targetProductIdentity, text)}{" "}
+                          · {planDraftStatusLabel(p.status, text)}
                         </option>
                       ))}
                     </select>
@@ -408,7 +428,7 @@ function BlendPlanRequestContent({
                   {selected?.hasProposal && (
                     <Link
                       to={planReviewPath(selected.id)}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-accent-primary hover:bg-accent-primary/90 text-white text-xs font-semibold shadow-xs transition-all"
+                      className="inline-flex h-10 items-center justify-center gap-1.5 px-4 rounded-xl bg-accent-primary hover:bg-accent-primary/90 text-white text-xs font-semibold shadow-xs transition-all whitespace-nowrap"
                     >
                       <FileText size={16} />
                       <span>
@@ -430,7 +450,7 @@ function BlendPlanRequestContent({
                           version: selected.version,
                         })
                       }
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-functional-rejected-bg hover:bg-functional-rejected-bg/80 border border-functional-rejected-border text-accent-danger text-xs font-semibold transition-all"
+                      className="inline-flex h-10 items-center justify-center gap-1.5 px-3 rounded-xl bg-functional-rejected-bg hover:bg-functional-rejected-bg/80 border border-functional-rejected-border text-accent-danger text-xs font-semibold transition-all whitespace-nowrap"
                     >
                       <Trash size={14} />
                       <span>
@@ -441,23 +461,24 @@ function BlendPlanRequestContent({
                 </div>
               </div>
 
-              {selected && (selected.demandChanged ?? !selected.demandCurrent) && (
-                <div
-                  role="status"
-                  className="p-3 rounded-xl bg-functional-stale-bg/40 border border-functional-stale-border text-xs text-ink-primary flex items-center gap-2"
-                >
-                  <WarningCircle
-                    size={16}
-                    className="text-accent-warning shrink-0"
-                  />
-                  <span>
-                    {text(
-                      "Nhu cầu đã thay đổi. Hãy tạo bản nháp mới.",
-                      "Demand has changed. Create a new draft.",
-                    )}
-                  </span>
-                </div>
-              )}
+              {selected &&
+                (selected.demandChanged ?? !selected.demandCurrent) && (
+                  <div
+                    role="status"
+                    className="p-3 rounded-xl bg-functional-stale-bg/40 border border-functional-stale-border text-xs text-ink-primary flex items-center gap-2"
+                  >
+                    <WarningCircle
+                      size={16}
+                      className="text-accent-warning shrink-0"
+                    />
+                    <span>
+                      {text(
+                        "Nhu cầu đã thay đổi. Hãy tạo bản nháp mới.",
+                        "Demand has changed. Create a new draft.",
+                      )}
+                    </span>
+                  </div>
+                )}
 
               {/* Simulation Workbench */}
               {selected &&
@@ -548,6 +569,7 @@ function PreviewPlan({
   facility: string;
 }) {
   const text = useWorkflowText();
+  const findingsId = useId();
   const cache = useQueryClient();
   const isCustomerManager = useAuthStore(
     (s) => s.user?.role === "CUSTOMER_MANAGER",
@@ -628,6 +650,117 @@ function PreviewPlan({
   const result = isAdjustmentFailureFallback
     ? lastValidPreview!.data
     : preview.data;
+
+  const {
+    inlineSubstances,
+    inlineAttributes,
+    needsSubstances,
+    needsAttributes,
+  } = useMemo(() => {
+    const sub: Record<string, NamedCatalogEntry> = {};
+    const attr: Record<string, NamedCatalogEntry> = {};
+    if (result?.substanceNames) {
+      for (const [id, name] of Object.entries(result.substanceNames)) {
+        sub[id] = { name };
+      }
+    }
+    for (const row of order.data?.limits ?? []) {
+      if (row.attributeName || row.attributeCode) {
+        attr[row.attributeId] = {
+          name: row.attributeName,
+          code: row.attributeCode,
+        };
+      }
+    }
+    const allFindings = [
+      ...(result?.assessmentFindings ?? []),
+      ...(preview.data && isAdjustmentFailureFallback
+        ? (preview.data.assessmentFindings ?? [])
+        : []),
+    ];
+    for (const f of allFindings) {
+      if (
+        f.reference &&
+        isResidueFindingCode(f.code) &&
+        (f.substanceName || f.substanceCode)
+      ) {
+        sub[f.reference] = { name: f.substanceName, code: f.substanceCode };
+      }
+      if (
+        f.reference &&
+        isQualityFindingCode(f.code) &&
+        (f.attributeName || f.attributeCode)
+      ) {
+        attr[f.reference] = { name: f.attributeName, code: f.attributeCode };
+      }
+    }
+    const missingSub =
+      allFindings.some(
+        (f) => isResidueFindingCode(f.code) && f.reference && !sub[f.reference],
+      ) ||
+      Boolean(
+        result?.residueHeadroom?.substanceId &&
+        !sub[result.residueHeadroom.substanceId],
+      ) ||
+      Boolean(result?.inputResidueExclusions?.some((e) => !sub[e.substanceId]));
+    const missingAttr = allFindings.some(
+      (f) => isQualityFindingCode(f.code) && f.reference && !attr[f.reference],
+    );
+    return {
+      inlineSubstances: sub,
+      inlineAttributes: attr,
+      needsSubstances: missingSub,
+      needsAttributes: missingAttr,
+    };
+  }, [result, preview.data, isAdjustmentFailureFallback, order.data?.limits]);
+
+  const substancesQuery = useQuery({
+    queryKey: ["catalog-active-substances"],
+    queryFn: () => collectPages(catalogsEndpoints.getActiveSubstances),
+    enabled: needsSubstances,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+
+  const attributesQuery = useQuery({
+    queryKey: ["catalog-quality-attributes"],
+    queryFn: () => collectPages(catalogsEndpoints.getQualityAttributes),
+    enabled: needsAttributes,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+
+  const substanceMap = useMemo(() => {
+    const map: Record<string, NamedCatalogEntry> = { ...inlineSubstances };
+    for (const s of substancesQuery.data ?? []) {
+      map[s.id] = { name: s.name, code: s.code };
+    }
+    return map;
+  }, [inlineSubstances, substancesQuery.data]);
+
+  const attributeMap = useMemo(() => {
+    const map: Record<string, NamedCatalogEntry> = { ...inlineAttributes };
+    for (const a of attributesQuery.data ?? []) {
+      map[a.id] = { name: a.name, code: a.code };
+    }
+    return map;
+  }, [inlineAttributes, attributesQuery.data]);
+
+  const enrichedResult = useMemo(() => {
+    if (!result) return result;
+    const merged: Record<string, string> = { ...(result.substanceNames ?? {}) };
+    for (const [id, entry] of Object.entries(substanceMap)) {
+      if (!merged[id] && (entry.name || entry.code)) {
+        merged[id] =
+          entry.code && entry.name && entry.code !== entry.name
+            ? `${entry.name} (${entry.code})`
+            : (entry.name ?? entry.code ?? id);
+      }
+    }
+    return Object.keys(merged).length > 0
+      ? { ...result, substanceNames: merged }
+      : result;
+  }, [result, substanceMap]);
   const previewCurrent = Boolean(
     candidates.data &&
     result &&
@@ -866,17 +999,14 @@ function PreviewPlan({
               )}
             </div>
 
-            <p className="text-xs font-semibold text-ink-primary">
-              <span className="font-mono">{result.outcome}</span> ·{" "}
-              <span
-                className={
-                  result.assessmentStatus === "PASS"
-                    ? "text-accent-primary font-bold"
-                    : "text-accent-danger font-bold"
-                }
-              >
-                {result.assessmentStatus}
-              </span>
+            <p className="text-xs font-semibold text-ink-primary flex items-center gap-2">
+              <span>{outcomeLabel(result.outcome, text)}</span>
+              <span aria-hidden="true">·</span>
+              <StatusBadge
+                status={findingBadgeStatus(result.assessmentStatus)}
+                label={assessmentStatusLabel(result.assessmentStatus, text)}
+                size="sm"
+              />
             </p>
           </div>
 
@@ -905,11 +1035,16 @@ function PreviewPlan({
                   `${result.varietyExclusions.length} lot(s) excluded by rice variety eligibility:`,
                 )}
               </p>
-              <ul className="list-disc ps-5 space-y-0.5 font-mono text-[11px] text-ink-secondary">
+              <ul className="list-disc ps-5 space-y-0.5 text-[11px] text-ink-secondary">
                 {result.varietyExclusions.map((ex, idx) => (
                   <li key={`${ex.lotId}:${idx}`}>
-                    {ex.lotCode} · {ex.riceVariety ?? ex.varietyStatus} ·{" "}
-                    {ex.code}
+                    <span className="font-mono font-semibold text-ink-primary">
+                      {ex.lotCode}
+                    </span>{" "}
+                    ·{" "}
+                    {ex.riceVariety ??
+                      varietyStatusLabel(ex.varietyStatus, text)}{" "}
+                    · {blendCodeLabel(ex.code, text)}
                   </li>
                 ))}
               </ul>
@@ -956,7 +1091,7 @@ function PreviewPlan({
               </span>
               <ul className="list-disc list-inside text-xs text-ink-secondary space-y-0.5">
                 {result.reasons.map((r) => (
-                  <li key={r}>{r}</li>
+                  <li key={r}>{blendCodeLabel(r, text)}</li>
                 ))}
               </ul>
             </div>
@@ -985,19 +1120,29 @@ function PreviewPlan({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-ink-tertiary/10">
-                      {result.selection.allocations.map((a) => (
-                        <tr key={a.lotId + a.locationId}>
-                          <td className="py-2 px-3 font-mono font-semibold text-ink-primary">
-                            {a.lotCode}
-                          </td>
-                          <td className="py-2 px-3 text-ink-secondary">
-                            {a.locationId}
-                          </td>
-                          <td className="py-2 px-3 text-right font-mono font-medium text-ink-primary">
-                            {a.quantityKg} kg
-                          </td>
-                        </tr>
-                      ))}
+                      {result.selection.allocations.map((a) => {
+                        const locationLabel =
+                          a.locationName ??
+                          candidates.data?.items?.find(
+                            (c) =>
+                              c.lotId === a.lotId &&
+                              c.locationId === a.locationId,
+                          )?.locationName ??
+                          a.locationId;
+                        return (
+                          <tr key={a.lotId + a.locationId}>
+                            <td className="py-2 px-3 font-mono font-semibold text-ink-primary">
+                              {a.lotCode}
+                            </td>
+                            <td className="py-2 px-3 text-ink-secondary">
+                              {locationLabel}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono font-medium text-ink-primary">
+                              {a.quantityKg} kg
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -1016,37 +1161,57 @@ function PreviewPlan({
           {result.assessmentFindings &&
             result.assessmentFindings.length > 0 && (
               <div className="space-y-2">
-                <span className="text-[11px] font-semibold text-ink-secondary uppercase tracking-wider block">
+                <span
+                  id={findingsId}
+                  className="text-[11px] font-semibold text-ink-secondary uppercase tracking-wider block"
+                >
                   {text(
                     "Chỉ tiêu thẩm định MRL & Chất lượng:",
                     "MRL & Quality Findings:",
-                  )}
+                  )}{" "}
+                  ({result.assessmentFindings.length})
                 </span>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {result.assessmentFindings.map((f, i) => (
-                    <div
-                      key={i}
-                      className="p-3 rounded-xl bg-surface-raised/40 dark:bg-surface-overlay/20 border border-ink-tertiary/20 flex items-center justify-between text-xs"
-                    >
-                      <div>
-                        <span className="font-semibold text-ink-primary block">
-                          {f.code}
-                        </span>
-                        <span className="text-ink-secondary text-[11px]">
-                          {f.actual ?? "—"} / {f.limit ?? "—"} {f.unit}
-                        </span>
-                      </div>
-                      <span
-                        className={`text-xs font-bold px-2 py-0.5 rounded ${
-                          f.status === "PASS"
-                            ? "bg-functional-balanced-bg text-accent-primary"
-                            : "bg-functional-rejected-bg text-accent-danger"
-                        }`}
-                      >
-                        {f.status}
-                      </span>
-                    </div>
-                  ))}
+                <div
+                  role="region"
+                  aria-labelledby={findingsId}
+                  tabIndex={0}
+                  className="max-h-80 overflow-y-auto overscroll-contain rounded-2xl border border-ink-tertiary/20 bg-surface-base p-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/40 dark:bg-surface-raised/20"
+                >
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {result.assessmentFindings.map((f, i) => {
+                      const hint = blendFindingHint(f.code, f.status, text);
+                      return (
+                        <div
+                          key={i}
+                          className="p-3 rounded-xl bg-surface-raised/40 dark:bg-surface-overlay/20 border border-ink-tertiary/20 flex items-start justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <span className="font-semibold text-ink-primary block">
+                              {formatFindingTitle(f, text, {
+                                substances: substanceMap,
+                                attributes: attributeMap,
+                              })}
+                            </span>
+                            <span className="text-ink-secondary font-mono text-[11px] block">
+                              {formatFindingActual(f.actual)} /{" "}
+                              {formatFindingLimit(f.code, f.limit)}{" "}
+                              {f.unit ?? ""}
+                            </span>
+                            {hint && (
+                              <span className="text-[11px] text-ink-secondary block">
+                                {hint}
+                              </span>
+                            )}
+                          </div>
+                          <StatusBadge
+                            status={findingBadgeStatus(f.status)}
+                            label={assessmentStatusLabel(f.status, text)}
+                            size="sm"
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
                 {/* Kept hidden paragraphs for exact text matching in tests */}
                 <div className="sr-only">
@@ -1060,7 +1225,7 @@ function PreviewPlan({
               </div>
             )}
 
-          <BlendDiagnostics result={result} />
+          <BlendDiagnostics result={enrichedResult ?? result} />
           {isAdjustmentFailureFallback && preview.data && (
             <div
               role="alert"
@@ -1073,18 +1238,27 @@ function PreviewPlan({
                 )}
               </p>
               {preview.data.reasons?.length ? (
-                <p className="font-mono">{preview.data.reasons.join(" · ")}</p>
+                <p>
+                  {preview.data.reasons
+                    .map((r) => blendCodeLabel(r, text))
+                    .join(" · ")}
+                </p>
               ) : null}
               {preview.data.assessmentFindings?.filter(
                 (f) => f.status !== "PASS",
               ).length ? (
-                <p className="font-mono">
+                <p>
                   {preview.data.assessmentFindings
                     .filter((f) => f.status !== "PASS")
-                    .map(
-                      (f) =>
-                        `${f.code}${f.reference ? ` (${preview.data.substanceNames?.[f.reference] ?? f.reference})` : ""}: ${f.actual ?? "—"} / ${f.limit ?? "—"} ${f.unit ?? ""}`.trim(),
-                    )
+                    .map((f) => {
+                      const title = formatFindingTitle(f, text, {
+                        substances: substanceMap,
+                        attributes: attributeMap,
+                      });
+                      const actual = formatFindingActual(f.actual);
+                      const limit = formatFindingLimit(f.code, f.limit);
+                      return `${title}: ${actual} / ${limit} ${f.unit ?? ""}`.trim();
+                    })
                     .join(" · ")}
                 </p>
               ) : null}
