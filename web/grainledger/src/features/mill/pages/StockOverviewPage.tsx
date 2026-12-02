@@ -53,9 +53,10 @@ export function StockOverviewPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const { lotId: routeLotId } = useParams();
-  const [modalLot, setModalLot] = useState<{ id: string; code?: string } | null>(
-    null,
-  );
+  const [modalLot, setModalLot] = useState<{
+    id: string;
+    code?: string;
+  } | null>(null);
   const [page, setPage] = useState(1);
   const [locPage, setLocPage] = useState(1);
   const scopeHeadingId = useId();
@@ -72,13 +73,22 @@ export function StockOverviewPage() {
 
   const lookups = useQuery({
     queryKey: [...scope, "lookups"],
-    queryFn: async () => (await ledgerEndpoints.getLookups()) as SetupApiResponse,
+    queryFn: async () =>
+      (await ledgerEndpoints.getLookups()) as SetupApiResponse,
   });
   const lots = useQuery({
     queryKey: [
       ...scope,
       "list",
-      { search, facilityId, locationId, ownerId, stage, sortBy, sortDirection: sortBy ? sortDirection : "" },
+      {
+        search,
+        facilityId,
+        locationId,
+        ownerId,
+        stage,
+        sortBy,
+        sortDirection: sortBy ? sortDirection : "",
+      },
     ],
     queryFn: () =>
       collectPages<StockLot>(
@@ -132,7 +142,10 @@ export function StockOverviewPage() {
     return {
       lot,
       positions,
-      quantity: positions.reduce((sum, p) => sum.plus(p.quantityKg), new Exact(0)),
+      quantity: positions.reduce(
+        (sum, p) => sum.plus(p.quantityKg),
+        new Exact(0),
+      ),
       available: positions.reduce(
         (sum, p) => sum.plus(p.availableKg),
         new Exact(0),
@@ -157,7 +170,10 @@ export function StockOverviewPage() {
 
   return (
     <RecordWorkspace
-      section={text("SỔ CÁI TỒN KHO & ĐỊNH DANH", "LEDGER STOCK & TRACEABILITY")}
+      section={text(
+        "SỔ CÁI TỒN KHO & ĐỊNH DANH",
+        "LEDGER STOCK & TRACEABILITY",
+      )}
       title={text("Tồn kho sổ cái", "Ledger stock")}
       description={text(
         "Tra cứu tồn kho khả dụng, vị trí lưu trữ và hồ sơ chi tiết từng lô theo chủ hàng, cơ sở và giai đoạn.",
@@ -176,7 +192,10 @@ export function StockOverviewPage() {
         label={text("Đang tải danh mục kho…", "Loading stock lookups…")}
       />
 
-      <section className="record-card rounded-2xl" aria-labelledby={scopeHeadingId}>
+      <section
+        className="record-card rounded-2xl"
+        aria-labelledby={scopeHeadingId}
+      >
         <header className="record-card-header">
           <h2 id={scopeHeadingId} className="record-card-title">
             <SlidersHorizontal
@@ -189,6 +208,50 @@ export function StockOverviewPage() {
         </header>
         <div className="p-4 sm:p-5">
           <search className="record-filter grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <form
+              className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                change({
+                  search: String(
+                    new FormData(e.currentTarget).get("search") ?? "",
+                  ).trim(),
+                });
+              }}
+            >
+              <div className="min-w-0 flex-1 w-full">
+                <label
+                  htmlFor="stock-lot-search"
+                  className="mb-1.5 block text-xs font-semibold text-ink-secondary"
+                >
+                  {text("Tìm lô", "Search lots")}
+                </label>
+                <div className="relative flex gap-2">
+                  <MagnifyingGlass
+                    aria-hidden="true"
+                    size={16}
+                    className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
+                  />
+                  <input
+                    id="stock-lot-search"
+                    key={search}
+                    type="search"
+                    name="search"
+                    defaultValue={search}
+                    placeholder={text(
+                      "Nhập mã lô cần tìm…",
+                      "Search by lot code…",
+                    )}
+                  />
+                  <button
+                    type="submit"
+                    className="text-xs px-2 record-primary shrink-0 rounded-full"
+                  >
+                    {text("Tìm kiếm", "Search")}
+                  </button>
+                </div>
+              </div>
+            </form>
             <label className="space-y-1.5 text-xs font-semibold text-ink-secondary">
               <span>{text("Chủ hàng", "Stock owner")}</span>
               <select
@@ -227,7 +290,9 @@ export function StockOverviewPage() {
               >
                 <option value="">{text("Tất cả", "All")}</option>
                 {references?.locations
-                  ?.filter((row) => !facilityId || row.facilityId === facilityId)
+                  ?.filter(
+                    (row) => !facilityId || row.facilityId === facilityId,
+                  )
                   .map((row) => (
                     <option key={row.id} value={row.id}>
                       {row.name}
@@ -265,7 +330,9 @@ export function StockOverviewPage() {
                 <option value="code">{text("Mã lô", "Lot code")}</option>
                 <option value="stage">{text("Công đoạn", "Stage")}</option>
                 <option value="owner">{text("Chủ sở hữu", "Owner")}</option>
-                <option value="quantity">{text("Khối lượng", "Quantity")}</option>
+                <option value="quantity">
+                  {text("Khối lượng", "Quantity")}
+                </option>
               </select>
             </label>
             {sortBy && (
@@ -281,47 +348,6 @@ export function StockOverviewPage() {
                 </select>
               </label>
             )}
-            <form
-              className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-4"
-              onSubmit={(e) => {
-                e.preventDefault();
-                change({
-                  search: String(
-                    new FormData(e.currentTarget).get("search") ?? "",
-                  ).trim(),
-                });
-              }}
-            >
-              <div className="min-w-0 flex-1 sm:max-w-sm">
-                <label
-                  htmlFor="stock-lot-search"
-                  className="mb-1.5 block text-xs font-semibold text-ink-secondary"
-                >
-                  {text("Tìm lô", "Search lots")}
-                </label>
-                <div className="relative">
-                  <MagnifyingGlass
-                    aria-hidden="true"
-                    size={16}
-                    className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
-                  />
-                  <input
-                    id="stock-lot-search"
-                    key={search}
-                    type="search"
-                    name="search"
-                    defaultValue={search}
-                    placeholder={text("Nhập mã lô cần tìm…", "Search by lot code…")}
-                  />
-                </div>
-              </div>
-              <button
-                type="submit"
-                className="record-button record-primary shrink-0 rounded-full"
-              >
-                {text("Tìm kiếm", "Search")}
-              </button>
-            </form>
           </search>
         </div>
       </section>
@@ -340,7 +366,11 @@ export function StockOverviewPage() {
                 <span className="text-xs font-medium">
                   {text("Số lô trong phạm vi", "Lots in scope")}
                 </span>
-                <Package size={18} className="text-accent-primary" aria-hidden="true" />
+                <Package
+                  size={18}
+                  className="text-accent-primary"
+                  aria-hidden="true"
+                />
               </div>
               <div className="font-display text-2xl font-bold text-ink-primary">
                 {rows.length}
@@ -351,7 +381,11 @@ export function StockOverviewPage() {
                 <span className="text-xs font-medium">
                   {text("Tồn (kg)", "On hand (kg)")}
                 </span>
-                <Scales size={18} className="text-accent-primary" aria-hidden="true" />
+                <Scales
+                  size={18}
+                  className="text-accent-primary"
+                  aria-hidden="true"
+                />
               </div>
               <div className="font-display text-2xl font-bold text-ink-primary">
                 <MassValue value={total} />
@@ -362,7 +396,11 @@ export function StockOverviewPage() {
                 <span className="text-xs font-medium">
                   {text("Khả dụng (kg)", "Available (kg)")}
                 </span>
-                <Package size={18} className="text-accent-primary" aria-hidden="true" />
+                <Package
+                  size={18}
+                  className="text-accent-primary"
+                  aria-hidden="true"
+                />
               </div>
               <div className="font-display text-2xl font-bold text-ink-primary">
                 <MassValue value={available} />
@@ -402,8 +440,12 @@ export function StockOverviewPage() {
                     aria-hidden="true"
                   />
                   <span>
-                    {text("Tồn kho tại vị trí đã chọn", "Location stock breakdown")}
-                    {references?.locations?.find((l) => l.id === locationId)?.name
+                    {text(
+                      "Tồn kho tại vị trí đã chọn",
+                      "Location stock breakdown",
+                    )}
+                    {references?.locations?.find((l) => l.id === locationId)
+                      ?.name
                       ? ` · ${references.locations.find((l) => l.id === locationId)?.name}`
                       : ""}
                   </span>
@@ -418,7 +460,10 @@ export function StockOverviewPage() {
               <RecordFeedback
                 error={locationStock.error}
                 pending={locationStock.isPending}
-                label={text("Đang tải tồn kho theo vị trí…", "Loading location stock…")}
+                label={text(
+                  "Đang tải tồn kho theo vị trí…",
+                  "Loading location stock…",
+                )}
               />
               {locationStock.data && locationStock.data.items.length === 0 && (
                 <RecordEmpty icon={<Package size={32} />}>
@@ -482,7 +527,9 @@ export function StockOverviewPage() {
                             </div>
                           </td>
                           <td>{item.ownerName || "—"}</td>
-                          <td>{detailValue("stage", item.stage, i18n.language)}</td>
+                          <td>
+                            {detailValue("stage", item.stage, i18n.language)}
+                          </td>
                           <td className="text-end whitespace-nowrap">
                             <MassValue value={item.quantityKg} />
                           </td>
@@ -521,7 +568,8 @@ export function StockOverviewPage() {
                       <button
                         type="button"
                         disabled={
-                          !locationStock.data.hasMore || locationStock.isFetching
+                          !locationStock.data.hasMore ||
+                          locationStock.isFetching
                         }
                         onClick={() => setLocPage((p) => p + 1)}
                         className="record-button rounded-full px-3 py-1 disabled:opacity-50"
@@ -536,7 +584,10 @@ export function StockOverviewPage() {
             </section>
           )}
 
-          <section className="record-card rounded-2xl" aria-labelledby={lotsHeadingId}>
+          <section
+            className="record-card rounded-2xl"
+            aria-labelledby={lotsHeadingId}
+          >
             <header className="record-card-header">
               <h2 id={lotsHeadingId} className="record-card-title">
                 <Package
@@ -589,7 +640,10 @@ export function StockOverviewPage() {
                             type="button"
                             className="record-row-action font-mono text-accent-primary"
                             onClick={() =>
-                              setModalLot({ id: row.lot.id, code: row.lot.code })
+                              setModalLot({
+                                id: row.lot.id,
+                                code: row.lot.code,
+                              })
                             }
                           >
                             {row.lot.code}
@@ -597,11 +651,14 @@ export function StockOverviewPage() {
                         </th>
                         <td className="[overflow-wrap:anywhere]">
                           {row.lot.ownerName ??
-                            references?.owners?.find((o) => o.id === row.lot.ownerId)
-                              ?.name ??
+                            references?.owners?.find(
+                              (o) => o.id === row.lot.ownerId,
+                            )?.name ??
                             row.lot.ownerId}
                         </td>
-                        <td>{detailValue("stage", row.lot.stage, i18n.language)}</td>
+                        <td>
+                          {detailValue("stage", row.lot.stage, i18n.language)}
+                        </td>
                         <td className="text-ink-secondary">
                           {row.lot.riceVariety ||
                             (row.lot.varietyStatus === "MIXED"
@@ -630,7 +687,10 @@ export function StockOverviewPage() {
                             type="button"
                             className="record-row-action whitespace-nowrap"
                             onClick={() =>
-                              setModalLot({ id: row.lot.id, code: row.lot.code })
+                              setModalLot({
+                                id: row.lot.id,
+                                code: row.lot.code,
+                              })
                             }
                           >
                             <Eye size={16} aria-hidden="true" />
@@ -644,7 +704,10 @@ export function StockOverviewPage() {
 
                 {lastPage > 1 && (
                   <nav
-                    aria-label={text("Phân trang lô tồn kho", "Stock lot pagination")}
+                    aria-label={text(
+                      "Phân trang lô tồn kho",
+                      "Stock lot pagination",
+                    )}
                     className="flex flex-wrap items-center justify-between gap-2 border-t border-ink-tertiary/15 bg-surface-raised/60 px-4 py-2 dark:bg-surface-overlay/30"
                   >
                     <span className="text-xs text-ink-secondary">

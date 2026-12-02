@@ -390,13 +390,11 @@ select:not([multiple]):is(:not([size]), [size="1"]) {
 }
 
 .grain-modal {
-  max-width: calc(100vw - 2rem);
-  max-height: calc(100dvh - 2rem);
   margin: auto;
   padding: 0;
   border: 0;
   background: transparent;
-  overflow: auto;
+  overflow: hidden;
   overscroll-behavior: contain;
 }
 .grain-modal::backdrop {
