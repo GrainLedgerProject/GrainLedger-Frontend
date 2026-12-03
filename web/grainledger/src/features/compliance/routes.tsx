@@ -64,7 +64,7 @@ export const complianceRoutes = [
     anyPermissions: ["lab.read", "lab.write"],
   }),
   screenRoute(compliancePaths.safetyMargin, safetyMarginPolicyPage, {
-    roles: ["MILL_OPERATOR"],
+    roles: ["CUSTOMER_MANAGER", "MILL_OPERATOR"],
     anyPermissions: [
       "blend.assessment-policy.manage",
       "blend.quality-evidence.manage",

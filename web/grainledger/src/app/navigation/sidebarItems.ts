@@ -398,6 +398,12 @@ function roleNavigation(
     case "CUSTOMER_MANAGER":
       return [
         {
+          label: t("nav.compliance.safetyMargin", "Biên an toàn MRL"),
+          path: compliancePaths.safetyMargin,
+          permission: "blend.assessment-policy.manage",
+          icon: ShieldCheck,
+        },
+        {
           label: t("nav.customerManager.home", "Điều phối Chất lượng & Rủi ro"),
           path: dashboardPaths.home,
           icon: House,

@@ -59,10 +59,10 @@ export function SafetyMarginPolicyPage() {
   const client = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const canPublish = Boolean(
-    user?.permissions.includes("blend.assessment-policy.manage"),
+    user?.role === "CUSTOMER_MANAGER" && user.permissions.includes("blend.assessment-policy.manage"),
   );
   const canObserve = Boolean(
-    user?.permissions.includes("blend.quality-evidence.manage"),
+    user?.role === "MILL_OPERATOR" && user.permissions.includes("blend.quality-evidence.manage"),
   );
   const catalogs = useQuery({
     queryKey: [...key, "catalogs"],
@@ -302,11 +302,8 @@ export function SafetyMarginPolicyPage() {
 
               {canPublish && <MarketPolicyEditor {...catalogs.data} />}
 
-              {canObserve && user?.organizationId && (
-                <QualityObservationEditor
-                  ownerId={user.organizationId}
-                  attributes={catalogs.data.attributes}
-                />
+              {canObserve && (
+                <QualityObservationEditor attributes={catalogs.data.attributes} />
               )}
             </>
           )}
@@ -1003,14 +1000,9 @@ interface FinishedLot {
   stage: string;
 }
 
-function QualityObservationEditor({
-  ownerId,
-  attributes,
-}: {
-  ownerId: string;
-  attributes: QualityAttributeDto[];
-}) {
+function QualityObservationEditor({ attributes }: { attributes: QualityAttributeDto[] }) {
   const text = useWorkflowText();
+  const [selectedOwner, setOwner] = useState("");
   const [facilityId, setFacility] = useState("");
   const [lotId, setLot] = useState("");
   const locations = useQuery({
@@ -1018,9 +1010,11 @@ function QualityObservationEditor({
     queryFn: async () =>
       (await ledgerEndpoints.getLookups()) as SetupApiResponse,
   });
+  const owners = locations.data?.owners ?? [];
+  const ownerId = selectedOwner || (owners.length === 1 ? owners[0].id : "");
   const lots = useQuery({
     queryKey: [...key, "finished-lots", ownerId, facilityId],
-    enabled: Boolean(facilityId),
+    enabled: Boolean(ownerId && facilityId),
     staleTime: 0,
     queryFn: async () =>
       (
@@ -1070,6 +1064,13 @@ function QualityObservationEditor({
 
       <div className="space-y-5 p-4 sm:p-6">
         <div className="record-form grid gap-4 sm:grid-cols-2">
+          <label className="sm:col-span-2">
+            <span>{text("Chủ hàng", "Stock owner")}</span>
+            <select value={ownerId} onChange={e => { setOwner(e.target.value); setLot(""); }}>
+              <option value="">{text("Chọn chủ hàng", "Select stock owner")}</option>
+              {owners.map(owner => <option key={owner.id} value={owner.id}>{owner.name}</option>)}
+            </select>
+          </label>
           <label>
             <span>{text("Cơ sở", "Facility")}</span>
             <select
@@ -1109,9 +1110,10 @@ function QualityObservationEditor({
               )}
             </div>
             <select
+              aria-label={text("Lô thành phẩm", "Finished lot")}
               value={lotId}
               onChange={(e) => setLot(e.target.value)}
-              disabled={!facilityId}
+              disabled={!ownerId || !facilityId}
             >
               <option value="">—</option>
               {lots.data?.map((row) => (
@@ -1152,7 +1154,7 @@ function QualityObservationEditor({
           </div>
         )}
 
-        {facilityId && !lots.isPending && lots.data?.length === 0 && (
+        {ownerId && facilityId && !lots.isPending && lots.data?.length === 0 && (
           <p className="rounded-xl border border-dashed border-ink-tertiary/25 bg-surface-raised/40 px-4 py-3 text-xs text-ink-secondary">
             {text(
               "Chưa có lô thành phẩm (HEAD_RICE, BROKEN_RICE, BLENDED_RICE, BAGGED_RICE) tại cơ sở này.",
@@ -1163,7 +1165,7 @@ function QualityObservationEditor({
 
         {lotId && (
           <ObservationForm
-            key={`${facilityId}:${lotId}`}
+            key={`${ownerId}:${facilityId}:${lotId}`}
             scope={{ ownerId, facilityId, lotId }}
             attributes={attributes}
           />
