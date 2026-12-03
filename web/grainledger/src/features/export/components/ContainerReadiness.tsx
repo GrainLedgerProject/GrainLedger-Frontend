@@ -1,10 +1,6 @@
 import type { ContainerReadiness as Readiness } from "@/api/containerExecution";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
-import {
-  CheckCircle,
-  ShieldCheck,
-  WarningCircle,
-} from "@phosphor-icons/react";
+import { CheckCircle, ShieldCheck, WarningCircle } from "@phosphor-icons/react";
 import { containerReadinessLabel } from "../model/blendCodeLabels";
 
 export function ContainerReadiness({ readiness }: { readiness: Readiness }) {
@@ -13,7 +9,10 @@ export function ContainerReadiness({ readiness }: { readiness: Readiness }) {
 
   return (
     <section
-      aria-label={text("Kiểm tra điều kiện hiện tại", "Current readiness checks")}
+      aria-label={text(
+        "Kiểm tra điều kiện hiện tại",
+        "Current readiness checks",
+      )}
       className="rounded-2xl border border-ink-tertiary/20 bg-surface-base dark:bg-surface-raised p-5 shadow-xs space-y-4"
     >
       <div className="flex items-center gap-2.5 border-b border-ink-tertiary/15 pb-3">
@@ -35,15 +34,21 @@ export function ContainerReadiness({ readiness }: { readiness: Readiness }) {
           <CheckCircle size={18} weight="fill" className="shrink-0" />
         ) : (
           <WarningCircle
-            size={18}
+            size={20}
             weight="fill"
             className="text-accent-warning shrink-0"
           />
         )}
         <span className="font-medium">
           {isPass
-            ? text("Đủ điều kiện ở thời điểm kiểm tra", "Checks passed at the recorded time")
-            : text("Cần xử lý trước khi tiếp tục", "Resolve the following before continuing")}{" "}
+            ? text(
+                "Đủ điều kiện ở thời điểm kiểm tra",
+                "Checks passed at the recorded time",
+              )
+            : text(
+                "Cần xử lý trước khi tiếp tục",
+                "Resolve the following before continuing",
+              )}{" "}
           · {new Date(readiness.checkedAt).toLocaleString()}
         </span>
       </div>

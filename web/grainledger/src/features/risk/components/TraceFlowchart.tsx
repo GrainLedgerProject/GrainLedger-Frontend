@@ -60,7 +60,7 @@ export function TraceFlowchart({
       >
         <div className="flex items-start gap-2.5 text-ink-primary">
           <WarningCircle
-            size={18}
+            size={20}
             className="text-accent-warning shrink-0 mt-0.5"
           />
           <div className="space-y-1">

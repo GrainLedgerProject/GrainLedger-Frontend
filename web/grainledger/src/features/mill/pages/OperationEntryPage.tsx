@@ -1356,7 +1356,7 @@ export const OperationEntryPage: React.FC = () => {
                       setInputMassKg(nextMass);
                       handleFieldChange({ inputMassKg: nextMass });
                     }}
-                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono font-bold text-right text-xs text-ink-primary dark:bg-surface-raised"
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono font-bold text-left text-xs text-ink-primary dark:bg-surface-raised"
                   />
                   <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
                     kg
@@ -1698,7 +1698,7 @@ export const OperationEntryPage: React.FC = () => {
                               onChange={(e) =>
                                 card.onValueChange(e.target.value)
                               }
-                              className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-right text-xs text-ink-primary dark:bg-surface-raised"
+                              className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-left text-xs text-ink-primary dark:bg-surface-raised"
                             />
                             <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
                               kg
@@ -1819,7 +1819,7 @@ export const OperationEntryPage: React.FC = () => {
                       setDeclaredLossKg(e.target.value);
                       handleFieldChange({ declaredLossKg: e.target.value });
                     }}
-                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-right text-xs text-ink-primary dark:bg-surface-raised"
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-left text-xs text-ink-primary dark:bg-surface-raised"
                   />
                   <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
                     kg
@@ -1907,7 +1907,7 @@ export const OperationEntryPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="text-right text-xs">
+            <div className="text-left text-xs">
               <span className="block text-ink-tertiary font-sans text-xs">
                 {t(
                   "mill.operations.allowedToleranceLabel",

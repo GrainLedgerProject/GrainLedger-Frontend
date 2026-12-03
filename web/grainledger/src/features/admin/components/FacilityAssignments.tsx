@@ -224,7 +224,7 @@ export function FacilityAssignments() {
                       <th scope="col" className="px-4 py-3 text-left">
                         {text("Cơ sở", "Facility")}
                       </th>
-                      <th scope="col" className="px-4 py-3 text-right">
+                      <th scope="col" className="px-4 py-3 text-left">
                         {text("Thao tác", "Actions")}
                       </th>
                     </tr>
@@ -280,7 +280,7 @@ export function FacilityAssignments() {
                               <span>{facilityName}</span>
                             </span>
                           </td>
-                          <td className="px-4 py-3 text-right">
+                          <td className="px-4 py-3 text-left">
                             <div className="flex flex-wrap justify-end gap-2">
                               {row.canEdit && (
                                 <button

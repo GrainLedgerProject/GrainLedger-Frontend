@@ -48,7 +48,9 @@ export function ResidueEvidencePage() {
   const { t } = useTranslation();
   const text = useWorkflowText();
   const [params] = useSearchParams();
-  const [tab, setTab] = useState<"group" | "selection">(params.has("report") ? "selection" : "group");
+  const [tab, setTab] = useState<"group" | "selection">(
+    params.has("report") ? "selection" : "group",
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const user = useAuthStore((state) => state.user);
   const company = user?.organizationId;
@@ -65,13 +67,16 @@ export function ResidueEvidencePage() {
   });
 
   const activeQuery = tab === "group" ? groups : selections;
-  const visible = (tab === "group" ? groups.data?.items : selections.data?.items)?.filter(
-    (item) => item.companyId === company,
-  );
+  const visible = (
+    tab === "group" ? groups.data?.items : selections.data?.items
+  )?.filter((item) => item.companyId === company);
   const queryText = searchQuery.trim().toLowerCase();
   const filteredVisible = visible?.filter((record) => {
     if (!queryText) return true;
-    const title = "code" in record ? `${record.code} v${record.versionNo}` : record.profileCode;
+    const title =
+      "code" in record
+        ? `${record.code} v${record.versionNo}`
+        : record.profileCode;
     const summary =
       "code" in record
         ? `${record.lower} ${record.upper} ${record.unit}`
@@ -81,8 +86,12 @@ export function ResidueEvidencePage() {
       .includes(queryText);
   });
 
-  const groupCount = groups.data?.items.filter((item) => item.companyId === company).length;
-  const selectionCount = selections.data?.items.filter((item) => item.companyId === company).length;
+  const groupCount = groups.data?.items.filter(
+    (item) => item.companyId === company,
+  ).length;
+  const selectionCount = selections.data?.items.filter(
+    (item) => item.companyId === company,
+  ).length;
 
   return (
     <div className="space-y-6 pb-8">
@@ -92,12 +101,18 @@ export function ResidueEvidencePage() {
             data-ui-detail="secondary"
             className="text-xs font-semibold uppercase tracking-wider text-accent-primary"
           >
-            {text("QUẢN TRỊ CHỨNG CỨ DƯ LƯỢNG MRL", "MRL RESIDUE EVIDENCE GOVERNANCE")}
+            {text(
+              "QUẢN TRỊ CHỨNG CỨ DƯ LƯỢNG MRL",
+              "MRL RESIDUE EVIDENCE GOVERNANCE",
+            )}
           </span>
           <h1 className="mt-1 font-display text-2xl font-bold text-ink-primary">
             {t("workflows.residue.title")}
           </h1>
-          <p data-ui-detail="secondary" className="mt-0.5 text-xs text-ink-secondary">
+          <p
+            data-ui-detail="secondary"
+            className="mt-0.5 text-xs text-ink-secondary"
+          >
             {t("workflows.residue.description")}
           </p>
         </div>
@@ -129,7 +144,11 @@ export function ResidueEvidencePage() {
               <ArrowsClockwise
                 size={16}
                 aria-hidden="true"
-                className={activeQuery.isFetching ? "motion-safe:animate-spin text-accent-primary" : undefined}
+                className={
+                  activeQuery.isFetching
+                    ? "motion-safe:animate-spin text-accent-primary"
+                    : undefined
+                }
               />
             </button>
           )}
@@ -144,7 +163,10 @@ export function ResidueEvidencePage() {
             </span>
             <div className="space-y-1">
               <h2 className="font-display text-base font-bold text-ink-primary">
-                {text("Thiếu thông tin doanh nghiệp", "Organization scope missing")}
+                {text(
+                  "Thiếu thông tin doanh nghiệp",
+                  "Organization scope missing",
+                )}
               </h2>
               <p role="alert" className="text-sm text-ink-secondary">
                 {t("workflows.residue.companyMissing")}
@@ -187,7 +209,9 @@ export function ResidueEvidencePage() {
                     </span>
                     <span
                       className={`inline-grid size-9 shrink-0 place-items-center rounded-xl transition-colors ${
-                        active ? "bg-accent-primary text-white" : "bg-accent-primary/10 text-accent-primary"
+                        active
+                          ? "bg-accent-primary text-white"
+                          : "bg-accent-primary/10 text-accent-primary"
                       }`}
                     >
                       <Icon size={18} weight="bold" aria-hidden="true" />
@@ -255,8 +279,14 @@ export function ResidueEvidencePage() {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  aria-label={text("Tìm kiếm chứng cứ đã công bố", "Search published evidence")}
-                  placeholder={text("Tìm theo mã, người duyệt...", "Search code, reviewer...")}
+                  aria-label={text(
+                    "Tìm kiếm chứng cứ đã công bố",
+                    "Search published evidence",
+                  )}
+                  placeholder={text(
+                    "Tìm theo mã, người duyệt...",
+                    "Search code, reviewer...",
+                  )}
                   className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-9 ps-10 text-xs text-ink-primary placeholder:text-ink-tertiary dark:bg-surface-raised"
                 />
                 {searchQuery && (
@@ -278,8 +308,13 @@ export function ResidueEvidencePage() {
                   role="alert"
                   className="mb-4 flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
                 >
-                  <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
-                  <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+                  <WarningCircle
+                    size={18}
+                    weight="fill"
+                    className="mt-0.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
                     <Feedback error={activeQuery.error} />
                   </div>
                 </div>
@@ -288,7 +323,10 @@ export function ResidueEvidencePage() {
               {activeQuery.isPending ? (
                 <div className="flex justify-center py-12">
                   <GrainLoader
-                    label={text("Đang tải chứng cứ dư lượng đã công bố...", "Loading published residue evidence...")}
+                    label={text(
+                      "Đang tải chứng cứ dư lượng đã công bố...",
+                      "Loading published residue evidence...",
+                    )}
                   />
                 </div>
               ) : filteredVisible && filteredVisible.length > 0 ? (
@@ -301,7 +339,9 @@ export function ResidueEvidencePage() {
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-display text-sm font-bold text-ink-primary">
-                            {"code" in record ? `${record.code} · v${record.versionNo}` : record.profileCode}
+                            {"code" in record
+                              ? `${record.code} · v${record.versionNo}`
+                              : record.profileCode}
                           </span>
                           <StatusBadge
                             status="COMPLIANT"
@@ -326,9 +366,13 @@ export function ResidueEvidencePage() {
                           {t("workflows.residue.evidenceDetails")}
                         </summary>
                         <div className="mt-2.5 space-y-1.5 border-t border-ink-tertiary/10 pt-2.5 text-ink-secondary">
-                          <p className="text-ink-primary">{record.evidenceRef}</p>
+                          <p className="text-ink-primary">
+                            {record.evidenceRef}
+                          </p>
                           <p>{record.applicabilityStatement}</p>
-                          <p className="font-mono text-[11px] text-ink-tertiary">{record.id}</p>
+                          <p className="font-mono text-[11px] text-ink-tertiary">
+                            {record.id}
+                          </p>
                         </div>
                       </details>
                     </li>
@@ -336,13 +380,19 @@ export function ResidueEvidencePage() {
                 </ul>
               ) : (
                 <div className="record-empty">
-                  <span aria-hidden="true" className="text-ink-tertiary opacity-60">
+                  <span
+                    aria-hidden="true"
+                    className="text-ink-tertiary opacity-60"
+                  >
                     <FileText size={32} />
                   </span>
                   <p className="font-semibold text-ink-primary">
                     {visible?.length === 0
                       ? t("workflows.empty")
-                      : text("Không tìm thấy chứng cứ phù hợp.", "No matching residue evidence.")}
+                      : text(
+                          "Không tìm thấy chứng cứ phù hợp.",
+                          "No matching residue evidence.",
+                        )}
                   </p>
                   {Boolean(visible?.length) && searchQuery && (
                     <button
@@ -366,7 +416,11 @@ export function ResidueEvidencePage() {
                 </span>
                 <div className="min-w-0">
                   <h2 className="font-display text-base font-bold text-ink-primary">
-                    {t(tab === "group" ? "workflows.residue.publishGroup" : "workflows.residue.publishSelection")}
+                    {t(
+                      tab === "group"
+                        ? "workflows.residue.publishGroup"
+                        : "workflows.residue.publishSelection",
+                    )}
                   </h2>
                   <p className="mt-0.5 text-xs text-ink-secondary">
                     {tab === "group"
@@ -381,7 +435,11 @@ export function ResidueEvidencePage() {
                   </p>
                 </div>
               </div>
-              <StatusBadge status="ACTIVE" size="sm" label={t(`workflows.residue.${tab}`)} />
+              <StatusBadge
+                status="ACTIVE"
+                size="sm"
+                label={t(`workflows.residue.${tab}`)}
+              />
             </div>
 
             <div className="space-y-5 p-4 sm:p-6">
@@ -428,14 +486,18 @@ function PublicationEditor({
   const [saved, setSaved] = useState(false);
   const user = useAuthStore((s) => s.user);
   const canBrowseCapture = Boolean(
-    user?.permissions.some((p) => p === "purchases.read" || p === "purchases.write"),
+    user?.permissions.some(
+      (p) => p === "purchases.read" || p === "purchases.write",
+    ),
   );
   const scope = ["residue-evidence", userId, companyId];
   const captureReceipts = useQuery({
     queryKey: [...scope, "capture-receipts"],
     queryFn: async () => {
       const res = await procurementEndpoints.getProcurements({ pageSize: 30 });
-      return Array.isArray(res) ? res : ((res as ProcurementListResponse).items ?? []);
+      return Array.isArray(res)
+        ? res
+        : ((res as ProcurementListResponse).items ?? []);
     },
     enabled: mode === "group" && canBrowseCapture,
   });
@@ -484,9 +546,17 @@ function PublicationEditor({
         return response;
       }),
   });
-  const preview = useMutation({ mutationFn: residueEndpoints.previewReportSelection });
+  const preview = useMutation({
+    mutationFn: residueEndpoints.previewReportSelection,
+  });
   const publication = useMutation({
-    mutationFn: async ({ body, retry }: { body: Publication; retry?: boolean }) => {
+    mutationFn: async ({
+      body,
+      retry,
+    }: {
+      body: Publication;
+      retry?: boolean;
+    }) => {
       if (retry) {
         try {
           return await ("code" in body
@@ -530,7 +600,10 @@ function PublicationEditor({
     setSaved(false);
     const form = new FormData(event.currentTarget);
     const value = (keyName: string) => String(form.get(keyName) ?? "").trim();
-    const ids = (keyName: string) => value(keyName).split(/[\s,]+/).filter(Boolean);
+    const ids = (keyName: string) =>
+      value(keyName)
+        .split(/[\s,]+/)
+        .filter(Boolean);
     const common = {
       id,
       companyId,
@@ -539,7 +612,9 @@ function PublicationEditor({
       profileCode: value("profileCode"),
       residueDefinition: value("residueDefinition"),
       effectiveFrom: new Date(value("effectiveFrom")).toISOString(),
-      effectiveTo: value("effectiveTo") ? new Date(value("effectiveTo")).toISOString() : null,
+      effectiveTo: value("effectiveTo")
+        ? new Date(value("effectiveTo")).toISOString()
+        : null,
       supersedesId: value("supersedesId") || null,
       evidenceRef: value("evidenceRef"),
       applicabilityStatement: value("applicabilityStatement"),
@@ -585,7 +660,10 @@ function PublicationEditor({
         absoluteUncertainty: value("absoluteUncertainty") || null,
         reportingThreshold: value("reportingThreshold") || null,
       };
-      if ((event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "preview") {
+      if (
+        (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
+        "preview"
+      ) {
         preview.mutate(body);
       } else {
         publication.mutate({ body });
@@ -594,7 +672,9 @@ function PublicationEditor({
   }
 
   const catalogError =
-    mode === "group" ? substances.error : reports.error ?? report.error ?? candidates.error;
+    mode === "group"
+      ? substances.error
+      : (reports.error ?? report.error ?? candidates.error);
   const catalogPending =
     mode === "group"
       ? substances.isPending
@@ -619,7 +699,9 @@ function PublicationEditor({
               >
                 <option value="">{t("workflows.choose")}</option>
                 {reportId && !options.some((item) => item.id === reportId) && (
-                  <option value={reportId}>{report.data?.reportNumber ?? reportId}</option>
+                  <option value={reportId}>
+                    {report.data?.reportNumber ?? reportId}
+                  </option>
                 )}
                 {options.map((item) => (
                   <option key={item.id} value={item.id}>
@@ -663,9 +745,14 @@ function PublicationEditor({
             )}
           </div>
 
-          {report.data?.status === "CONFIRMED" && report.data.companyId === companyId && (
-            <LabResidueReview key={report.data.id} report={report.data} companyId={companyId} />
-          )}
+          {report.data?.status === "CONFIRMED" &&
+            report.data.companyId === companyId && (
+              <LabResidueReview
+                key={report.data.id}
+                report={report.data}
+                companyId={companyId}
+              />
+            )}
         </div>
       )}
 
@@ -674,8 +761,13 @@ function PublicationEditor({
           role="alert"
           className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
         >
-          <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
-          <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+          <WarningCircle
+            size={18}
+            weight="fill"
+            className="mt-0.5 shrink-0"
+            aria-hidden="true"
+          />
+          <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
             <Feedback error={catalogError} />
           </div>
         </div>
@@ -685,7 +777,10 @@ function PublicationEditor({
         <div className="flex justify-center py-4">
           <GrainLoader
             size="sm"
-            label={text("Đang tải danh mục hoạt chất và báo cáo kiểm nghiệm...", "Loading substances and lab reports...")}
+            label={text(
+              "Đang tải danh mục hoạt chất và báo cáo kiểm nghiệm...",
+              "Loading substances and lab reports...",
+            )}
           />
         </div>
       )}
@@ -704,7 +799,14 @@ function PublicationEditor({
           {mode === "group" ? (
             <>
               <EvidenceInput uid={uid} name="code" maxLength={100} required />
-              <EvidenceInput uid={uid} name="versionNo" type="number" min={1} step={1} required />
+              <EvidenceInput
+                uid={uid}
+                name="versionNo"
+                type="number"
+                min={1}
+                step={1}
+                required
+              />
               <label htmlFor={`${uid}-substance`}>
                 <span>{t("workflows.residue.substanceId")}</span>
                 <select name="substanceId" id={`${uid}-substance`} required>
@@ -720,53 +822,88 @@ function PublicationEditor({
                 <span>{t("workflows.residue.precedence")}</span>
                 <select name="precedence" id={`${uid}-precedence`} required>
                   <option value="">{t("workflows.choose")}</option>
-                  {["DIRECT_FIRST", "GROUP_FIRST", "UNTESTED_ONLY"].map((value) => (
-                    <option key={value} value={value}>
-                      {t(`workflows.residue.priority.${value}`)}
-                    </option>
-                  ))}
+                  {["DIRECT_FIRST", "GROUP_FIRST", "UNTESTED_ONLY"].map(
+                    (value) => (
+                      <option key={value} value={value}>
+                        {t(`workflows.residue.priority.${value}`)}
+                      </option>
+                    ),
+                  )}
                 </select>
               </label>
               <div className="sm:col-span-2 space-y-2">
-                {canBrowseCapture && (captureReceipts.data?.length ?? 0) > 0 && (
-                  <div className="grid gap-2.5 sm:grid-cols-2 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 dark:bg-surface-overlay/20">
-                    <label className="block text-xs font-semibold text-ink-secondary">
-                      <span>{text("Tìm phiếu thu mua (Capture)", "Find procurement receipt (Capture)")}</span>
-                      <select
-                        value={pickerReceiptId}
-                        onChange={(e) => setPickerReceiptId(e.target.value)}
-                      >
-                        <option value="">{text("-- Chọn phiếu thu mua --", "-- Select procurement receipt --")}</option>
-                        {captureReceipts.data?.map((r: ProcurementSummary) => (
-                          <option key={r.id} value={r.id}>
-                            {r.code} {r.farmerName ? `· ${r.farmerName}` : ""}
+                {canBrowseCapture &&
+                  (captureReceipts.data?.length ?? 0) > 0 && (
+                    <div className="grid gap-2.5 sm:grid-cols-2 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 dark:bg-surface-overlay/20">
+                      <label className="block text-xs font-semibold text-ink-secondary">
+                        <span>
+                          {text(
+                            "Tìm phiếu thu mua (Capture)",
+                            "Find procurement receipt (Capture)",
+                          )}
+                        </span>
+                        <select
+                          value={pickerReceiptId}
+                          onChange={(e) => setPickerReceiptId(e.target.value)}
+                        >
+                          <option value="">
+                            {text(
+                              "-- Chọn phiếu thu mua --",
+                              "-- Select procurement receipt --",
+                            )}
                           </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="block text-xs font-semibold text-ink-secondary">
-                      <span>{text("Thêm lô nguồn Capture vào danh sách", "Add Capture source lot to list")}</span>
-                      <select
-                        disabled={!pickerReceiptId || captureReceiptDetail.isPending}
-                        value=""
-                        onChange={(e) => appendSourceLotId(e.target.value)}
-                      >
-                        <option value="">
-                          {!pickerReceiptId
-                            ? text("-- Chọn phiếu trước --", "-- Select receipt first --")
-                            : captureReceiptDetail.isPending
-                              ? text("Đang tải lô nguồn…", "Loading source lots…")
-                              : text("-- Chọn lô nguồn để thêm --", "-- Pick source lot to add --")}
-                        </option>
-                        {captureReceiptDetail.data?.items.map((item) => (
-                          <option key={item.sourceLotId} value={item.sourceLotId}>
-                            {item.lotCode} · {item.riceVariety}
+                          {captureReceipts.data?.map(
+                            (r: ProcurementSummary) => (
+                              <option key={r.id} value={r.id}>
+                                {r.code}{" "}
+                                {r.farmerName ? `· ${r.farmerName}` : ""}
+                              </option>
+                            ),
+                          )}
+                        </select>
+                      </label>
+                      <label className="block text-xs font-semibold text-ink-secondary">
+                        <span>
+                          {text(
+                            "Thêm lô nguồn Capture vào danh sách",
+                            "Add Capture source lot to list",
+                          )}
+                        </span>
+                        <select
+                          disabled={
+                            !pickerReceiptId || captureReceiptDetail.isPending
+                          }
+                          value=""
+                          onChange={(e) => appendSourceLotId(e.target.value)}
+                        >
+                          <option value="">
+                            {!pickerReceiptId
+                              ? text(
+                                  "-- Chọn phiếu trước --",
+                                  "-- Select receipt first --",
+                                )
+                              : captureReceiptDetail.isPending
+                                ? text(
+                                    "Đang tải lô nguồn…",
+                                    "Loading source lots…",
+                                  )
+                                : text(
+                                    "-- Chọn lô nguồn để thêm --",
+                                    "-- Pick source lot to add --",
+                                  )}
                           </option>
-                        ))}
-                      </select>
-                    </label>
-                  </div>
-                )}
+                          {captureReceiptDetail.data?.items.map((item) => (
+                            <option
+                              key={item.sourceLotId}
+                              value={item.sourceLotId}
+                            >
+                              {item.lotCode} · {item.riceVariety}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  )}
                 <label htmlFor={`${uid}-sources`}>
                   <span>{t("workflows.residue.sourceIds")}</span>
                   <textarea
@@ -789,11 +926,34 @@ function PublicationEditor({
               </div>
               <label htmlFor={`${uid}-support`} className="sm:col-span-2">
                 <span>{t("workflows.residue.supportingResultIds")}</span>
-                <textarea name="supportingResultIds" id={`${uid}-support`} rows={2} className="font-mono text-sm" />
+                <textarea
+                  name="supportingResultIds"
+                  id={`${uid}-support`}
+                  rows={2}
+                  className="font-mono text-sm"
+                />
               </label>
-              <EvidenceInput uid={uid} name="lower" inputMode="decimal" required />
-              <EvidenceInput uid={uid} name="upper" inputMode="decimal" required />
-              <EvidenceInput uid={uid} name="decimalPlaces" type="number" min={0} max={18} step={1} required />
+              <EvidenceInput
+                uid={uid}
+                name="lower"
+                inputMode="decimal"
+                required
+              />
+              <EvidenceInput
+                uid={uid}
+                name="upper"
+                inputMode="decimal"
+                required
+              />
+              <EvidenceInput
+                uid={uid}
+                name="decimalPlaces"
+                type="number"
+                min={0}
+                max={18}
+                step={1}
+                required
+              />
             </>
           ) : (
             <>
@@ -808,7 +968,8 @@ function PublicationEditor({
                   <option value="">{t("workflows.choose")}</option>
                   {rows.map((row) => (
                     <option key={row.id} value={row.id}>
-                      {row.testLabel} · {row.originalResultText} · {row.sourceId}
+                      {row.testLabel} · {row.originalResultText} ·{" "}
+                      {row.sourceId}
                     </option>
                   ))}
                 </select>
@@ -823,15 +984,29 @@ function PublicationEditor({
                 </p>
               )}
               {selected?.resultKind === "NUMERIC" && selected.uncertainty && (
-                <EvidenceInput uid={uid} name="absoluteUncertainty" inputMode="decimal" />
+                <EvidenceInput
+                  uid={uid}
+                  name="absoluteUncertainty"
+                  inputMode="decimal"
+                />
               )}
               {selected?.resultKind === "NOT_DETECTED" && (
-                <EvidenceInput uid={uid} name="reportingThreshold" inputMode="decimal" />
+                <EvidenceInput
+                  uid={uid}
+                  name="reportingThreshold"
+                  inputMode="decimal"
+                />
               )}
               {selected && (
                 <label htmlFor={`${uid}-superseded`} className="sm:col-span-2">
                   <span>{t("workflows.residue.supersededResultIds")}</span>
-                  <select key={resultId} name="supersededResultIds" id={`${uid}-superseded`} multiple size={4}>
+                  <select
+                    key={resultId}
+                    name="supersededResultIds"
+                    id={`${uid}-superseded`}
+                    multiple
+                    size={4}
+                  >
                     {candidates.data?.flatMap((item) =>
                       confirmedRows(item)
                         .filter(
@@ -842,7 +1017,8 @@ function PublicationEditor({
                         )
                         .map((row) => (
                           <option key={row.id} value={row.id}>
-                            {item.reportNumber} · {row.testLabel} · {row.originalResultText}
+                            {item.reportNumber} · {row.testLabel} ·{" "}
+                            {row.originalResultText}
                           </option>
                         )),
                     )}
@@ -853,15 +1029,26 @@ function PublicationEditor({
           )}
           <EvidenceInput uid={uid} name="profileCode" required />
           <EvidenceInput uid={uid} name="residueDefinition" required />
-          <EvidenceInput uid={uid} name="effectiveFrom" type="datetime-local" required />
+          <EvidenceInput
+            uid={uid}
+            name="effectiveFrom"
+            type="datetime-local"
+            required
+          />
           <EvidenceInput uid={uid} name="effectiveTo" type="datetime-local" />
           <label htmlFor={`${uid}-prior`}>
             <span>{t("workflows.residue.supersedesId")}</span>
-            <select name="supersedesId" id={`${uid}-prior`} key={mode === "selection" ? resultId : mode}>
+            <select
+              name="supersedesId"
+              id={`${uid}-prior`}
+              key={mode === "selection" ? resultId : mode}
+            >
               <option value="">{t("workflows.none")}</option>
               {prior.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {"code" in item ? `${item.code} · v${item.versionNo}` : `${item.profileCode} · ${item.selectedResultId}`}
+                  {"code" in item
+                    ? `${item.code} · v${item.versionNo}`
+                    : `${item.profileCode} · ${item.selectedResultId}`}
                 </option>
               ))}
             </select>
@@ -869,10 +1056,20 @@ function PublicationEditor({
           <EvidenceInput uid={uid} name="evidenceRef" required />
           <EvidenceInput uid={uid} name="reviewedBy" required />
           <EvidenceInput uid={uid} name="reviewAuthority" required />
-          <EvidenceInput uid={uid} name="reviewedAt" type="datetime-local" required />
+          <EvidenceInput
+            uid={uid}
+            name="reviewedAt"
+            type="datetime-local"
+            required
+          />
           <label htmlFor={`${uid}-statement`} className="sm:col-span-2">
             <span>{t("workflows.residue.applicabilityStatement")}</span>
-            <textarea id={`${uid}-statement`} name="applicabilityStatement" required rows={3} />
+            <textarea
+              id={`${uid}-statement`}
+              name="applicabilityStatement"
+              required
+              rows={3}
+            />
           </label>
           <label
             htmlFor={`${uid}-received`}
@@ -889,14 +1086,25 @@ function PublicationEditor({
           </label>
         </fieldset>
 
-        {(publication.error ?? preview.error ?? (validation ? new Error(validation) : null)) && (
+        {(publication.error ??
+          preview.error ??
+          (validation ? new Error(validation) : null)) && (
           <div
             role="alert"
             className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
           >
-            <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
-            <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
-              <Feedback error={publication.error ?? preview.error ?? new Error(validation)} />
+            <WarningCircle
+              size={18}
+              weight="fill"
+              className="mt-0.5 shrink-0"
+              aria-hidden="true"
+            />
+            <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+              <Feedback
+                error={
+                  publication.error ?? preview.error ?? new Error(validation)
+                }
+              />
             </div>
           </div>
         )}
@@ -905,14 +1113,22 @@ function PublicationEditor({
           <div className="flex justify-center py-2">
             <GrainLoader
               size="sm"
-              label={text("Đang xử lý công bố chứng cứ...", "Processing evidence publication...")}
+              label={text(
+                "Đang xử lý công bố chứng cứ...",
+                "Processing evidence publication...",
+              )}
             />
           </div>
         )}
 
         {saved && (
           <div role="status" className="record-success">
-            <CheckCircle size={18} weight="fill" className="shrink-0" aria-hidden="true" />
+            <CheckCircle
+              size={18}
+              weight="fill"
+              className="shrink-0"
+              aria-hidden="true"
+            />
             <span>{t("workflows.residue.saved")}</span>
           </div>
         )}
@@ -922,9 +1138,12 @@ function PublicationEditor({
             className="space-y-1.5 rounded-xl border border-accent-primary/25 bg-accent-primary/5 p-4 text-xs"
             role="status"
           >
-            <strong className="font-display text-sm text-accent-primary">{t("workflows.residue.preview")}</strong>
+            <strong className="font-display text-sm text-accent-primary">
+              {t("workflows.residue.preview")}
+            </strong>
             <p className="font-mono text-sm font-bold text-ink-primary">
-              {preview.data.lower ?? "—"} – {preview.data.upper ?? "—"} {preview.data.unit}
+              {preview.data.lower ?? "—"} – {preview.data.upper ?? "—"}{" "}
+              {preview.data.unit}
             </p>
             {preview.data.reasons?.map((reason, index) => (
               <p key={index} className="text-ink-secondary">
@@ -940,7 +1159,10 @@ function PublicationEditor({
               type="button"
               onClick={() => {
                 if (publication.variables) {
-                  publication.mutate({ body: publication.variables.body, retry: true });
+                  publication.mutate({
+                    body: publication.variables.body,
+                    retry: true,
+                  });
                 }
               }}
               className="record-button mr-auto rounded-full"
@@ -994,7 +1216,13 @@ function confirmedRows(report?: LabReportResponse) {
         section.sourceLotId
           ? section.results.flatMap((row) =>
               row.substanceId
-                ? [{ ...row, sourceId: section.sourceLotId!, substanceId: row.substanceId }]
+                ? [
+                    {
+                      ...row,
+                      sourceId: section.sourceLotId!,
+                      substanceId: row.substanceId,
+                    },
+                  ]
                 : [],
             )
           : [],
@@ -1003,5 +1231,8 @@ function confirmedRows(report?: LabReportResponse) {
 }
 
 function publicationUncertain(error: unknown) {
-  return error instanceof ApiError && (error.status === 0 || error.status === 408 || error.status >= 500);
+  return (
+    error instanceof ApiError &&
+    (error.status === 0 || error.status === 408 || error.status >= 500)
+  );
 }

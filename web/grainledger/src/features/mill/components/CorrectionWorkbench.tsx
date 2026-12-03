@@ -949,7 +949,7 @@ function PositionsTable({
             <th scope="col" className="px-3.5 py-2.5 text-left">
               {text("Vị trí", "Location")}
             </th>
-            <th scope="col" className="px-3.5 py-2.5 text-right">
+            <th scope="col" className="px-3.5 py-2.5 text-left">
               kg
             </th>
           </tr>
@@ -963,7 +963,7 @@ function PositionsTable({
               <td className="px-3.5 py-2 text-ink-secondary">
                 {locationName(p.locationId)}
               </td>
-              <td className="px-3.5 py-2 text-right font-mono font-semibold text-ink-primary">
+              <td className="px-3.5 py-2 text-left font-mono font-semibold text-ink-primary">
                 {p.quantityKg}
               </td>
             </tr>

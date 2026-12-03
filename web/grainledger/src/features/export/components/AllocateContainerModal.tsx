@@ -185,7 +185,7 @@ export function AllocateContainerModal({
                     {massLabel(order.requiredMassKg, locale)} kg
                   </span>
                 </div>
-                <div className="text-right">
+                <div className="text-left">
                   <span className="text-ink-tertiary">
                     {text("Còn lại", "Remaining")}:
                   </span>{" "}
@@ -322,7 +322,8 @@ export function AllocateContainerModal({
                           "Chỉ tiêu áp dụng cho container này",
                           "Quality specs applied to this container",
                         )}
-                        : {order.limits?.length ?? 0} {text("chỉ tiêu", "limits")} (v
+                        : {order.limits?.length ?? 0}{" "}
+                        {text("chỉ tiêu", "limits")} (v
                         {order.specificationVersion})
                       </p>
                     </div>

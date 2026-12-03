@@ -324,7 +324,7 @@ export function ApprovedPlanExecutionPage() {
                       className="mt-0.5 shrink-0"
                       aria-hidden="true"
                     />
-                    <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+                    <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
                       <Feedback error={workItems.error ?? production.error} />
                     </div>
                   </div>
@@ -384,7 +384,8 @@ export function ApprovedPlanExecutionPage() {
 
                     <div className="grid gap-3 sm:grid-cols-2">
                       {items.map((item) => {
-                        const active = selected?.containerId === item.containerId;
+                        const active =
+                          selected?.containerId === item.containerId;
                         const currentState =
                           productionStates.get(item.containerId) ?? item.state;
                         return (
@@ -412,7 +413,10 @@ export function ApprovedPlanExecutionPage() {
                             <div className="flex items-center justify-between gap-2 text-[11px] text-ink-secondary">
                               <span className="truncate">
                                 {item.mode === "BLEND_INPUT_STOCK"
-                                  ? text("Phối trộn đầu vào", "Blend input stock")
+                                  ? text(
+                                      "Phối trộn đầu vào",
+                                      "Blend input stock",
+                                    )
                                   : text("Xuất thẳng tồn kho", "Direct stock")}
                               </span>
                               <span className="truncate font-mono text-ink-tertiary">
@@ -518,7 +522,7 @@ export function ApprovedPlanExecutionPage() {
                         className="mt-0.5 shrink-0"
                         aria-hidden="true"
                       />
-                      <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+                      <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
                         <Feedback error={directError} />
                       </div>
                     </div>
@@ -568,7 +572,8 @@ export function ApprovedPlanExecutionPage() {
                         workflow={directWorkflow.data}
                         facilityId={
                           directDetail.data?.container.facilityId ??
-                          directWorkflow.data.proposals?.[0]?.context.facilityId ??
+                          directWorkflow.data.proposals?.[0]?.context
+                            .facilityId ??
                           user?.assignedFacilities?.[0] ??
                           directLookups.data?.facilities?.[0]?.id
                         }
@@ -659,12 +664,12 @@ function WorkItem({
           className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
         >
           <WarningCircle
-            size={18}
+            size={20}
             weight="fill"
             className="mt-0.5 shrink-0"
             aria-hidden="true"
           />
-          <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+          <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
             <Feedback error={workflow.error} />
           </div>
         </div>
@@ -805,7 +810,7 @@ function ProductionWork({
               className="mt-0.5 shrink-0"
               aria-hidden="true"
             />
-            <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+            <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
               <Feedback error={task.error || lookups.error || error} />
             </div>
           </div>

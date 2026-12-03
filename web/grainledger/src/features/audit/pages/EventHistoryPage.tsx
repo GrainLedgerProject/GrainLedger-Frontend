@@ -625,7 +625,7 @@ export const EventHistoryPage: React.FC = () => {
                       <th className="py-3.5 px-4">
                         {text("Sự kiện", "Event")}
                       </th>
-                      <th className="py-3.5 px-4 text-right">
+                      <th className="py-3.5 px-4 text-left">
                         {text("Chi tiết", "Details")}
                       </th>
                     </tr>
@@ -665,7 +665,7 @@ export const EventHistoryPage: React.FC = () => {
                             </div>
                           )}
                         </td>
-                        <td className="py-3.5 px-4 text-right">
+                        <td className="py-3.5 px-4 text-left">
                           <button
                             type="button"
                             onClick={() =>
@@ -990,7 +990,7 @@ export const EventHistoryPage: React.FC = () => {
                       <th className="py-3.5 px-4">
                         {t("audit.events.thQuantity", "Khối lượng (kg)")}
                       </th>
-                      <th className="py-3.5 px-4 text-right">
+                      <th className="py-3.5 px-4 text-left">
                         {t("audit.events.thDetails", "Chi tiết")}
                       </th>
                     </tr>
@@ -1039,7 +1039,7 @@ export const EventHistoryPage: React.FC = () => {
                         <td className="py-3.5 px-4 font-mono text-xs text-ink-tertiary">
                           {evt.quantityKg ?? "—"}
                         </td>
-                        <td className="py-3.5 px-4 text-right">
+                        <td className="py-3.5 px-4 text-left">
                           <button
                             type="button"
                             onClick={() => setSelectedEvent(evt)}

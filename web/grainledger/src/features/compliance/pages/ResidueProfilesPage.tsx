@@ -346,7 +346,7 @@ export function ResidueProfilesPage() {
       {profiles.error && (
         <div role="alert" className={alert}>
           <WarningCircle
-            size={18}
+            size={20}
             weight="fill"
             aria-hidden="true"
             className="shrink-0"
@@ -990,7 +990,7 @@ export function ResidueProfilesPage() {
                             </th>
                             <th
                               scope="col"
-                              className="px-4 py-3 text-right font-semibold"
+                              className="px-4 py-3 text-left font-semibold"
                             >
                               {t(
                                 "residueProfiles.factors",
@@ -1008,7 +1008,7 @@ export function ResidueProfilesPage() {
                               <td className="px-4 py-3">
                                 {step.inputStage} → {step.outputStage}
                               </td>
-                              <td className="px-4 py-3 text-right font-mono">
+                              <td className="px-4 py-3 text-left font-mono">
                                 {step.factorLower} / {step.factorUpper}
                               </td>
                             </tr>

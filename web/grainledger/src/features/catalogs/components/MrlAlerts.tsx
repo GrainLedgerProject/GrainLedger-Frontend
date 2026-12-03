@@ -1,13 +1,19 @@
 import { CheckCircle, WarningCircle } from "@phosphor-icons/react";
 import { alert } from "./mrlStyles";
 
-export function MrlAlerts({ error, notice }: { error: string; notice: string }) {
+export function MrlAlerts({
+  error,
+  notice,
+}: {
+  error: string;
+  notice: string;
+}) {
   return (
     <>
       {error && (
         <div role="alert" className={alert}>
           <WarningCircle
-            size={18}
+            size={20}
             weight="fill"
             aria-hidden="true"
             className="shrink-0"

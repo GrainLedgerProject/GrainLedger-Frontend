@@ -573,7 +573,7 @@ export const PlotRegistrationPage: React.FC = () => {
                   <th className="py-3 px-4">
                     {t("field.plot.thStatus", "Trạng thái hồ sơ")}
                   </th>
-                  <th className="py-3 px-4 text-right">
+                  <th className="py-3 px-4 text-left">
                     {t("field.plot.thActions", "Thao tác")}
                   </th>
                 </tr>
@@ -627,7 +627,7 @@ export const PlotRegistrationPage: React.FC = () => {
                         label={t("field.plot.statusValidGps", "Toạ độ hợp lệ")}
                       />
                     </td>
-                    <td className="py-3 px-4 text-right space-x-1">
+                    <td className="py-3 px-4 text-left space-x-1">
                       <button
                         type="button"
                         onClick={() => openDetail(plot, false)}

@@ -448,7 +448,7 @@ export const HoldManagementPage: React.FC = () => {
                   <th className="py-3 px-4">
                     {t("risk.hold.thStatus", "Trạng thái")}
                   </th>
-                  <th className="py-3 px-4 text-right">
+                  <th className="py-3 px-4 text-left">
                     {t("risk.hold.thActions", "Thao tác xử lý")}
                   </th>
                 </tr>
@@ -513,11 +513,20 @@ export const HoldManagementPage: React.FC = () => {
                           h.status === "ACTIVE"
                             ? text("ACTIVE · Đang khóa", "ACTIVE · Locked")
                             : h.status === "ACKNOWLEDGED"
-                              ? text("ACKNOWLEDGED · Đã tiếp nhận", "ACKNOWLEDGED · Received")
+                              ? text(
+                                  "ACKNOWLEDGED · Đã tiếp nhận",
+                                  "ACKNOWLEDGED · Received",
+                                )
                               : h.status === "ISOLATED"
-                                ? text("ISOLATED · Đã cách ly kho", "ISOLATED · Quarantined")
+                                ? text(
+                                    "ISOLATED · Đã cách ly kho",
+                                    "ISOLATED · Quarantined",
+                                  )
                                 : h.status === "RESPONDED"
-                                  ? text("RESPONDED · Đã gửi phản hồi", "RESPONDED · Replied")
+                                  ? text(
+                                      "RESPONDED · Đã gửi phản hồi",
+                                      "RESPONDED · Replied",
+                                    )
                                   : h.status === "RELEASED"
                                     ? text("RELEASED · Đã giải tỏa", "RELEASED")
                                     : h.status
@@ -525,7 +534,7 @@ export const HoldManagementPage: React.FC = () => {
                         size="sm"
                       />
                     </td>
-                    <td className="py-3 px-4 text-right">
+                    <td className="py-3 px-4 text-left">
                       {canRespond ? (
                         <div className="flex flex-wrap justify-end gap-1.5">
                           <Link

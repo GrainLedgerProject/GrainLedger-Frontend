@@ -48,8 +48,12 @@ export const UserAccessManagementPage: React.FC = () => {
   const isEditingSelf = Boolean(
     selectedUser && currentUser && selectedUser.id === currentUser.id,
   );
-  const organizationKind = organizations.find(org => org.id === organizationId)?.kind;
-  const availableRoles = roles.filter(entry => entry.organizationKind === organizationKind);
+  const organizationKind = organizations.find(
+    (org) => org.id === organizationId,
+  )?.kind;
+  const availableRoles = roles.filter(
+    (entry) => entry.organizationKind === organizationKind,
+  );
 
   const loadData = useCallback(() => {
     setLoading(true);
@@ -59,7 +63,11 @@ export const UserAccessManagementPage: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    Promise.all([adminEndpoints.getUsers(), adminEndpoints.getOrganizations(), adminEndpoints.getRoles()])
+    Promise.all([
+      adminEndpoints.getUsers(),
+      adminEndpoints.getOrganizations(),
+      adminEndpoints.getRoles(),
+    ])
       .then(([usersRes, orgsRes, rolesRes]) => {
         if (!active) return;
         setUsers(Array.isArray(usersRes) ? usersRes : []);
@@ -266,7 +274,7 @@ export const UserAccessManagementPage: React.FC = () => {
                   <th className="py-3 px-4">
                     {t("admin.users.status", "Trạng thái")}
                   </th>
-                  <th className="py-3 px-4 text-right">
+                  <th className="py-3 px-4 text-left">
                     {t("common.actions", "Thao tác")}
                   </th>
                 </tr>
@@ -313,7 +321,7 @@ export const UserAccessManagementPage: React.FC = () => {
                         }
                       />
                     </td>
-                    <td className="py-3 px-4 text-right">
+                    <td className="py-3 px-4 text-left">
                       <button
                         type="button"
                         onClick={() => handleOpenEdit(u)}
@@ -382,7 +390,11 @@ export const UserAccessManagementPage: React.FC = () => {
                   role="alert"
                   className="p-3 rounded-lg bg-functional-stale-bg border border-accent-warning/40 text-accent-warning flex items-start gap-2"
                 >
-                  <WarningCircle size={16} weight="fill" className="shrink-0 mt-0.5" />
+                  <WarningCircle
+                    size={16}
+                    weight="fill"
+                    className="shrink-0 mt-0.5"
+                  />
                   <span>
                     {text(
                       "Bạn không thể tự thay đổi tổ chức, vai trò hoặc trạng thái hoạt động của chính tài khoản đang đăng nhập.",
@@ -393,7 +405,10 @@ export const UserAccessManagementPage: React.FC = () => {
               )}
 
               <div>
-                <label htmlFor="access-role" className="block font-semibold text-ink-secondary mb-1">
+                <label
+                  htmlFor="access-role"
+                  className="block font-semibold text-ink-secondary mb-1"
+                >
                   {t("admin.users.roleLabel", "Vai trò nghiệp vụ (Role) *")}
                 </label>
                 <select
@@ -405,18 +420,28 @@ export const UserAccessManagementPage: React.FC = () => {
                   onChange={(e) => setRole(e.target.value)}
                   className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
                 >
-                  <option value="" disabled={Boolean(organizationId)}>{text("Chọn vai trò", "Choose a role")}</option>
-                  {availableRoles.map(entry => {
-                    const definition = ROLE_DEFINITIONS[normalizeUserRole(entry.name)];
-                    return <option key={entry.name} value={entry.name}>
-                      {i18n.language.startsWith("en") ? definition.labelEn : definition.labelVi}
-                    </option>;
+                  <option value="" disabled={Boolean(organizationId)}>
+                    {text("Chọn vai trò", "Choose a role")}
+                  </option>
+                  {availableRoles.map((entry) => {
+                    const definition =
+                      ROLE_DEFINITIONS[normalizeUserRole(entry.name)];
+                    return (
+                      <option key={entry.name} value={entry.name}>
+                        {i18n.language.startsWith("en")
+                          ? definition.labelEn
+                          : definition.labelVi}
+                      </option>
+                    );
                   })}
                 </select>
               </div>
 
               <div>
-                <label htmlFor="access-org" className="block font-semibold text-ink-secondary mb-1">
+                <label
+                  htmlFor="access-org"
+                  className="block font-semibold text-ink-secondary mb-1"
+                >
                   {t("admin.users.orgLabel", "Thuộc Doanh nghiệp / Tổ chức *")}
                 </label>
                 <select

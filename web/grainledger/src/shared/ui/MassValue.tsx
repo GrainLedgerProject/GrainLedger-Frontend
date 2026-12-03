@@ -1,7 +1,7 @@
-import { useTranslation } from 'react-i18next';
-import type { Decimal } from '@/shared/utils/decimalMass';
-import { formatMass, toDecimal } from '@/shared/utils/decimalMass';
-import React from 'react';
+import { useTranslation } from "react-i18next";
+import type { Decimal } from "@/shared/utils/decimalMass";
+import { formatMass, toDecimal } from "@/shared/utils/decimalMass";
+import React from "react";
 
 export interface MassValueProps {
   value: Decimal | string | number | null | undefined;
@@ -23,8 +23,8 @@ export interface MassValueProps {
 export const MassValue: React.FC<MassValueProps> = ({
   value,
   decimals = 3,
-  unit = 'kg',
-  className = '',
+  unit = "kg",
+  className = "",
   showPositiveSign = false,
 }) => {
   const { i18n } = useTranslation();
@@ -35,7 +35,7 @@ export const MassValue: React.FC<MassValueProps> = ({
 
   return (
     <span
-      className={`font-mono tabular-nums text-right inline-flex items-baseline justify-end gap-1 ${className}`}
+      className={`font-mono tabular-nums text-left inline-flex items-baseline justify-end gap-1 ${className}`}
       title={`${d.toString()} ${unit}`}
     >
       <span className="font-semibold text-ink-primary">

@@ -1,6 +1,22 @@
-import { ArrowsClockwise, CheckCircle, Flask, Globe, NotePencil, ShieldCheck, Trash, WarningCircle } from "@phosphor-icons/react";
+import {
+  ArrowsClockwise,
+  CheckCircle,
+  Flask,
+  Globe,
+  NotePencil,
+  ShieldCheck,
+  Trash,
+  WarningCircle,
+} from "@phosphor-icons/react";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
-import { field, iconButton, button, primary, alert, fieldLabel } from "./mrlStyles";
+import {
+  field,
+  iconButton,
+  button,
+  primary,
+  alert,
+  fieldLabel,
+} from "./mrlStyles";
 import { MrlDialog } from "./MrlDialog";
 import { MrlStatusBadge } from "./MrlStatusBadge";
 import { MrlAlerts } from "./MrlAlerts";
@@ -159,18 +175,16 @@ export function MrlVersionDetail(props: MrlWorkspaceModel["detailDialog"]) {
                 </dd>
               </div>
             </dl>
-            {canManage &&
-              selected.status === "DRAFT" &&
-              !detail.data?.etag && (
-                <div role="alert" className={alert}>
-                  <WarningCircle
-                    size={18}
-                    aria-hidden="true"
-                    className="shrink-0"
-                  />
-                  <span>{t("apiAudit.missingEtag")}</span>
-                </div>
-              )}
+            {canManage && selected.status === "DRAFT" && !detail.data?.etag && (
+              <div role="alert" className={alert}>
+                <WarningCircle
+                  size={18}
+                  aria-hidden="true"
+                  className="shrink-0"
+                />
+                <span>{t("apiAudit.missingEtag")}</span>
+              </div>
+            )}
             <section className="space-y-3">
               <h4 className="flex items-center gap-2 border-b border-ink-tertiary/15 pb-3 text-sm font-bold text-ink-primary">
                 <Flask
@@ -204,14 +218,14 @@ export function MrlVersionDetail(props: MrlWorkspaceModel["detailDialog"]) {
                         </th>
                         <th
                           scope="col"
-                          className="border-b border-ink-tertiary/15 px-4 py-3 text-right font-semibold"
+                          className="border-b border-ink-tertiary/15 px-4 py-3 text-left font-semibold"
                         >
                           {t("apiAudit.mrl.limit")}
                         </th>
                         {canManage && selected.status === "DRAFT" && (
                           <th
                             scope="col"
-                            className="border-b border-ink-tertiary/15 px-4 py-3 text-right font-semibold"
+                            className="border-b border-ink-tertiary/15 px-4 py-3 text-left font-semibold"
                           >
                             {t("common.actions")}
                           </th>
@@ -229,17 +243,19 @@ export function MrlVersionDetail(props: MrlWorkspaceModel["detailDialog"]) {
                               (item) => item.id === row.substanceId,
                             )?.name || row.substanceId}
                           </th>
-                          <td className="whitespace-nowrap border-b border-ink-tertiary/15 px-4 py-3 text-right font-mono">
+                          <td className="whitespace-nowrap border-b border-ink-tertiary/15 px-4 py-3 text-left font-mono">
                             {row.limitValue} {row.unit}
                           </td>
                           {canManage && selected.status === "DRAFT" && (
-                            <td className="border-b border-ink-tertiary/15 px-4 py-3 text-right">
+                            <td className="border-b border-ink-tertiary/15 px-4 py-3 text-left">
                               <button
                                 type="button"
                                 className={`${iconButton} text-accent-danger hover:text-accent-danger`}
                                 disabled={!editable || busy}
                                 aria-label={t("apiAudit.mrl.deleteLimit")}
-                                onClick={() => void deleteLimit(row.substanceId)}
+                                onClick={() =>
+                                  void deleteLimit(row.substanceId)
+                                }
                               >
                                 <Trash size={16} aria-hidden="true" />
                               </button>

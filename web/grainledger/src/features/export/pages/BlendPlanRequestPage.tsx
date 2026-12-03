@@ -65,7 +65,8 @@ const panelClass =
   "rounded-2xl border border-ink-tertiary/20 bg-surface-base dark:bg-surface-raised shadow-xs p-5 space-y-4";
 const inputClass =
   "h-10 w-full rounded-xl border border-ink-tertiary/25 bg-surface-base px-3 text-xs font-normal text-ink-primary dark:bg-surface-raised";
-const labelClass = "flex flex-col gap-1.5 text-xs font-semibold text-ink-secondary";
+const labelClass =
+  "flex flex-col gap-1.5 text-xs font-semibold text-ink-secondary";
 
 export function BlendPlanRequestPage() {
   const { orderId = "", containerId = "" } = useParams();
@@ -1114,7 +1115,7 @@ function PreviewPlan({
                         <th className="py-2 px-3">
                           {text("Vị trí", "Location")}
                         </th>
-                        <th className="py-2 px-3 text-right">
+                        <th className="py-2 px-3 text-left">
                           {text("Khối lượng (kg)", "Mass (kg)")}
                         </th>
                       </tr>
@@ -1137,7 +1138,7 @@ function PreviewPlan({
                             <td className="py-2 px-3 text-ink-secondary">
                               {locationLabel}
                             </td>
-                            <td className="py-2 px-3 text-right font-mono font-medium text-ink-primary">
+                            <td className="py-2 px-3 text-left font-mono font-medium text-ink-primary">
                               {a.quantityKg} kg
                             </td>
                           </tr>

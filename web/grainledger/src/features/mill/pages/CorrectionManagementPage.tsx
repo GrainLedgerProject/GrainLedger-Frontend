@@ -293,7 +293,7 @@ export const CorrectionManagementPage: React.FC = () => {
                   <th className="py-3.5 px-4">
                     {t("common.status", "Trạng thái")}
                   </th>
-                  <th className="py-3.5 px-4 text-right">
+                  <th className="py-3.5 px-4 text-left">
                     {t("common.action", "Thao tác")}
                   </th>
                 </tr>
@@ -378,7 +378,7 @@ export const CorrectionManagementPage: React.FC = () => {
                         <CorrectionStatusBadge status={item.status} />
                       </td>
                       <td
-                        className="py-3.5 px-4 text-right whitespace-nowrap"
+                        className="py-3.5 px-4 text-left whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <button

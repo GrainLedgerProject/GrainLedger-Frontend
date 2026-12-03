@@ -780,7 +780,7 @@ export function TraceabilityPage() {
                       <th scope="col" className={tableCell}>
                         {text("Công đoạn", "Stage")}
                       </th>
-                      <th scope="col" className={`${tableCell} text-right`}>
+                      <th scope="col" className={`${tableCell} text-left`}>
                         {text("Thao tác", "Action")}
                       </th>
                     </tr>
@@ -804,7 +804,7 @@ export function TraceabilityPage() {
                               {item.stage}
                             </span>
                           </td>
-                          <td className={`${tableCell} text-right`}>
+                          <td className={`${tableCell} text-left`}>
                             <button
                               type="button"
                               aria-pressed={selected}
@@ -1270,7 +1270,7 @@ export function TraceabilityPage() {
                                   </th>
                                   <th
                                     scope="col"
-                                    className={`${tableCell} text-right`}
+                                    className={`${tableCell} text-left`}
                                   >
                                     {text(
                                       "Sản lượng / Vật lý / Khả dụng (kg)",
@@ -1354,7 +1354,7 @@ export function TraceabilityPage() {
                                         {item.stage}
                                       </td>
                                       <td
-                                        className={`${tableCell} text-right font-mono tabular-nums`}
+                                        className={`${tableCell} text-left font-mono tabular-nums`}
                                       >
                                         <div>{item.producedKg ?? "0"} kg</div>
                                         {(physicalSum || availableSum) && (
@@ -1545,7 +1545,7 @@ export function TraceabilityPage() {
                                     </th>
                                     <th
                                       scope="col"
-                                      className={`${tableCell} text-right`}
+                                      className={`${tableCell} text-left`}
                                     >
                                       {text(
                                         "Tiêu thụ / Sản lượng (kg)",
@@ -1611,7 +1611,7 @@ export function TraceabilityPage() {
                                             edge.outputLotId}
                                         </td>
                                         <td
-                                          className={`${tableCell} text-right font-mono tabular-nums`}
+                                          className={`${tableCell} text-left font-mono tabular-nums`}
                                         >
                                           {edge.inputConsumedKg} /{" "}
                                           {edge.outputProducedKg ?? "—"} kg
@@ -1710,7 +1710,7 @@ export function TraceabilityPage() {
                                     </th>
                                     <th
                                       scope="col"
-                                      className={`${tableCell} text-right`}
+                                      className={`${tableCell} text-left`}
                                     >
                                       {text("Khối lượng (kg)", "Mass (kg)")}
                                     </th>
@@ -1754,7 +1754,7 @@ export function TraceabilityPage() {
                                             : (toLoc ?? fromLoc ?? "—")}
                                         </td>
                                         <td
-                                          className={`${tableCell} text-right font-mono tabular-nums`}
+                                          className={`${tableCell} text-left font-mono tabular-nums`}
                                         >
                                           {evt.quantityKg ?? "—"}
                                         </td>
@@ -2040,13 +2040,13 @@ export function TraceabilityPage() {
                                           </th>
                                           <th
                                             scope="col"
-                                            className={`${tableCell} text-right`}
+                                            className={`${tableCell} text-left`}
                                           >
                                             kg
                                           </th>
                                           <th
                                             scope="col"
-                                            className={`${tableCell} text-right`}
+                                            className={`${tableCell} text-left`}
                                           >
                                             %
                                           </th>
@@ -2066,12 +2066,12 @@ export function TraceabilityPage() {
                                                 c.sourceLotId}
                                             </th>
                                             <td
-                                              className={`${tableCell} text-right font-mono tabular-nums`}
+                                              className={`${tableCell} text-left font-mono tabular-nums`}
                                             >
                                               {c.quantityKg}
                                             </td>
                                             <td
-                                              className={`${tableCell} text-right font-mono tabular-nums`}
+                                              className={`${tableCell} text-left font-mono tabular-nums`}
                                             >
                                               {c.percentage ?? "—"}
                                             </td>

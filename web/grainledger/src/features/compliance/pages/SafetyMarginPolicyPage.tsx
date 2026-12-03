@@ -59,10 +59,12 @@ export function SafetyMarginPolicyPage() {
   const client = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const canPublish = Boolean(
-    user?.role === "CUSTOMER_MANAGER" && user.permissions.includes("blend.assessment-policy.manage"),
+    user?.role === "CUSTOMER_MANAGER" &&
+    user.permissions.includes("blend.assessment-policy.manage"),
   );
   const canObserve = Boolean(
-    user?.role === "MILL_OPERATOR" && user.permissions.includes("blend.quality-evidence.manage"),
+    user?.role === "MILL_OPERATOR" &&
+    user.permissions.includes("blend.quality-evidence.manage"),
   );
   const catalogs = useQuery({
     queryKey: [...key, "catalogs"],
@@ -191,7 +193,7 @@ export function SafetyMarginPolicyPage() {
                 className="mt-0.5 shrink-0"
                 aria-hidden="true"
               />
-              <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+              <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
                 <Feedback error={catalogs.error} />
               </div>
             </div>
@@ -303,7 +305,9 @@ export function SafetyMarginPolicyPage() {
               {canPublish && <MarketPolicyEditor {...catalogs.data} />}
 
               {canObserve && (
-                <QualityObservationEditor attributes={catalogs.data.attributes} />
+                <QualityObservationEditor
+                  attributes={catalogs.data.attributes}
+                />
               )}
             </>
           )}
@@ -540,7 +544,7 @@ function MarketPolicyEditor({
                         className="mt-0.5 shrink-0"
                         aria-hidden="true"
                       />
-                      <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+                      <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
                         <Feedback error={policy.error} />
                       </div>
                     </div>
@@ -959,7 +963,7 @@ function MarketPolicyEditor({
                 className="mt-0.5 shrink-0"
                 aria-hidden="true"
               />
-              <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+              <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
                 <Feedback error={publish.error} />
               </div>
             </div>
@@ -1000,7 +1004,11 @@ interface FinishedLot {
   stage: string;
 }
 
-function QualityObservationEditor({ attributes }: { attributes: QualityAttributeDto[] }) {
+function QualityObservationEditor({
+  attributes,
+}: {
+  attributes: QualityAttributeDto[];
+}) {
   const text = useWorkflowText();
   const [selectedOwner, setOwner] = useState("");
   const [facilityId, setFacility] = useState("");
@@ -1066,9 +1074,21 @@ function QualityObservationEditor({ attributes }: { attributes: QualityAttribute
         <div className="record-form grid gap-4 sm:grid-cols-2">
           <label className="sm:col-span-2">
             <span>{text("Chủ hàng", "Stock owner")}</span>
-            <select value={ownerId} onChange={e => { setOwner(e.target.value); setLot(""); }}>
-              <option value="">{text("Chọn chủ hàng", "Select stock owner")}</option>
-              {owners.map(owner => <option key={owner.id} value={owner.id}>{owner.name}</option>)}
+            <select
+              value={ownerId}
+              onChange={(e) => {
+                setOwner(e.target.value);
+                setLot("");
+              }}
+            >
+              <option value="">
+                {text("Chọn chủ hàng", "Select stock owner")}
+              </option>
+              {owners.map((owner) => (
+                <option key={owner.id} value={owner.id}>
+                  {owner.name}
+                </option>
+              ))}
             </select>
           </label>
           <label>
@@ -1148,20 +1168,23 @@ function QualityObservationEditor({ attributes }: { attributes: QualityAttribute
               className="mt-0.5 shrink-0"
               aria-hidden="true"
             />
-            <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+            <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
               <Feedback error={locations.error ?? lots.error} />
             </div>
           </div>
         )}
 
-        {ownerId && facilityId && !lots.isPending && lots.data?.length === 0 && (
-          <p className="rounded-xl border border-dashed border-ink-tertiary/25 bg-surface-raised/40 px-4 py-3 text-xs text-ink-secondary">
-            {text(
-              "Chưa có lô thành phẩm (HEAD_RICE, BROKEN_RICE, BLENDED_RICE, BAGGED_RICE) tại cơ sở này.",
-              "No finished lots found at this facility.",
-            )}
-          </p>
-        )}
+        {ownerId &&
+          facilityId &&
+          !lots.isPending &&
+          lots.data?.length === 0 && (
+            <p className="rounded-xl border border-dashed border-ink-tertiary/25 bg-surface-raised/40 px-4 py-3 text-xs text-ink-secondary">
+              {text(
+                "Chưa có lô thành phẩm (HEAD_RICE, BROKEN_RICE, BLENDED_RICE, BAGGED_RICE) tại cơ sở này.",
+                "No finished lots found at this facility.",
+              )}
+            </p>
+          )}
 
         {lotId && (
           <ObservationForm
@@ -1262,12 +1285,12 @@ function ObservationForm({
           className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
         >
           <WarningCircle
-            size={18}
+            size={20}
             weight="fill"
-            className="mt-0.5 shrink-0"
+            className="shrink-0"
             aria-hidden="true"
           />
-          <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+          <div className="text-sm text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
             <Feedback error={observations.error} />
           </div>
         </div>
@@ -1434,7 +1457,7 @@ function ObservationForm({
               className="mt-0.5 shrink-0"
               aria-hidden="true"
             />
-            <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+            <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
               <Feedback error={save.error} />
             </div>
           </div>

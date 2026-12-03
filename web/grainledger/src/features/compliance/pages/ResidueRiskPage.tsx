@@ -375,7 +375,7 @@ export function ResidueRiskPage() {
                     <th className="px-4 py-3 text-left">
                       {text("Đánh giá lúc", "Evaluated at")}
                     </th>
-                    <th className="px-4 py-3 text-right">
+                    <th className="px-4 py-3 text-left">
                       {text("Thao tác", "Actions")}
                     </th>
                   </tr>
@@ -404,7 +404,7 @@ export function ResidueRiskPage() {
                       <td className="px-4 py-3 font-mono text-ink-secondary">
                         {formatTimestamp(ev.evaluatedAt)}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-4 py-3 text-left">
                         <div className="inline-flex flex-wrap items-center justify-end gap-2">
                           <button
                             type="button"
@@ -579,7 +579,7 @@ export function ResidueRiskPage() {
                         <th className="px-3 py-2 text-left">
                           {text("Cập nhật", "Updated")}
                         </th>
-                        <th className="px-3 py-2 text-right">
+                        <th className="px-3 py-2 text-left">
                           {text("Sự kiện rủi ro", "Risk event")}
                         </th>
                       </tr>
@@ -646,7 +646,7 @@ export function ResidueRiskPage() {
                           <td className="px-3 py-2 font-mono text-ink-secondary">
                             {formatTimestamp(tgt.updatedAt)}
                           </td>
-                          <td className="px-3 py-2 text-right">
+                          <td className="px-3 py-2 text-left">
                             {tgt.latestRiskEventId ? (
                               <button
                                 type="button"
@@ -842,7 +842,7 @@ export function ResidueRiskPage() {
                               <th scope="col" className="px-3 py-2 text-left">
                                 {text("Trạng thái", "Status")}
                               </th>
-                              <th scope="col" className="px-3 py-2 text-right">
+                              <th scope="col" className="px-3 py-2 text-left">
                                 {text("Khoảng dư lượng", "Residue bound")}
                               </th>
                             </tr>
@@ -879,7 +879,7 @@ export function ResidueRiskPage() {
                                         "—"
                                       )}
                                     </td>
-                                    <td className="px-3 py-2 text-right font-mono">
+                                    <td className="px-3 py-2 text-left font-mono">
                                       {formatResidueBound(
                                         r.lower,
                                         r.upper,

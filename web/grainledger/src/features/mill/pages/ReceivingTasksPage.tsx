@@ -518,10 +518,10 @@ export function ReceivingTasksPage() {
                             <th scope="col" className="px-4 py-3 text-left">
                               {text("Chủ hàng", "Stock owner")}
                             </th>
-                            <th scope="col" className="px-4 py-3 text-right">
+                            <th scope="col" className="px-4 py-3 text-left">
                               {text("Dự kiến (kg)", "Expected (kg)")}
                             </th>
-                            <th scope="col" className="px-4 py-3 text-right">
+                            <th scope="col" className="px-4 py-3 text-left">
                               {text("Thực tế (kg)", "Actual (kg)")}
                             </th>
                             <th scope="col" className="px-4 py-3 text-left">
@@ -557,10 +557,10 @@ export function ReceivingTasksPage() {
                                 <td className="px-4 py-3 text-ink-primary">
                                   {row.ownerCompanyName}
                                 </td>
-                                <td className="px-4 py-3 text-right font-mono tabular-nums text-ink-secondary">
+                                <td className="px-4 py-3 text-left font-mono tabular-nums text-ink-secondary">
                                   {row.expectedTotalKg}
                                 </td>
-                                <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-ink-primary">
+                                <td className="px-4 py-3 text-left font-mono font-semibold tabular-nums text-ink-primary">
                                   {row.actualTotalKg ?? "—"}
                                 </td>
                                 <td className="px-4 py-3">
@@ -863,10 +863,10 @@ function ReceivingDetail({
               <th scope="col" className="px-4 py-3 text-left">
                 {text("Giống lúa", "Rice variety")}
               </th>
-              <th scope="col" className="px-4 py-3 text-right">
+              <th scope="col" className="px-4 py-3 text-left">
                 {text("Dự kiến (kg)", "Expected (kg)")}
               </th>
-              <th scope="col" className="px-4 py-3 text-right">
+              <th scope="col" className="px-4 py-3 text-left">
                 {text("Thực tế (kg)", "Actual (kg)")}
               </th>
             </tr>
@@ -883,7 +883,7 @@ function ReceivingDetail({
                 <td className="px-4 py-3 text-left text-ink-secondary">
                   {row.riceVariety || "—"}
                 </td>
-                <td className="px-4 py-3 text-right font-mono tabular-nums text-ink-secondary">
+                <td className="px-4 py-3 text-left font-mono tabular-nums text-ink-secondary">
                   <div>{row.expectedKg}</div>
                   {row.expectedValue &&
                     row.expectedUnit &&
@@ -893,7 +893,7 @@ function ReceivingDetail({
                       </div>
                     )}
                 </td>
-                <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-ink-primary">
+                <td className="px-4 py-3 text-left font-mono font-semibold tabular-nums text-ink-primary">
                   <div>{row.actualKg ?? "—"}</div>
                   {row.actualValue &&
                     row.actualUnit &&

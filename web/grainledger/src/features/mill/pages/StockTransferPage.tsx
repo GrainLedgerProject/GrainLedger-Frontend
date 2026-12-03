@@ -312,12 +312,18 @@ export function StockTransferPage() {
             data-ui-detail="secondary"
             className="text-xs font-semibold uppercase tracking-wider text-accent-primary"
           >
-            {text("ĐIỀU CHUYỂN KHO ĐỊNH DANH & CÁCH LY", "NAMED LOT STOCK TRANSFER & ISOLATION")}
+            {text(
+              "ĐIỀU CHUYỂN KHO ĐỊNH DANH & CÁCH LY",
+              "NAMED LOT STOCK TRANSFER & ISOLATION",
+            )}
           </span>
           <h1 className="mt-1 font-display text-2xl font-bold text-ink-primary">
             {t("workflows.transfer.title")}
           </h1>
-          <p data-ui-detail="secondary" className="mt-0.5 text-xs text-ink-secondary">
+          <p
+            data-ui-detail="secondary"
+            className="mt-0.5 text-xs text-ink-secondary"
+          >
             {t("workflows.transfer.description")}
           </p>
         </div>
@@ -360,7 +366,12 @@ export function StockTransferPage() {
 
       {command.isSuccess && (
         <div role="status" className="record-success">
-          <CheckCircle size={18} weight="fill" className="shrink-0" aria-hidden="true" />
+          <CheckCircle
+            size={18}
+            weight="fill"
+            className="shrink-0"
+            aria-hidden="true"
+          />
           <span>{t("workflows.transfer.saved")}</span>
         </div>
       )}
@@ -372,13 +383,25 @@ export function StockTransferPage() {
             <span className="text-xs font-medium">
               {text("Lô khả dụng trong trang", "Lots on this page")}
             </span>
-            <Package size={16} className="text-accent-primary" aria-hidden="true" />
+            <Package
+              size={16}
+              className="text-accent-primary"
+              aria-hidden="true"
+            />
           </div>
-          <div className="font-display text-2xl font-bold text-ink-primary">{lotItems.length}</div>
+          <div className="font-display text-2xl font-bold text-ink-primary">
+            {lotItems.length}
+          </div>
           <p className="text-[11px] text-ink-tertiary">
             {holdIsolationMode
-              ? text("Lô thuộc phạm vi kiểm tra cách ly", "Lots available for isolation transfer")
-              : text("Lô có tồn khả dụng tại cơ sở phân công", "Lots with available stock at assigned facilities")}
+              ? text(
+                  "Lô thuộc phạm vi kiểm tra cách ly",
+                  "Lots available for isolation transfer",
+                )
+              : text(
+                  "Lô có tồn khả dụng tại cơ sở phân công",
+                  "Lots with available stock at assigned facilities",
+                )}
           </p>
         </div>
 
@@ -387,7 +410,11 @@ export function StockTransferPage() {
             <span className="text-xs font-medium">
               {text("Vị trí xuất hợp lệ", "Eligible source positions")}
             </span>
-            <ArrowsLeftRight size={16} className="text-accent-primary" aria-hidden="true" />
+            <ArrowsLeftRight
+              size={16}
+              className="text-accent-primary"
+              aria-hidden="true"
+            />
           </div>
           <div className="font-display text-2xl font-bold text-ink-primary">
             {lot ? positions.length : "—"}
@@ -395,7 +422,10 @@ export function StockTransferPage() {
           <p className="text-[11px] text-ink-tertiary">
             {lot
               ? `${lot.code} · ${text("Số vị trí có thể xuất", "Positions ready for transfer")}`
-              : text("Chọn một lô để xem vị trí tồn kho", "Select a lot to inspect stock positions")}
+              : text(
+                  "Chọn một lô để xem vị trí tồn kho",
+                  "Select a lot to inspect stock positions",
+                )}
           </p>
         </div>
 
@@ -405,9 +435,17 @@ export function StockTransferPage() {
               {text("Chế độ điều chuyển", "Transfer mode")}
             </span>
             {holdIsolationMode ? (
-              <ShieldWarning size={16} className="text-accent-danger" aria-hidden="true" />
+              <ShieldWarning
+                size={16}
+                className="text-accent-danger"
+                aria-hidden="true"
+              />
             ) : (
-              <CheckCircle size={16} className="text-accent-primary" aria-hidden="true" />
+              <CheckCircle
+                size={16}
+                className="text-accent-primary"
+                aria-hidden="true"
+              />
             )}
           </div>
           <div className="font-display text-lg font-bold text-ink-primary">
@@ -417,8 +455,14 @@ export function StockTransferPage() {
           </div>
           <p className="text-[11px] text-ink-tertiary">
             {holdIsolationMode
-              ? text("Chỉ đích đến ISOLATION với mã HOLD gốc", "ISOLATION destinations with original HOLD order")
-              : text("Bảo toàn định danh lô và kiểm tra làm sạch", "Preserves lot identity & compartment clearance")}
+              ? text(
+                  "Chỉ đích đến ISOLATION với mã HOLD gốc",
+                  "ISOLATION destinations with original HOLD order",
+                )
+              : text(
+                  "Bảo toàn định danh lô và kiểm tra làm sạch",
+                  "Preserves lot identity & compartment clearance",
+                )}
           </p>
         </div>
       </div>
@@ -448,7 +492,11 @@ export function StockTransferPage() {
             <StatusBadge
               status={holdIsolationMode ? "HOLD" : "ACTIVE"}
               size="sm"
-              label={holdIsolationMode ? text("Đang bật ISOLATION", "ISOLATION active") : text("Chuẩn", "Standard")}
+              label={
+                holdIsolationMode
+                  ? text("Đang bật ISOLATION", "ISOLATION active")
+                  : text("Chuẩn", "Standard")
+              }
             />
           </div>
 
@@ -467,7 +515,11 @@ export function StockTransferPage() {
                 }}
                 className="size-4 shrink-0 accent-accent-danger"
               />
-              <ShieldWarning size={16} className="shrink-0 text-accent-danger" aria-hidden="true" />
+              <ShieldWarning
+                size={16}
+                className="shrink-0 text-accent-danger"
+                aria-hidden="true"
+              />
               <span>
                 {text(
                   "Chuyển tồn kho đang bị HOLD sang vị trí ISOLATION bằng mã HOLD gốc",
@@ -501,7 +553,8 @@ export function StockTransferPage() {
                       const matched = activeHolds.data?.find(
                         (h) => h.id === nextHoldId,
                       );
-                      const nextLotId = !lotId && matched ? matched.lotId : lotId;
+                      const nextLotId =
+                        !lotId && matched ? matched.lotId : lotId;
                       if (!lotId && matched) {
                         setLot(matched.lotId);
                         setFrom("");
@@ -570,10 +623,17 @@ export function StockTransferPage() {
                   <h2 className="font-display text-base font-bold text-ink-primary">
                     {t("workflows.transfer.selectLot")}
                   </h2>
-                  <StatusBadge status="ACTIVE" size="sm" label={`${lotItems.length}`} />
+                  <StatusBadge
+                    status="ACTIVE"
+                    size="sm"
+                    label={`${lotItems.length}`}
+                  />
                 </div>
                 <p className="mt-0.5 text-xs text-ink-secondary">
-                  {text("Tìm kiếm theo mã lô và chọn lô hàng cần điều chuyển.", "Search by lot code and select the lot to transfer.")}
+                  {text(
+                    "Tìm kiếm theo mã lô và chọn lô hàng cần điều chuyển.",
+                    "Search by lot code and select the lot to transfer.",
+                  )}
                 </p>
               </div>
             </div>
@@ -638,8 +698,13 @@ export function StockTransferPage() {
                 role="alert"
                 className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3 text-xs text-accent-danger"
               >
-                <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
-                <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+                <WarningCircle
+                  size={18}
+                  weight="fill"
+                  className="mt-0.5 shrink-0"
+                  aria-hidden="true"
+                />
+                <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
                   <Feedback error={loadError} />
                 </div>
               </div>
@@ -649,7 +714,10 @@ export function StockTransferPage() {
               <div className="flex justify-center py-4">
                 <GrainLoader
                   size="sm"
-                  label={text("Đang tải dữ liệu lô hàng...", "Loading lot inventory...")}
+                  label={text(
+                    "Đang tải dữ liệu lô hàng...",
+                    "Loading lot inventory...",
+                  )}
                 />
               </div>
             )}
@@ -677,7 +745,8 @@ export function StockTransferPage() {
                         >
                           <span className="font-mono">{item.code}</span>
                           <span className="font-mono text-[11px] text-ink-secondary">
-                            {item.positions?.length ?? 0} {text("vị trí", "pos")}
+                            {item.positions?.length ?? 0}{" "}
+                            {text("vị trí", "pos")}
                           </span>
                         </button>
                       </li>
@@ -747,13 +816,17 @@ export function StockTransferPage() {
             {lot && positions.length > 0 && (
               <div className="space-y-2 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3.5 dark:bg-surface-overlay/25">
                 <span className="block text-[11px] font-semibold uppercase tracking-wider text-ink-tertiary">
-                  {text("Số dư khả dụng theo vị trí", "Available balance by position")}
+                  {text(
+                    "Số dư khả dụng theo vị trí",
+                    "Available balance by position",
+                  )}
                 </span>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {positions.map((item) => {
                     const locName =
-                      locations.find((location) => location.id === item.locationId)?.name ??
-                      item.locationId;
+                      locations.find(
+                        (location) => location.id === item.locationId,
+                      )?.name ?? item.locationId;
                     const displayKg = holdIsolationMode
                       ? (item.quantityKg ?? item.availableKg)
                       : item.availableKg;
@@ -762,7 +835,9 @@ export function StockTransferPage() {
                         key={item.locationId}
                         className="flex items-center justify-between gap-2 rounded-lg border border-ink-tertiary/15 bg-surface-base px-3 py-2 text-xs dark:bg-surface-raised"
                       >
-                        <span className="font-semibold text-ink-primary">{locName}</span>
+                        <span className="font-semibold text-ink-primary">
+                          {locName}
+                        </span>
                         <span className="font-mono font-bold text-accent-primary">
                           {displayKg} kg
                         </span>
@@ -904,7 +979,10 @@ export function StockTransferPage() {
               <div className="flex justify-center py-2">
                 <GrainLoader
                   size="sm"
-                  label={text("Đang ghi bút toán điều chuyển...", "Posting stock transfer...")}
+                  label={text(
+                    "Đang ghi bút toán điều chuyển...",
+                    "Posting stock transfer...",
+                  )}
                 />
               </div>
             )}
@@ -914,8 +992,13 @@ export function StockTransferPage() {
                 role="alert"
                 className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
               >
-                <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
-                <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+                <WarningCircle
+                  size={18}
+                  weight="fill"
+                  className="mt-0.5 shrink-0"
+                  aria-hidden="true"
+                />
+                <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
                   <Feedback error={transferError} />
                 </div>
               </div>
@@ -924,7 +1007,11 @@ export function StockTransferPage() {
             {uncertain && (
               <div className="space-y-3 rounded-xl border border-functional-stale-border bg-functional-stale-bg/40 p-4 text-xs">
                 <div className="flex items-start gap-2 text-ink-primary">
-                  <WarningCircle size={16} className="mt-0.5 shrink-0 text-accent-warning" aria-hidden="true" />
+                  <WarningCircle
+                    size={16}
+                    className="mt-0.5 shrink-0 text-accent-warning"
+                    aria-hidden="true"
+                  />
                   <span>
                     {command.restoredPending
                       ? `${text("Đã khôi phục yêu cầu đang chờ", "Recovered pending transfer")}: ${command.restoredPending.operationId}`

@@ -382,12 +382,12 @@ export function OperationDraftsPage() {
           className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
         >
           <WarningCircle
-            size={18}
+            size={20}
             weight="fill"
             className="mt-0.5 shrink-0"
             aria-hidden="true"
           />
-          <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+          <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
             <Feedback error={pageError} />
           </div>
         </div>
@@ -916,7 +916,7 @@ export function OperationDraftsPage() {
                       className="mt-0.5 shrink-0"
                       aria-hidden="true"
                     />
-                    <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+                    <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
                       <Feedback error={detail.error} />
                     </div>
                   </div>
@@ -2064,7 +2064,7 @@ function OperationForm({
               </div>
             </div>
 
-            <div className="text-right text-xs">
+            <div className="text-left text-xs">
               <span className="block text-ink-tertiary">
                 {text("Dung sai cho phép:", "Allowed tolerance:")}
               </span>
@@ -2088,7 +2088,7 @@ function OperationForm({
           className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
         >
           <WarningCircle
-            size={18}
+            size={20}
             weight="fill"
             className="mt-0.5 shrink-0"
             aria-hidden="true"
@@ -2103,12 +2103,12 @@ function OperationForm({
           className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
         >
           <WarningCircle
-            size={18}
+            size={20}
             weight="fill"
             className="mt-0.5 shrink-0"
             aria-hidden="true"
           />
-          <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+          <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
             <Feedback error={lots.error ?? command.error} />
           </div>
         </div>

@@ -1,4 +1,11 @@
-import React, { useEffect, useId, useRef, useState, useCallback, useMemo } from "react";
+import React, {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useCallback,
+  useMemo,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -146,20 +153,30 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
   const [isCreateOpen, setIsCreateOpen] = useState(defaultTab === "CREATE");
   const [createSealCode, setCreateSealCode] = useState("");
   const [createSourceLotId, setCreateSourceLotId] = useState("");
-  const [sourceInputMode, setSourceInputMode] = useState<"picker" | "manual">("picker");
-  const [pickerReceipts, setPickerReceipts] = useState<ProcurementSummary[]>([]);
+  const [sourceInputMode, setSourceInputMode] = useState<"picker" | "manual">(
+    "picker",
+  );
+  const [pickerReceipts, setPickerReceipts] = useState<ProcurementSummary[]>(
+    [],
+  );
   const [pickerReceiptId, setPickerReceiptId] = useState("");
-  const [pickerReceiptItems, setPickerReceiptItems] = useState<ProcurementResponse["items"]>([]);
+  const [pickerReceiptItems, setPickerReceiptItems] = useState<
+    ProcurementResponse["items"]
+  >([]);
   const [loadingPickerItems, setLoadingPickerItems] = useState(false);
   const pickerRequestSeqRef = useRef(0);
   const [createMaterialDesc, setCreateMaterialDesc] = useState("");
   const [submittingCreate, setSubmittingCreate] = useState(false);
 
   const canBrowseReceipts = Boolean(
-    user?.permissions.some((p) => p === "purchases.read" || p === "purchases.write"),
+    user?.permissions.some(
+      (p) => p === "purchases.read" || p === "purchases.write",
+    ),
   );
   const usingReceiptPicker =
-    canBrowseReceipts && pickerReceipts.length > 0 && sourceInputMode === "picker";
+    canBrowseReceipts &&
+    pickerReceipts.length > 0 &&
+    sourceInputMode === "picker";
 
   const resetCreateForm = useCallback(() => {
     pickerRequestSeqRef.current += 1;
@@ -180,7 +197,9 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
       .getProcurements({ pageSize: 30 })
       .then((res) => {
         if (!active) return;
-        const list = Array.isArray(res) ? res : ((res as ProcurementListResponse).items ?? []);
+        const list = Array.isArray(res)
+          ? res
+          : ((res as ProcurementListResponse).items ?? []);
         setPickerReceipts(list);
       })
       .catch(() => {
@@ -380,11 +399,25 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
       }
     }
     if (!createSealCode.trim() || !trimmedSourceLotId) {
-      setError(t("compliance.lab.missingRequiredFields", "Vui lòng điền đầy đủ mã niêm chì và UUID lô nguyên liệu."));
+      setError(
+        t(
+          "compliance.lab.missingRequiredFields",
+          "Vui lòng điền đầy đủ mã niêm chì và UUID lô nguyên liệu.",
+        ),
+      );
       return;
     }
-    if (!/^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$/.test(trimmedSourceLotId)) {
-      setError(t("compliance.lab.invalidSourceLotUuid", "ID lô nguyên liệu nguồn phải đúng định dạng UUID (ví dụ: 550e8400-e29b-41d4-a716-446655440000)."));
+    if (
+      !/^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$/.test(
+        trimmedSourceLotId,
+      )
+    ) {
+      setError(
+        t(
+          "compliance.lab.invalidSourceLotUuid",
+          "ID lô nguyên liệu nguồn phải đúng định dạng UUID (ví dụ: 550e8400-e29b-41d4-a716-446655440000).",
+        ),
+      );
       return;
     }
 
@@ -784,7 +817,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                   <th className="py-3.5 px-4">
                     {t("compliance.lab.thStatus", "Trạng thái bàn giao")}
                   </th>
-                  <th className="py-3.5 px-4 text-right">
+                  <th className="py-3.5 px-4 text-left">
                     {t("common.actions", "Thao tác")}
                   </th>
                 </tr>
@@ -821,10 +854,17 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                       </td>
 
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5 font-mono text-xs text-ink-secondary" title={sample.sourceLotId}>
-                          <Cube size={14} className="text-ink-tertiary shrink-0" />
+                        <div
+                          className="flex items-center gap-1.5 font-mono text-xs text-ink-secondary"
+                          title={sample.sourceLotId}
+                        >
+                          <Cube
+                            size={14}
+                            className="text-ink-tertiary shrink-0"
+                          />
                           <span>
-                            Capture: {sample.sourceLotId.slice(0, 8)}…{sample.sourceLotId.slice(-4)}
+                            Capture: {sample.sourceLotId.slice(0, 8)}…
+                            {sample.sourceLotId.slice(-4)}
                           </span>
                         </div>
                       </td>
@@ -847,7 +887,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                         )}
                       </td>
 
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                      <td className="py-3.5 px-4 text-left whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
@@ -859,11 +899,16 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                               setSelectedSample(sample);
                               if (canReadLabReports) {
                                 void labReportEndpoints
-                                  .getLabReports({ sampleId: sample.id, pageSize: 20 })
+                                  .getLabReports({
+                                    sampleId: sample.id,
+                                    pageSize: 20,
+                                  })
                                   .then((res) => {
                                     const items = Array.isArray(res)
                                       ? res
-                                      : ((res as { items?: LabReportResponse[] })?.items ?? []);
+                                      : ((
+                                          res as { items?: LabReportResponse[] }
+                                        )?.items ?? []);
                                     setLinkedReports(items);
                                   })
                                   .catch(() => setLinkedReports([]))
@@ -971,7 +1016,10 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                 </div>
                 <div>
                   <span className="text-ink-tertiary block">
-                    {text("UUID lô nguồn thu mua (Capture):", "Capture source lot UUID:")}
+                    {text(
+                      "UUID lô nguồn thu mua (Capture):",
+                      "Capture source lot UUID:",
+                    )}
                   </span>
                   <span className="font-mono font-bold text-ink-primary break-all">
                     {selectedSample.sourceLotId}
@@ -1003,7 +1051,9 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                     Báo cáo xét nghiệm liên quan
                   </h4>
                   {loadingReports ? (
-                    <p className="text-ink-secondary">Đang tải báo cáo lab liên kết...</p>
+                    <p className="text-ink-secondary">
+                      Đang tải báo cáo lab liên kết...
+                    </p>
                   ) : linkedReports.length === 0 ? (
                     <p className="text-ink-tertiary">
                       Chưa có báo cáo lab nào gắn trực tiếp với mẫu này.
@@ -1184,7 +1234,10 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                 <div className="space-y-3 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 dark:bg-surface-overlay/20">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold text-ink-secondary">
-                      {text("Nguồn chọn lô thu mua (Capture)", "Source lot selection (Capture)")}
+                      {text(
+                        "Nguồn chọn lô thu mua (Capture)",
+                        "Source lot selection (Capture)",
+                      )}
                     </span>
                     <div className="inline-flex rounded-lg border border-ink-tertiary/20 bg-surface-base p-0.5">
                       <button
@@ -1229,16 +1282,24 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                           htmlFor={`${uid}-picker-receipt`}
                           className="block text-ink-secondary font-medium mb-1"
                         >
-                          {text("Chọn phiếu thu mua", "Select procurement receipt")}
+                          {text(
+                            "Chọn phiếu thu mua",
+                            "Select procurement receipt",
+                          )}
                         </label>
                         <select
                           id={`${uid}-picker-receipt`}
                           value={pickerReceiptId}
-                          onChange={(e) => handlePickerReceiptChange(e.target.value)}
+                          onChange={(e) =>
+                            handlePickerReceiptChange(e.target.value)
+                          }
                           className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                         >
                           <option value="">
-                            {text("-- Chọn phiếu thu mua --", "-- Select receipt --")}
+                            {text(
+                              "-- Chọn phiếu thu mua --",
+                              "-- Select receipt --",
+                            )}
                           </option>
                           {pickerReceipts.map((r) => (
                             <option key={r.id} value={r.id}>
@@ -1252,14 +1313,19 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                           htmlFor={`${uid}-picker-lot`}
                           className="block text-ink-secondary font-medium mb-1"
                         >
-                          {text("Chọn lô nguồn theo mã", "Pick source lot by code")}
+                          {text(
+                            "Chọn lô nguồn theo mã",
+                            "Pick source lot by code",
+                          )}
                         </label>
                         <select
                           id={`${uid}-picker-lot`}
                           required
                           disabled={!pickerReceiptId || loadingPickerItems}
                           value={
-                            pickerReceiptItems.some((it) => it.sourceLotId === createSourceLotId)
+                            pickerReceiptItems.some(
+                              (it) => it.sourceLotId === createSourceLotId,
+                            )
                               ? createSourceLotId
                               : ""
                           }
@@ -1268,10 +1334,19 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                         >
                           <option value="">
                             {!pickerReceiptId
-                              ? text("-- Chọn phiếu trước --", "-- Select receipt first --")
+                              ? text(
+                                  "-- Chọn phiếu trước --",
+                                  "-- Select receipt first --",
+                                )
                               : loadingPickerItems
-                                ? text("Đang tải lô nguồn…", "Loading source lots…")
-                                : text("-- Chọn lô nguồn --", "-- Select source lot --")}
+                                ? text(
+                                    "Đang tải lô nguồn…",
+                                    "Loading source lots…",
+                                  )
+                                : text(
+                                    "-- Chọn lô nguồn --",
+                                    "-- Select source lot --",
+                                  )}
                           </option>
                           {pickerReceiptItems.map((it) => (
                             <option key={it.sourceLotId} value={it.sourceLotId}>
@@ -1282,8 +1357,13 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                       </div>
                       {createSourceLotId && (
                         <p className="sm:col-span-2 text-[11px] font-mono text-ink-secondary break-all">
-                          {text("UUID lô nguồn Capture đã chọn:", "Selected Capture source lot UUID:")}{" "}
-                          <span className="font-semibold text-ink-primary">{createSourceLotId}</span>
+                          {text(
+                            "UUID lô nguồn Capture đã chọn:",
+                            "Selected Capture source lot UUID:",
+                          )}{" "}
+                          <span className="font-semibold text-ink-primary">
+                            {createSourceLotId}
+                          </span>
                         </p>
                       )}
                     </div>
@@ -1291,7 +1371,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                 </div>
               )}
 
-              {(!usingReceiptPicker) && (
+              {!usingReceiptPicker && (
                 <div>
                   <label
                     htmlFor={`${uid}-source-lot-uuid`}
@@ -1317,7 +1397,10 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                     !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(
                       createSourceLotId.trim(),
                     ) && (
-                      <p role="alert" className="text-[11px] text-accent-danger mt-1">
+                      <p
+                        role="alert"
+                        className="text-[11px] text-accent-danger mt-1"
+                      >
                         {text(
                           "UUID lô nguồn không đúng định dạng (8-4-4-4-12 ký tự hex).",
                           "Source lot ID must be a valid UUID (8-4-4-4-12 hex characters).",
@@ -1338,7 +1421,10 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                   htmlFor={`${uid}-seal-code`}
                   className="block text-ink-secondary font-medium mb-1"
                 >
-                  {text("Mã niêm chì vật lý (Seal Code) *", "Physical seal code *")}
+                  {text(
+                    "Mã niêm chì vật lý (Seal Code) *",
+                    "Physical seal code *",
+                  )}
                 </label>
                 <input
                   id={`${uid}-seal-code`}
@@ -1360,7 +1446,10 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                   htmlFor={`${uid}-material-desc`}
                   className="block text-ink-secondary font-medium mb-1"
                 >
-                  {text("Mô tả quy cách mẫu & giống lúa", "Sample & variety description")}
+                  {text(
+                    "Mô tả quy cách mẫu & giống lúa",
+                    "Sample & variety description",
+                  )}
                 </label>
                 <input
                   id={`${uid}-material-desc`}
@@ -1455,7 +1544,7 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                     {handoverTargetSample.code || handoverTargetSample.id}
                   </span>
                 </div>
-                <div className="text-right">
+                <div className="text-left">
                   <span className="text-ink-tertiary block">Niêm chì:</span>
                   <span className="font-mono font-bold text-accent-primary">
                     {handoverTargetSample.sealCode}
@@ -1480,7 +1569,10 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                   className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 >
                   <option value="">
-                    {text("— Chọn đơn vị kiểm nghiệm —", "— Select laboratory —")}
+                    {text(
+                      "— Chọn đơn vị kiểm nghiệm —",
+                      "— Select laboratory —",
+                    )}
                   </option>
                   <option value="Eurofins Sắc Ký Hải Đăng">
                     Eurofins Sắc Ký Hải Đăng (ISO 17025)

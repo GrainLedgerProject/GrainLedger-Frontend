@@ -131,7 +131,9 @@ const MasterDataWorkspace: React.FC = () => {
       queryClient.invalidateQueries({ queryKey: ["mrl-catalog"] }),
       queryClient.invalidateQueries({ queryKey: ["export-assessment"] }),
       queryClient.invalidateQueries({ queryKey: ["export-order-catalogs"] }),
-      queryClient.invalidateQueries({ queryKey: ["residue-profile-editor-catalogs"] }),
+      queryClient.invalidateQueries({
+        queryKey: ["residue-profile-editor-catalogs"],
+      }),
       queryClient.invalidateQueries({ queryKey: ["residue-profile-catalogs"] }),
     ]);
   };
@@ -611,7 +613,7 @@ const MasterDataWorkspace: React.FC = () => {
                   <th className="py-3 px-4">
                     {t("catalogs.master.thStatus", "Trạng thái")}
                   </th>
-                  <th className="py-3 px-4 text-right">
+                  <th className="py-3 px-4 text-left">
                     {t("catalogs.master.thActions", "Thao tác")}
                   </th>
                 </tr>
@@ -640,7 +642,7 @@ const MasterDataWorkspace: React.FC = () => {
                         )}
                       />
                     </td>
-                    <td className="py-3 px-4 text-right space-x-1">
+                    <td className="py-3 px-4 text-left space-x-1">
                       <button
                         type="button"
                         onClick={() => void handleOpenEdit(item)}
