@@ -32,7 +32,10 @@ export const BentoGridFeatures: React.FC = () => {
     },
     {
       icon: MapPin,
-      title: text("Thu mua Ngoại tuyến Hiện trường", "Offline Field Procurement"),
+      title: text(
+        "Thu mua Ngoại tuyến Hiện trường",
+        "Offline Field Procurement",
+      ),
       desc: text(
         "Ứng dụng web hoạt động hoàn hảo khi mất mạng tại bờ ruộng. Ghi toạ độ thửa đất, khai báo phun thuốc và đồng bộ chống trùng lặp (Idempotent) khi có sóng.",
         "Works seamlessly offline at the field edge. Captures GPS plots, spray declarations, and syncs idempotently once back online.",
@@ -62,7 +65,10 @@ export const BentoGridFeatures: React.FC = () => {
             {text("Công nghệ độc quyền", "Core Architecture")}
           </span>
           <h2 className="font-sans text-3xl sm:text-5xl font-extrabold tracking-[-0.03em] text-ink-primary">
-            {text("Cách GrainLedger giải quyết bài toán", "How GrainLedger solves it")}
+            {text(
+              "Cách GrainLedger giải quyết bài toán",
+              "How GrainLedger solves it",
+            )}
           </h2>
           <p className="text-base text-ink-secondary text-ink-tertiary">
             {text(
@@ -101,7 +107,7 @@ export const BentoGridFeatures: React.FC = () => {
                     <div className="w-12 h-12 rounded-2xl bg-black/[0.03] dark:bg-white/[0.06] flex items-center justify-center transition-transform duration-300 group-hover:scale-110">
                       <Icon size={26} weight="bold" className={pillar.color} />
                     </div>
-                    <span className="text-[10px] font-mono uppercase tracking-wider font-bold px-2.5 py-1 rounded-full bg-black/[0.03] dark:bg-white/[0.06] text-ink-tertiary">
+                    <span className="text-xs font-mono uppercase tracking-wider font-bold px-2.5 py-1 rounded-full bg-black/[0.03] dark:bg-white/[0.06] text-ink-tertiary">
                       {pillar.tag}
                     </span>
                   </div>

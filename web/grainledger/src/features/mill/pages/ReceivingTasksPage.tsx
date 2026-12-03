@@ -246,7 +246,9 @@ export function ReceivingTasksPage() {
                 size={16}
                 aria-hidden="true"
                 className={
-                  refreshing ? "motion-safe:animate-spin text-accent-primary" : undefined
+                  refreshing
+                    ? "motion-safe:animate-spin text-accent-primary"
+                    : undefined
                 }
               />
             </button>
@@ -262,7 +264,10 @@ export function ReceivingTasksPage() {
             </span>
             <div className="space-y-1">
               <h2 className="font-display text-base font-bold text-ink-primary">
-                {text("Giới hạn quyền tiếp nhận", "Receiving access restricted")}
+                {text(
+                  "Giới hạn quyền tiếp nhận",
+                  "Receiving access restricted",
+                )}
               </h2>
               <p role="alert" className="text-sm text-ink-secondary">
                 {text(
@@ -335,7 +340,9 @@ export function ReceivingTasksPage() {
                     }
                     className={controlClass}
                   >
-                    <option value="">{text("Chọn cơ sở", "Choose a facility")}</option>
+                    <option value="">
+                      {text("Chọn cơ sở", "Choose a facility")}
+                    </option>
                     {facilities.map((row) => (
                       <option key={row.id} value={row.id}>
                         {row.name}
@@ -378,7 +385,11 @@ export function ReceivingTasksPage() {
                     type="submit"
                     className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-accent-primary bg-accent-primary px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-accent-primary-dim dark:text-ink-inverse"
                   >
-                    <MagnifyingGlass size={14} weight="bold" aria-hidden="true" />
+                    <MagnifyingGlass
+                      size={14}
+                      weight="bold"
+                      aria-hidden="true"
+                    />
                     <span>{text("Tìm kiếm", "Search")}</span>
                   </button>
                 </form>
@@ -461,9 +472,7 @@ export function ReceivingTasksPage() {
                     <option value="desc">
                       {text("Giảm dần", "Descending")}
                     </option>
-                    <option value="asc">
-                      {text("Tăng dần", "Ascending")}
-                    </option>
+                    <option value="asc">{text("Tăng dần", "Ascending")}</option>
                   </select>
                 </label>
               </search>
@@ -483,7 +492,8 @@ export function ReceivingTasksPage() {
                 </div>
               )}
 
-              {(lookups.isPending || (Boolean(facilityId) && queue.isPending)) && (
+              {(lookups.isPending ||
+                (Boolean(facilityId) && queue.isPending)) && (
                 <div className="flex justify-center py-6">
                   <GrainLoader
                     size="sm"
@@ -526,7 +536,9 @@ export function ReceivingTasksPage() {
                               <tr
                                 key={row.id}
                                 className={`transition-colors hover:bg-surface-raised/60 dark:hover:bg-surface-overlay/40 ${
-                                  isSelected ? "bg-accent-primary/5 dark:bg-accent-primary/10" : ""
+                                  isSelected
+                                    ? "bg-accent-primary/5 dark:bg-accent-primary/10"
+                                    : ""
                                 }`}
                               >
                                 <th
@@ -691,9 +703,7 @@ function ReceivingDetail({
 }) {
   const text = useWorkflowText();
   const [values, setValues] = useState<Record<string, string>>({});
-  const [selectedUnits, setUnits] = useState<Record<string, ReceivingUnit>>(
-    {},
-  );
+  const [selectedUnits, setUnits] = useState<Record<string, ReceivingUnit>>({});
   const [observations, setObservations] = useState("");
   const [reason, setReason] = useState("");
   const [action, setAction] = useState<ReceivingReviewAction | "">("");
@@ -711,10 +721,12 @@ function ReceivingDetail({
     (row) => row.id === task.latestMeasurementSetId,
   );
   const shortage = task.items.some(
-    (row) => row.actualKg !== null && new Exact(row.actualKg).lt(row.expectedKg),
+    (row) =>
+      row.actualKg !== null && new Exact(row.actualKg).lt(row.expectedKg),
   );
   const surplus = task.items.some(
-    (row) => row.actualKg !== null && new Exact(row.actualKg).gt(row.expectedKg),
+    (row) =>
+      row.actualKg !== null && new Exact(row.actualKg).gt(row.expectedKg),
   );
   const threshold = task.effectiveThreshold;
   const thresholdLabel = (value: ReceivingTask["effectiveThreshold"]) =>
@@ -873,19 +885,23 @@ function ReceivingDetail({
                 </td>
                 <td className="px-4 py-3 text-right font-mono tabular-nums text-ink-secondary">
                   <div>{row.expectedKg}</div>
-                  {row.expectedValue && row.expectedUnit && row.expectedUnit !== "KG" && (
-                    <div className="text-[10px] text-ink-tertiary">
-                      ({row.expectedValue} {row.expectedUnit})
-                    </div>
-                  )}
+                  {row.expectedValue &&
+                    row.expectedUnit &&
+                    row.expectedUnit !== "KG" && (
+                      <div className="text-xs text-ink-tertiary">
+                        ({row.expectedValue} {row.expectedUnit})
+                      </div>
+                    )}
                 </td>
                 <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-ink-primary">
                   <div>{row.actualKg ?? "—"}</div>
-                  {row.actualValue && row.actualUnit && row.actualUnit !== "KG" && (
-                    <div className="text-[10px] font-normal text-ink-tertiary">
-                      ({row.actualValue} {row.actualUnit})
-                    </div>
-                  )}
+                  {row.actualValue &&
+                    row.actualUnit &&
+                    row.actualUnit !== "KG" && (
+                      <div className="text-xs font-normal text-ink-tertiary">
+                        ({row.actualValue} {row.actualUnit})
+                      </div>
+                    )}
                 </td>
               </tr>
             ))}
@@ -930,7 +946,10 @@ function ReceivingDetail({
                       <StatusBadge
                         status="ACTIVE"
                         size="sm"
-                        label={text("Bộ số cân gần nhất", "Latest measurement set")}
+                        label={text(
+                          "Bộ số cân gần nhất",
+                          "Latest measurement set",
+                        )}
                       />
                     ) : (
                       <span className="font-mono text-[11px] text-ink-tertiary">
@@ -1046,7 +1065,9 @@ function ReceivingDetail({
 
       {/* Operator Measure Form */}
       {measure &&
-        ["PENDING_ARRIVAL", "REMEASUREMENT_REQUESTED"].includes(task.status) && (
+        ["PENDING_ARRIVAL", "REMEASUREMENT_REQUESTED"].includes(
+          task.status,
+        ) && (
           <form
             method="post"
             onSubmit={submitMeasurements}
@@ -1086,7 +1107,10 @@ function ReceivingDetail({
                       <div className="grid gap-3 sm:grid-cols-2">
                         <label className={fieldLabelClass}>
                           <span>
-                            {text("Khối lượng cân thực tế", "Measured quantity")}{" "}
+                            {text(
+                              "Khối lượng cân thực tế",
+                              "Measured quantity",
+                            )}{" "}
                             *
                           </span>
                           <input
@@ -1183,7 +1207,9 @@ function ReceivingDetail({
             <div className="record-form-footer">
               <button
                 type="submit"
-                disabled={mutation.isPending || !threshold || !task.items.length}
+                disabled={
+                  mutation.isPending || !threshold || !task.items.length
+                }
                 className="record-button record-primary rounded-full px-5"
               >
                 <CheckCircle size={15} weight="bold" aria-hidden="true" />

@@ -660,7 +660,7 @@ export const EventHistoryPage: React.FC = () => {
                             size="sm"
                           />
                           {item.evidenceId && (
-                            <div className="mt-1 font-mono text-[10px] text-ink-tertiary">
+                            <div className="mt-1 font-mono text-xs text-ink-tertiary">
                               Evidence: {item.evidenceId}
                             </div>
                           )}

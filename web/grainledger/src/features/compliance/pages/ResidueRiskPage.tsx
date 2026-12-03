@@ -615,23 +615,29 @@ export function ResidueRiskPage() {
                                       "Thiếu hồ sơ dư lượng hiệu lực",
                                       "Missing active residue profile",
                                     )
-                                  : /LEGAL_DATA_NOT_APPROVED/i.test(tgt.errorCode)
+                                  : /LEGAL_DATA_NOT_APPROVED/i.test(
+                                        tgt.errorCode,
+                                      )
                                     ? text(
                                         "Chưa có dữ liệu pháp lý MRL được duyệt",
                                         "MRL legal data not approved",
                                       )
-                                    : /INTERPRETATION_POLICY_NOT_APPROVED/i.test(tgt.errorCode)
+                                    : /INTERPRETATION_POLICY_NOT_APPROVED/i.test(
+                                          tgt.errorCode,
+                                        )
                                       ? text(
                                           "Thiếu chính sách biên an toàn hiệu lực",
                                           "Safety margin policy not approved",
                                         )
-                                      : /COVERAGE_POLICY_NOT_APPROVED/i.test(tgt.errorCode)
+                                      : /COVERAGE_POLICY_NOT_APPROVED/i.test(
+                                            tgt.errorCode,
+                                          )
                                         ? text(
                                             "Chưa đủ hoạt chất theo chính sách bao phủ",
                                             "Coverage policy not satisfied",
                                           )
                                         : tgt.errorCode}{" "}
-                                <code className="font-mono text-[10px] opacity-75">
+                                <code className="font-mono text-xs opacity-75">
                                   ({tgt.errorCode})
                                 </code>
                               </span>
@@ -760,10 +766,7 @@ export function ResidueRiskPage() {
                   eventDetail.data.assessment.findings.length > 0 && (
                     <div className="space-y-2">
                       <h3 className="font-semibold text-ink-primary">
-                        {text(
-                          "Phát hiện đánh giá",
-                          "Assessment findings",
-                        )}
+                        {text("Phát hiện đánh giá", "Assessment findings")}
                       </h3>
                       <ul className="space-y-1.5">
                         {eventDetail.data.assessment.findings.map((f, idx) => {

@@ -1269,7 +1269,7 @@ export const OperationEntryPage: React.FC = () => {
                   </label>
                   {fetchLotsError && (
                     <span
-                      className="text-[10px] text-accent-warning font-sans"
+                      className="text-xs text-accent-warning font-sans"
                       title={fetchLotsError}
                     >
                       (Không tải được lô)
@@ -1369,13 +1369,13 @@ export const OperationEntryPage: React.FC = () => {
             {activeLot && (
               <div className="mt-3 p-3.5 rounded-xl bg-surface-base dark:bg-surface-raised border border-ink-tertiary/15 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <div>
-                  <span className="block text-[10px] font-semibold text-ink-tertiary uppercase tracking-wider">
+                  <span className="block text-xs font-semibold text-ink-tertiary uppercase tracking-wider">
                     {t(
                       "mill.operations.lotSiloLocation",
                       "Vị trí / Silo lưu trữ",
                     )}
                   </span>
-                  <span className="font-mono font-bold text-ink-primary flex items-center gap-1 mt-0.5">
+                  <span className="text-sm font-mono font-bold text-ink-primary flex items-center gap-1 mt-0.5">
                     <Buildings
                       size={14}
                       className="text-accent-primary shrink-0"
@@ -1422,13 +1422,13 @@ export const OperationEntryPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <span className="block text-[10px] font-semibold text-ink-tertiary uppercase tracking-wider">
+                  <span className="block text-xs font-semibold text-ink-tertiary uppercase tracking-wider">
                     {t(
                       "mill.operations.lotCommodityStage",
                       "Chủng loại & Phân đoạn",
                     )}
                   </span>
-                  <span className="font-semibold text-ink-primary block mt-0.5 truncate">
+                  <span className="text-sm font-semibold text-ink-primary block mt-0.5 truncate">
                     {activeLot.commodityName || activeLot.stage}
                     {activeLot.riceVariety
                       ? ` · ${activeLot.riceVariety}`
@@ -1439,13 +1439,15 @@ export const OperationEntryPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <span className="block text-[10px] font-semibold text-ink-tertiary uppercase tracking-wider">
+                  <span className="block text-xs font-semibold text-ink-tertiary uppercase tracking-wider">
                     {t("mill.operations.lotAvailableBalance", "Số dư khả dụng")}
                   </span>
                   <div className="flex items-center gap-1.5 mt-0.5">
-                    <span className="font-mono font-bold text-accent-primary">
-                      <MassValue value={activeLot.availableKg} decimals={3} />{" "}
-                      kg
+                    <span className="text-sm font-mono font-bold text-accent-primary">
+                      <MassValue
+                        value={activeLot.availableKg}
+                        decimals={3}
+                      />{" "}
                     </span>
                     {activeLot.availableKg !== inputMassKg &&
                       !activeLot.isHold && (
@@ -1456,7 +1458,7 @@ export const OperationEntryPage: React.FC = () => {
                             setInputMassKg(nextMass);
                             handleFieldChange({ inputMassKg: nextMass });
                           }}
-                          className="text-[10px] font-sans px-1.5 py-0.5 rounded bg-accent-primary/10 hover:bg-accent-primary/20 text-accent-primary font-medium transition-colors"
+                          className="text-xs font-sans px-1.5 py-0.5 rounded bg-accent-primary/10 hover:bg-accent-primary/20 text-accent-primary font-medium transition-colors"
                           title={t(
                             "mill.operations.useFullBalance",
                             "Sử dụng toàn bộ số dư khả dụng",
@@ -1469,18 +1471,18 @@ export const OperationEntryPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <span className="block text-[10px] font-semibold text-ink-tertiary uppercase tracking-wider">
+                  <span className="block text-xs font-semibold text-ink-tertiary uppercase tracking-wider">
                     {t("common.status", "Trạng thái")}
                   </span>
                   <div className="mt-0.5">
                     {activeLot.isHold ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-accent-danger/10 text-accent-danger border border-accent-danger/20 font-mono">
-                        <LockSimple size={12} weight="bold" />
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-sm font-bold bg-accent-danger/10 text-accent-danger border border-accent-danger/20 font-mono">
+                        <LockSimple size={16} weight="bold" />
                         <span>PHONG TOẢ (HOLD)</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-accent-primary/10 text-accent-primary border border-accent-primary/20 font-mono">
-                        <CheckCircle size={12} weight="bold" />
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-sm font-bold bg-accent-primary/10 text-accent-primary border border-accent-primary/20 font-mono">
+                        <CheckCircle size={16} weight="bold" />
                         <span>KHẢ DỤNG</span>
                       </span>
                     )}

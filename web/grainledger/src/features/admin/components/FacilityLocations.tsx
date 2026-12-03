@@ -1,9 +1,25 @@
-import { Broom, CheckCircle, Copy, PencilSimple, ShieldWarning, Trash, Warehouse, WarningCircle } from "@phosphor-icons/react";
+import {
+  Broom,
+  CheckCircle,
+  Copy,
+  PencilSimple,
+  ShieldWarning,
+  Trash,
+  Warehouse,
+  WarningCircle,
+} from "@phosphor-icons/react";
 import type { LocationDto } from "@/api/ledger";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import type { FacilityConfigModel } from "../hooks/useFacilityConfig";
 
-export function FacilityLocations({ canConfigure = true, displayLocations, handleOpenEditLocation, handleDeleteLocation, handleOpenClearance, handleCopyId }: {
+export function FacilityLocations({
+  canConfigure = true,
+  displayLocations,
+  handleOpenEditLocation,
+  handleDeleteLocation,
+  handleOpenClearance,
+  handleCopyId,
+}: {
   canConfigure?: boolean;
   displayLocations: LocationDto[];
   handleOpenEditLocation: FacilityConfigModel["facilities"]["handleOpenEditLocation"];
@@ -16,10 +32,7 @@ export function FacilityLocations({ canConfigure = true, displayLocations, handl
     <div className="space-y-4">
       {displayLocations.length === 0 ? (
         <div className="p-8 text-center rounded-xl bg-surface-raised text-ink-secondary text-xs space-y-2">
-          <Warehouse
-            size={28}
-            className="mx-auto text-ink-tertiary"
-          />
+          <Warehouse size={28} className="mx-auto text-ink-tertiary" />
           <p>
             {text(
               "Không có vị trí lưu trữ nào phù hợp với bộ lọc hiện tại.",
@@ -69,8 +82,11 @@ export function FacilityLocations({ canConfigure = true, displayLocations, handl
                         onClick={() =>
                           handleCopyId(loc.id, text("Vị trí", "Location"))
                         }
-                        className="inline-flex items-center gap-1 font-mono text-[10px] text-ink-tertiary hover:text-ink-primary"
-                        title={text("Bấm để sao chép UUID", "Click to copy UUID")}
+                        className="inline-flex items-center gap-1 font-mono text-xs text-ink-tertiary hover:text-ink-primary"
+                        title={text(
+                          "Bấm để sao chép UUID",
+                          "Click to copy UUID",
+                        )}
                       >
                         <span>{loc.id.slice(0, 8)}...</span>
                         <Copy size={10} />
@@ -79,7 +95,7 @@ export function FacilityLocations({ canConfigure = true, displayLocations, handl
 
                     {/* Kind Badge */}
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase border shrink-0 ${
+                      className={`px-2 py-0.5 rounded-full text-xs font-bold tracking-wider uppercase border shrink-0 ${
                         isIsolation
                           ? "bg-rose-100 text-rose-800 border-rose-200"
                           : loc.kind === "SILO"
@@ -108,15 +124,19 @@ export function FacilityLocations({ canConfigure = true, displayLocations, handl
                       {loc.cleared ? (
                         <span className="inline-flex items-center gap-1 text-functional-balanced font-semibold text-[11px]">
                           <CheckCircle size={13} weight="fill" />
-                          <span>{text("Đã vệ sinh (Sẵn sàng)", "Cleared (Ready)")}</span>
+                          <span>
+                            {text("Đã vệ sinh (Sẵn sàng)", "Cleared (Ready)")}
+                          </span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-accent-warning font-semibold text-[11px]">
-                          <WarningCircle
-                            size={13}
-                            weight="fill"
-                          />
-                          <span>{text("Đang chứa / Chưa vệ sinh", "Occupied / Not cleared")}</span>
+                          <WarningCircle size={13} weight="fill" />
+                          <span>
+                            {text(
+                              "Đang chứa / Chưa vệ sinh",
+                              "Occupied / Not cleared",
+                            )}
+                          </span>
                         </span>
                       )}
                     </div>
@@ -126,7 +146,7 @@ export function FacilityLocations({ canConfigure = true, displayLocations, handl
                         {text("Hình thức lưu trữ:", "Storage mode:")}
                       </span>
                       <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                        className={`px-1.5 py-0.5 rounded text-xs font-semibold ${
                           loc.mixedBulk
                             ? "bg-amber-500/10 text-amber-700"
                             : "bg-surface-base text-ink-secondary border border-ink-tertiary/15"
@@ -134,7 +154,10 @@ export function FacilityLocations({ canConfigure = true, displayLocations, handl
                       >
                         {loc.mixedBulk
                           ? text("Hỗn hợp (Mixed Bulk)", "Mixed Bulk")
-                          : text("Định danh riêng (Identity Preserved)", "Identity Preserved")}
+                          : text(
+                              "Định danh riêng (Identity Preserved)",
+                              "Identity Preserved",
+                            )}
                       </span>
                     </div>
                   </div>
@@ -147,7 +170,10 @@ export function FacilityLocations({ canConfigure = true, displayLocations, handl
                       type="button"
                       onClick={() => handleOpenClearance(loc)}
                       className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent-primary hover:underline p-1 rounded hover:bg-surface-base"
-                      title={text("Thực hiện quy trình kiểm tra vệ sinh và giải phóng mặt bằng Silo", "Run clearance inspection for this location")}
+                      title={text(
+                        "Thực hiện quy trình kiểm tra vệ sinh và giải phóng mặt bằng Silo",
+                        "Run clearance inspection for this location",
+                      )}
                     >
                       <Broom size={13} />
                       <span>{text("Vệ sinh Silo", "Clear location")}</span>

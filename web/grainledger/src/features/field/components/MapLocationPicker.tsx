@@ -1,5 +1,11 @@
 import { toast } from "@/app/store/feedbackStore";
-import React, { useEffect, useRef, useState, useCallback, useEffectEvent } from "react";
+import React, {
+  useEffect,
+  useRef,
+  useState,
+  useCallback,
+  useEffectEvent,
+} from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import {
@@ -58,12 +64,18 @@ function createPinIcon() {
   });
 }
 
-function parseCoordinates(input?: string | [number, number]): { lat: number; lng: number } {
+function parseCoordinates(input?: string | [number, number]): {
+  lat: number;
+  lng: number;
+} {
   const defaultCoord = { lat: 10.3541, lng: 106.0125 }; // Cái Bè, Tiền Giang
   if (!input) return defaultCoord;
 
   if (Array.isArray(input) && input.length >= 2) {
-    return { lat: Number(input[0]) || defaultCoord.lat, lng: Number(input[1]) || defaultCoord.lng };
+    return {
+      lat: Number(input[0]) || defaultCoord.lat,
+      lng: Number(input[1]) || defaultCoord.lng,
+    };
   }
 
   if (typeof input === "string") {
@@ -146,7 +158,7 @@ export const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
         mapRef.current.setView([fixedLat, fixedLng], mapRef.current.getZoom());
       }
     },
-    [onChange]
+    [onChange],
   );
 
   const onMapPick = useEffectEvent((lat: number, lng: number, pan: boolean) => {
@@ -174,7 +186,9 @@ export const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
       // Attribution control in bottom-right
       L.control
         .attribution({ position: "bottomright", prefix: false })
-        .addAttribution('© <a href="https://openstreetmap.org" target="_blank">OSM</a>')
+        .addAttribution(
+          '© <a href="https://openstreetmap.org" target="_blank">OSM</a>',
+        )
         .addTo(map);
 
       // Initial Draggable Marker
@@ -234,7 +248,9 @@ export const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
     if (!map || !marker || !polygon?.length) return;
     marker.remove();
     const boundary = L.polygon(
-      polygon.map((ring) => ring.map(([longitude, latitude]) => L.latLng(latitude, longitude))),
+      polygon.map((ring) =>
+        ring.map(([longitude, latitude]) => L.latLng(latitude, longitude)),
+      ),
       { color: "#2f6b3a" },
     ).addTo(map);
     map.fitBounds(boundary.getBounds(), { padding: [20, 20], maxZoom: 18 });
@@ -249,7 +265,10 @@ export const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
     const marker = markerRef.current;
     if (!marker || polygon) return;
     const position = marker.getLatLng();
-    if (Math.abs(position.lat - currentCoord.lat) > 0.00001 || Math.abs(position.lng - currentCoord.lng) > 0.00001) {
+    if (
+      Math.abs(position.lat - currentCoord.lat) > 0.00001 ||
+      Math.abs(position.lng - currentCoord.lng) > 0.00001
+    ) {
       marker.setLatLng([currentCoord.lat, currentCoord.lng]);
       mapRef.current?.panTo([currentCoord.lat, currentCoord.lng]);
     }
@@ -272,7 +291,7 @@ export const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
         setIsLocating(false);
         toast.error(`Không thể lấy toạ độ GPS: ${err.message}`);
       },
-      { enableHighAccuracy: true, timeout: 8000 }
+      { enableHighAccuracy: true, timeout: 8000 },
     );
   };
 
@@ -308,7 +327,7 @@ export const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
       try {
         // Query OpenStreetMap Nominatim with Vietnam prioritization
         const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
-          q
+          q,
         )}&countrycodes=vn&limit=5&addressdetails=1`;
 
         const res = await fetch(url, {
@@ -327,13 +346,13 @@ export const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
           // Fallback search without country filter if no regional result
           const fallbackRes = await fetch(
             `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(
-              q
+              q,
             )}&limit=5&addressdetails=1`,
             {
               headers: {
                 "Accept-Language": "vi,en",
               },
-            }
+            },
           );
           const fallbackData = (await fallbackRes.json()) as NominatimResult[];
           if (Array.isArray(fallbackData) && fallbackData.length > 0) {
@@ -351,7 +370,7 @@ export const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
         setIsSearching(false);
       }
     },
-    [searchQuery]
+    [searchQuery],
   );
 
   // Debounced auto-search when typing
@@ -373,7 +392,10 @@ export const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
   // Click outside to close search dropdown
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+      if (
+        searchBoxRef.current &&
+        !searchBoxRef.current.contains(e.target as Node)
+      ) {
         setIsDropdownOpen(false);
       }
     };
@@ -461,7 +483,8 @@ export const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
-                if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+                if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229)
+                  return;
                 void handleSearch();
               }
             }}
@@ -505,47 +528,56 @@ export const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
         </div>
 
         {/* Search Results Dropdown */}
-        {isDropdownOpen && (searchResults.length > 0 || searchError || isSearching) && (
-          <div className="absolute left-0 right-0 top-full mt-1 bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 rounded-xl shadow-lg overflow-hidden max-h-56 overflow-y-auto divide-y divide-ink-tertiary/10 backdrop-blur-xs">
-            {isSearching && searchResults.length === 0 ? (
-              <div className="p-3 text-center text-xs text-ink-secondary flex items-center justify-center gap-2">
-                <CircleNotch size={14} className="animate-spin text-accent-primary" />
-                <span>Đang tìm kiếm địa chỉ...</span>
-              </div>
-            ) : searchError && searchResults.length === 0 ? (
-              <div className="p-3 text-center text-xs text-ink-secondary">
-                {searchError}
-              </div>
-            ) : (
-              searchResults.map((item) => {
-                const parts = item.display_name.split(",");
-                const mainName = parts[0];
-                const addressDetails = parts.slice(1).join(",").trim();
-                return (
-                  <button
-                    key={item.place_id}
-                    type="button"
-                    onClick={() => handleSelectResult(item)}
-                    className="w-full text-left p-2.5 hover:bg-surface-raised dark:hover:bg-surface-overlay flex items-start gap-2.5 transition-colors cursor-pointer"
-                  >
-                    <MapPin size={15} className="text-accent-primary shrink-0 mt-0.5" weight="fill" />
-                    <div className="flex-1 min-w-0">
-                      <div className="text-xs font-semibold text-ink-primary truncate">
-                        {mainName}
+        {isDropdownOpen &&
+          (searchResults.length > 0 || searchError || isSearching) && (
+            <div className="absolute left-0 right-0 top-full mt-1 bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 rounded-xl shadow-lg overflow-hidden max-h-56 overflow-y-auto divide-y divide-ink-tertiary/10 backdrop-blur-xs">
+              {isSearching && searchResults.length === 0 ? (
+                <div className="p-3 text-center text-xs text-ink-secondary flex items-center justify-center gap-2">
+                  <CircleNotch
+                    size={14}
+                    className="animate-spin text-accent-primary"
+                  />
+                  <span>Đang tìm kiếm địa chỉ...</span>
+                </div>
+              ) : searchError && searchResults.length === 0 ? (
+                <div className="p-3 text-center text-xs text-ink-secondary">
+                  {searchError}
+                </div>
+              ) : (
+                searchResults.map((item) => {
+                  const parts = item.display_name.split(",");
+                  const mainName = parts[0];
+                  const addressDetails = parts.slice(1).join(",").trim();
+                  return (
+                    <button
+                      key={item.place_id}
+                      type="button"
+                      onClick={() => handleSelectResult(item)}
+                      className="w-full text-left p-2.5 hover:bg-surface-raised dark:hover:bg-surface-overlay flex items-start gap-2.5 transition-colors cursor-pointer"
+                    >
+                      <MapPin
+                        size={15}
+                        className="text-accent-primary shrink-0 mt-0.5"
+                        weight="fill"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="text-xs font-semibold text-ink-primary truncate">
+                          {mainName}
+                        </div>
+                        <div className="text-xs text-ink-secondary truncate">
+                          {addressDetails}
+                        </div>
                       </div>
-                      <div className="text-xs text-ink-secondary truncate">
-                        {addressDetails}
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-mono text-ink-tertiary shrink-0">
-                      {parseFloat(item.lat).toFixed(4)}, {parseFloat(item.lon).toFixed(4)}
-                    </span>
-                  </button>
-                );
-              })
-            )}
-          </div>
-        )}
+                      <span className="text-xs font-mono text-ink-tertiary shrink-0">
+                        {parseFloat(item.lat).toFixed(4)},{" "}
+                        {parseFloat(item.lon).toFixed(4)}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          )}
       </div>
 
       {/* Map Container */}
@@ -553,7 +585,10 @@ export const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
         className="relative rounded-xl border border-ink-tertiary/20 overflow-hidden shadow-xs bg-surface-raised"
         style={{ height: isExpanded ? 420 : height }}
       >
-        <div ref={containerRef} className="w-full h-full z-0 cursor-crosshair" />
+        <div
+          ref={containerRef}
+          className="w-full h-full z-0 cursor-crosshair"
+        />
 
         {/* Floating Custom Map Controls */}
         <div className="absolute right-3 top-3 z-[400] flex flex-col gap-1 shadow-md rounded-lg overflow-hidden border border-ink-tertiary/20 bg-surface-base/95 backdrop-blur-xs">
@@ -576,7 +611,7 @@ export const MapLocationPicker: React.FC<MapLocationPickerProps> = ({
         </div>
 
         {/* Bottom hint banner */}
-        <div className="absolute left-3 bottom-3 z-[400] px-2.5 py-1 rounded-md bg-surface-base/90 dark:bg-surface-overlay/90 backdrop-blur-xs border border-ink-tertiary/20 text-[10px] text-ink-secondary flex items-center gap-1.5 shadow-sm">
+        <div className="absolute left-3 bottom-3 z-[400] px-2.5 py-1 rounded-md bg-surface-base/90 dark:bg-surface-overlay/90 backdrop-blur-xs border border-ink-tertiary/20 text-xs text-ink-secondary flex items-center gap-1.5 shadow-sm">
           <NavigationArrow size={12} className="text-accent-primary" />
           <span>Nhấp chuột hoặc kéo ghim để định vị thửa ruộng</span>
         </div>

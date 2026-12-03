@@ -299,7 +299,9 @@ export function LabReportEditor({
                     <label htmlFor={`${uid}-${key}`}>
                       {t(`workflows.lab.${key}`)}
                     </label>{" "}
-                    <span aria-hidden="true" className="text-accent-danger">*</span>
+                    <span aria-hidden="true" className="text-accent-danger">
+                      *
+                    </span>
                   </span>
                   <input
                     id={`${uid}-${key}`}
@@ -326,7 +328,9 @@ export function LabReportEditor({
                   <label htmlFor={`${uid}-kind`}>
                     {t("workflows.lab.kind")}
                   </label>{" "}
-                  <span aria-hidden="true" className="text-accent-danger">*</span>
+                  <span aria-hidden="true" className="text-accent-danger">
+                    *
+                  </span>
                 </span>
                 <select
                   id={`${uid}-kind`}
@@ -350,7 +354,9 @@ export function LabReportEditor({
                   {!report && (
                     <>
                       {" "}
-                      <span aria-hidden="true" className="text-accent-danger">*</span>
+                      <span aria-hidden="true" className="text-accent-danger">
+                        *
+                      </span>
                     </>
                   )}
                 </span>
@@ -600,7 +606,7 @@ export function LabReportEditor({
                     <div className="mt-3 space-y-2.5">
                       <p className="text-[11px] text-ink-secondary">
                         {text("Cột hỗ trợ", "Expected columns")}:{" "}
-                        <code className="rounded bg-surface-overlay/60 px-1.5 py-0.5 font-mono text-[10px] text-ink-primary">
+                        <code className="rounded bg-surface-overlay/60 px-1.5 py-0.5 font-mono text-xs text-ink-primary">
                           {labCsvHeaders.join(", ")}
                         </code>
                       </p>

@@ -31,9 +31,7 @@ export interface AppHeaderProps {
   breadcrumbs?: Array<{ label: string; path?: string }>;
 }
 
-export const AppHeader: React.FC<AppHeaderProps> = ({
-  breadcrumbs,
-}) => {
+export const AppHeader: React.FC<AppHeaderProps> = ({ breadcrumbs }) => {
   const { t } = useTranslation();
   const text = useWorkflowText();
   const { user, hasUnsavedDrafts } = useAuthStore();
@@ -107,7 +105,11 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       await authApi.logout();
       navigate("/sign-in", { replace: true });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : text("Không thể đăng xuất.", "Could not sign out."));
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : text("Không thể đăng xuất.", "Could not sign out."),
+      );
     } finally {
       setSigningOut(false);
     }
@@ -178,7 +180,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                 )}
               </span>
             </div>
-            <kbd className="font-mono text-[10px] px-2 py-0.5 rounded-full bg-white dark:bg-white/10 border border-ink-tertiary/20 dark:border-white/[0.12] text-ink-secondary shadow-2xs">
+            <kbd className="font-mono text-xs px-2 py-0.5 rounded-full bg-white dark:bg-white/10 border border-ink-tertiary/20 dark:border-white/[0.12] text-ink-secondary shadow-2xs">
               ⌘K
             </kbd>
           </button>
@@ -203,7 +205,10 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
 
           {/* Notification Bell with Badge */}
           <div className="relative" ref={notificationsRef}>
-            <NotificationCenter key={`${user?.id}:${user?.organizationId}`} onOpen={() => setIsUserMenuOpen(false)} />
+            <NotificationCenter
+              key={`${user?.id}:${user?.organizationId}`}
+              onOpen={() => setIsUserMenuOpen(false)}
+            />
           </div>
 
           {/* Theme Toggle (Light / Dark) */}
@@ -297,13 +302,13 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
                         <>
                           <RoleChip role={user.role} size="sm" />
                           {isCustomerSide(user.role) && (
-                            <span className="font-medium text-[10px] px-2 py-0.5 rounded-full bg-accent-info/10 text-accent-info">
+                            <span className="font-medium text-xs px-2 py-0.5 rounded-full bg-accent-info/10 text-accent-info">
                               {user.organizationName || "Rice"}
                             </span>
                           )}
                         </>
                       ) : user ? (
-                        <span className="font-medium text-[10px] px-2 py-0.5 rounded-full bg-functional-hold-bg text-accent-warning">
+                        <span className="font-medium text-xs px-2 py-0.5 rounded-full bg-functional-hold-bg text-accent-warning">
                           {t("header.pendingAccess", "Chờ cấp quyền")}
                         </span>
                       ) : null}

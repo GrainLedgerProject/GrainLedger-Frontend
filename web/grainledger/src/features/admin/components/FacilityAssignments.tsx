@@ -73,9 +73,7 @@ export function FacilityAssignments() {
   const isEditingUserIneligible = Boolean(
     editing && !staff.some((row) => row.id === editing.userId),
   );
-  const isSelectedUserEligible = staff.some(
-    (row) => row.id === selectedUserId,
-  );
+  const isSelectedUserEligible = staff.some((row) => row.id === selectedUserId);
   const canSubmitAssignment =
     Boolean(selectedFacilityId) && isSelectedUserEligible;
 
@@ -261,7 +259,7 @@ export function FacilityAssignments() {
                                 {matchedUser?.displayName ?? row.userId}
                               </span>
                               {matchedUser?.role && (
-                                <span className="rounded-md border border-ink-tertiary/20 bg-surface-raised px-2 py-0.5 font-mono text-[10px] font-semibold text-ink-secondary dark:bg-surface-overlay">
+                                <span className="rounded-md border border-ink-tertiary/20 bg-surface-raised px-2 py-0.5 font-mono text-xs font-semibold text-ink-secondary dark:bg-surface-overlay">
                                   {matchedUser.role}
                                 </span>
                               )}

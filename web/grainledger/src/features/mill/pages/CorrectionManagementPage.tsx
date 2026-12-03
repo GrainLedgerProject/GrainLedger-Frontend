@@ -1,5 +1,13 @@
 import { GrainLoader } from "@/shared/ui/GrainLoader";
-import { ArrowsClockwise, CaretRight, CheckCircle, FolderOpen, MagnifyingGlass, WarningCircle, X } from "@phosphor-icons/react";
+import {
+  ArrowsClockwise,
+  CaretRight,
+  CheckCircle,
+  FolderOpen,
+  MagnifyingGlass,
+  WarningCircle,
+  X,
+} from "@phosphor-icons/react";
 import React from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
@@ -11,9 +19,20 @@ export const CorrectionManagementPage: React.FC = () => {
   const { t } = useTranslation();
   const text = useWorkflowText();
   const {
-    corrections, loading, error, notFound, statusFilter, setStatusFilter, searchQuery, setSearchQuery,
-    selectedCorrection, closeWorkbench,
-    fetchCorrections, handleOpenWorkbench, filteredCorrections, stats,
+    corrections,
+    loading,
+    error,
+    notFound,
+    statusFilter,
+    setStatusFilter,
+    searchQuery,
+    setSearchQuery,
+    selectedCorrection,
+    closeWorkbench,
+    fetchCorrections,
+    handleOpenWorkbench,
+    filteredCorrections,
+    stats,
   } = useCorrectionReview();
   return (
     <div className="space-y-6 pb-12">
@@ -59,12 +78,18 @@ export const CorrectionManagementPage: React.FC = () => {
               className={loading ? "animate-spin" : ""}
             />
           </button>
-
         </div>
       </div>
 
       {/* Alerts */}
-      {notFound && <p role="alert">{text("Không tìm thấy hồ sơ trong phạm vi truy cập hiện tại.", "The record was not found in your current access scope.")}</p>}
+      {notFound && (
+        <p role="alert">
+          {text(
+            "Không tìm thấy hồ sơ trong phạm vi truy cập hiện tại.",
+            "The record was not found in your current access scope.",
+          )}
+        </p>
+      )}
       {error && (
         <div className="p-3.5 rounded-lg bg-functional-rejected-bg border border-functional-rejected-border text-accent-danger text-xs flex items-center gap-2">
           <WarningCircle size={18} weight="fill" className="shrink-0" />
@@ -303,7 +328,7 @@ export const CorrectionManagementPage: React.FC = () => {
                       </td>
                       <td className="py-3.5 px-4 max-w-xs">
                         {item.category && (
-                          <span className="block text-[10px] font-mono font-bold text-accent-primary uppercase tracking-wider mb-0.5">
+                          <span className="block text-xs font-mono font-bold text-accent-primary uppercase tracking-wider mb-0.5">
                             {item.category}
                           </span>
                         )}
@@ -345,7 +370,7 @@ export const CorrectionManagementPage: React.FC = () => {
                         <div className="text-xs text-ink-primary font-medium">
                           {item.createdBy?.split("(")[0] || "Vận hành viên"}
                         </div>
-                        <div className="text-[10px] text-ink-tertiary font-mono">
+                        <div className="text-xs text-ink-tertiary font-mono">
                           {new Date(item.createdAt).toLocaleDateString("vi-VN")}
                         </div>
                       </td>

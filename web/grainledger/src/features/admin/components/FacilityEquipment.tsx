@@ -1,9 +1,22 @@
-import { Copy, PencilSimple, Power, Trash, Wrench } from "@phosphor-icons/react";
+import {
+  Copy,
+  PencilSimple,
+  Power,
+  Trash,
+  Wrench,
+} from "@phosphor-icons/react";
 import type { EquipmentDto } from "@/api/ledger";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import type { FacilityConfigModel } from "../hooks/useFacilityConfig";
 
-export function FacilityEquipment({ canConfigure = true, displayEquipment, handleOpenEditEquipment, handleDeleteEquipment, handleRetireEquipment, handleCopyId }: {
+export function FacilityEquipment({
+  canConfigure = true,
+  displayEquipment,
+  handleOpenEditEquipment,
+  handleDeleteEquipment,
+  handleRetireEquipment,
+  handleCopyId,
+}: {
   canConfigure?: boolean;
   displayEquipment: EquipmentDto[];
   handleOpenEditEquipment: FacilityConfigModel["facilities"]["handleOpenEditEquipment"];
@@ -16,10 +29,7 @@ export function FacilityEquipment({ canConfigure = true, displayEquipment, handl
     <div className="space-y-4">
       {displayEquipment.length === 0 ? (
         <div className="p-8 text-center rounded-xl bg-surface-raised text-ink-secondary text-xs space-y-2">
-          <Wrench
-            size={28}
-            className="mx-auto text-ink-tertiary"
-          />
+          <Wrench size={28} className="mx-auto text-ink-tertiary" />
           <p>
             {text(
               "Chưa có thiết bị máy móc nào được đăng ký cho cơ sở này.",
@@ -31,7 +41,8 @@ export function FacilityEquipment({ canConfigure = true, displayEquipment, handl
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
           {displayEquipment.map((eq) => {
             const canRetire = eq.canRetire === true;
-            const inActiveUse = eq.canDelete === false && eq.canRetire === false;
+            const inActiveUse =
+              eq.canDelete === false && eq.canRetire === false;
             return (
               <div
                 key={eq.id}
@@ -52,8 +63,11 @@ export function FacilityEquipment({ canConfigure = true, displayEquipment, handl
                           onClick={() =>
                             handleCopyId(eq.id, text("Thiết bị", "Equipment"))
                           }
-                          className="inline-flex items-center gap-1 font-mono text-[10px] text-ink-tertiary hover:text-ink-primary"
-                          title={text("Bấm để sao chép UUID", "Click to copy UUID")}
+                          className="inline-flex items-center gap-1 font-mono text-xs text-ink-tertiary hover:text-ink-primary"
+                          title={text(
+                            "Bấm để sao chép UUID",
+                            "Click to copy UUID",
+                          )}
                         >
                           <span>{eq.id.slice(0, 8)}...</span>
                           <Copy size={10} />
@@ -62,7 +76,7 @@ export function FacilityEquipment({ canConfigure = true, displayEquipment, handl
                     </div>
 
                     <span
-                      className="px-2 py-0.5 rounded-full text-[10px] font-bold border bg-functional-balanced-bg text-accent-primary border-functional-balanced-border/30"
+                      className="px-2 py-0.5 rounded-full text-xs font-bold border bg-functional-balanced-bg text-accent-primary border-functional-balanced-border/30"
                       title={
                         inActiveUse
                           ? text(
@@ -87,7 +101,10 @@ export function FacilityEquipment({ canConfigure = true, displayEquipment, handl
                         type="button"
                         onClick={() => handleRetireEquipment(eq)}
                         className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 hover:text-amber-800 p-1 rounded hover:bg-amber-50 dark:text-accent-warning dark:hover:bg-surface-overlay"
-                        title={text("Ngừng vận hành thiết bị", "Retire equipment")}
+                        title={text(
+                          "Ngừng vận hành thiết bị",
+                          "Retire equipment",
+                        )}
                       >
                         <Power size={13} />
                         <span>{text("Ngừng vận hành", "Retire")}</span>

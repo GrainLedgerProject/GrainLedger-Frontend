@@ -122,7 +122,7 @@ export const AppSidebar: React.FC = () => {
                 </span>
                 <span
                   data-ui-detail="secondary"
-                  className="text-[10px] text-ink-tertiary uppercase tracking-wider truncate font-mono"
+                  className="text-xs text-ink-tertiary uppercase tracking-wider truncate font-mono"
                 >
                   ISO 22095 Custody
                 </span>
@@ -149,11 +149,14 @@ export const AppSidebar: React.FC = () => {
                 risk: text("Truy xuất & Rủi ro", "Trace & Risk"),
                 config: text("Quản trị & Cấu hình", "Admin & Settings"),
               };
-              const distinctGroups = new Set(navItems.map((i) => i.group ?? "operations"));
+              const distinctGroups = new Set(
+                navItems.map((i) => i.group ?? "operations"),
+              );
               const showGroupHeaders = distinctGroups.size > 1;
               return navItems.map((item, idx) => {
                 const Icon = item.icon;
-                const prevGroup = idx > 0 ? navItems[idx - 1]?.group : undefined;
+                const prevGroup =
+                  idx > 0 ? navItems[idx - 1]?.group : undefined;
                 const isGroupStart =
                   showGroupHeaders &&
                   item.group &&
@@ -188,7 +191,7 @@ export const AppSidebar: React.FC = () => {
                         className="relative flex h-7 items-center overflow-hidden px-3"
                       >
                         <span
-                          className={`truncate whitespace-nowrap text-[10px] font-bold uppercase tracking-wider text-ink-tertiary transition-opacity duration-200 ${
+                          className={`truncate whitespace-nowrap text-xs font-bold uppercase tracking-wider text-ink-tertiary transition-opacity duration-200 ${
                             showExpanded
                               ? "opacity-100"
                               : "lg:opacity-0 lg:pointer-events-none"
@@ -199,7 +202,9 @@ export const AppSidebar: React.FC = () => {
                         <span
                           aria-hidden="true"
                           className={`pointer-events-none absolute inset-x-2 top-1/2 h-px -translate-y-1/2 bg-ink-tertiary/15 transition-opacity duration-200 ${
-                            showExpanded ? "opacity-0" : "opacity-0 lg:opacity-100"
+                            showExpanded
+                              ? "opacity-0"
+                              : "opacity-0 lg:opacity-100"
                           }`}
                         />
                       </div>
@@ -246,7 +251,7 @@ export const AppSidebar: React.FC = () => {
                       {item.badge !== undefined && (
                         <>
                           <span
-                            className={`absolute right-3 top-1/2 -translate-y-1/2 rounded-full px-2 py-0.5 text-[10px] font-bold font-mono shadow-2xs transition-[opacity,scale] duration-200 ease-out ${badgeColor} ${
+                            className={`absolute right-3 top-1/2 -translate-y-1/2 rounded-full px-2 py-0.5 text-xs font-bold font-mono shadow-2xs transition-[opacity,scale] duration-200 ease-out ${badgeColor} ${
                               showExpanded
                                 ? "opacity-100 scale-100"
                                 : "opacity-0 scale-75 pointer-events-none"

@@ -19,20 +19,36 @@ import {
   Trash,
   WarningCircle,
 } from "@phosphor-icons/react";
-import React, { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 export const OfflineSyncQueuePage: React.FC = () => {
-  const { isOnline, setPendingOfflineCount, procurementSyncMode, setProcurementSyncMode } = useUiStore();
+  const {
+    isOnline,
+    setPendingOfflineCount,
+    procurementSyncMode,
+    setProcurementSyncMode,
+  } = useUiStore();
   const [records, setRecords] = useState<QueuedProcurement[]>([]);
   const [unassignedCount, setUnassignedCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
-  const isSyncing = useSyncExternalStore(onProcurementSyncStateChanged, isProcurementSyncing);
+  const isSyncing = useSyncExternalStore(
+    onProcurementSyncStateChanged,
+    isProcurementSyncing,
+  );
   const [summary, setSummary] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [hasFailures, setHasFailures] = useState(false);
 
   const refresh = useCallback(async () => {
-    const [queued, unassigned] = await Promise.all([getQueuedProcurements(), getUnassignedProcurementCount()]);
+    const [queued, unassigned] = await Promise.all([
+      getQueuedProcurements(),
+      getUnassignedProcurementCount(),
+    ]);
     setRecords(queued);
     setUnassignedCount(unassigned);
     setPendingOfflineCount(queued.length);
@@ -42,7 +58,10 @@ export const OfflineSyncQueuePage: React.FC = () => {
 
   useEffect(() => {
     let active = true;
-    void Promise.all([getQueuedProcurements(), getUnassignedProcurementCount()]).then(([queued, unassigned]) => {
+    void Promise.all([
+      getQueuedProcurements(),
+      getUnassignedProcurementCount(),
+    ]).then(([queued, unassigned]) => {
       if (!active) return;
       setRecords(queued);
       setUnassignedCount(unassigned);
@@ -50,7 +69,10 @@ export const OfflineSyncQueuePage: React.FC = () => {
       setIsLoading(false);
     });
     const unsubscribe = onProcurementQueueChanged(() => void refresh());
-    return () => { active = false; unsubscribe(); };
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [refresh, setPendingOfflineCount]);
 
   const synchronize = async () => {
@@ -59,7 +81,9 @@ export const OfflineSyncQueuePage: React.FC = () => {
     setSyncError(null);
     setHasFailures(false);
     try {
-      const result = await syncQueuedProcurements(() => useUiStore.getState().isOnline);
+      const result = await syncQueuedProcurements(
+        () => useUiStore.getState().isOnline,
+      );
       const remaining = await refresh();
       setHasFailures(remaining > 0);
       setSummary(
@@ -68,7 +92,11 @@ export const OfflineSyncQueuePage: React.FC = () => {
           : `Đã đồng bộ an toàn ${result.synced} phiếu thu mua.`,
       );
     } catch (error) {
-      setSyncError(error instanceof Error ? error.message : "Không thể đồng bộ. Phiếu vẫn được giữ trong hàng đợi để thử lại.");
+      setSyncError(
+        error instanceof Error
+          ? error.message
+          : "Không thể đồng bộ. Phiếu vẫn được giữ trong hàng đợi để thử lại.",
+      );
     }
   };
 
@@ -76,13 +104,19 @@ export const OfflineSyncQueuePage: React.FC = () => {
     <div className="mx-auto space-y-6 w-full max-w-7xl">
       <header className="border-b border-ink-tertiary/15 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <p data-ui-detail="secondary" className="text-xs font-mono font-bold text-accent-primary uppercase tracking-wider">
+          <p
+            data-ui-detail="secondary"
+            className="text-xs font-mono font-bold text-accent-primary uppercase tracking-wider"
+          >
             Hiện trường · Offline Capable
           </p>
           <h1 className="text-2xl font-display font-bold tracking-tight text-ink-primary">
             Hàng đợi thu mua
           </h1>
-          <p data-ui-detail="secondary" className="text-xs text-ink-secondary mt-1">
+          <p
+            data-ui-detail="secondary"
+            className="text-xs text-ink-secondary mt-1"
+          >
             Mỗi phiếu giữ nguyên mã thao tác từ lúc cân đến khi ghi vào sổ cái,
             nên gửi lại không tạo bản ghi trùng.
           </p>
@@ -94,18 +128,30 @@ export const OfflineSyncQueuePage: React.FC = () => {
           aria-busy={isSyncing}
           className="inline-flex h-10 min-w-[156px] shrink-0 items-center justify-center gap-2 px-4 rounded-xl bg-accent-primary text-white font-semibold text-xs shadow-sm active:scale-[.98] transition-transform disabled:opacity-50"
         >
-          <ArrowsClockwise size={16} aria-hidden="true" className={`shrink-0 ${isSyncing ? "animate-spin motion-reduce:animate-none" : ""}`} />
+          <ArrowsClockwise
+            size={16}
+            aria-hidden="true"
+            className={`shrink-0 ${isSyncing ? "animate-spin motion-reduce:animate-none" : ""}`}
+          />
           <span aria-live="polite">
-            {isSyncing ? "Đang đồng bộ" : `Đồng bộ${records.length ? ` (${records.length})` : ""}`}
+            {isSyncing
+              ? "Đang đồng bộ"
+              : `Đồng bộ${records.length ? ` (${records.length})` : ""}`}
           </span>
         </button>
       </header>
       <section className="p-4 sm:p-5 rounded-2xl border border-ink-tertiary/20 bg-surface-base shadow-xs flex items-center justify-between gap-4">
         <div className="min-w-0">
-          <p id="procurement-sync-mode-label" className="font-semibold text-sm text-ink-primary">
+          <p
+            id="procurement-sync-mode-label"
+            className="font-semibold text-sm text-ink-primary"
+          >
             Tự động đồng bộ thu mua
           </p>
-          <p id="procurement-sync-mode-description" className="mt-1 text-xs text-ink-secondary">
+          <p
+            id="procurement-sync-mode-description"
+            className="mt-1 text-xs text-ink-secondary"
+          >
             Bật để tự gửi khi có kết nối; tắt để đồng bộ thủ công.
           </p>
         </div>
@@ -116,18 +162,40 @@ export const OfflineSyncQueuePage: React.FC = () => {
           aria-checked={procurementSyncMode === "auto"}
           aria-labelledby="procurement-sync-mode-label"
           aria-describedby="procurement-sync-mode-description"
-          onClick={() => setProcurementSyncMode(procurementSyncMode === "auto" ? "manual" : "auto")}
+          onClick={() =>
+            setProcurementSyncMode(
+              procurementSyncMode === "auto" ? "manual" : "auto",
+            )
+          }
           className="group inline-flex h-11 w-14 shrink-0 items-center justify-center rounded-full"
         >
-          <span aria-hidden="true" className={`relative h-7 w-12 rounded-full border transition-colors duration-150 group-hover:brightness-95 ${procurementSyncMode === "auto" ? "bg-accent-primary border-accent-primary" : "bg-ink-tertiary border-ink-tertiary"}`}>
-            <span className={`absolute left-[3px] top-[3px] h-5 w-5 rounded-full bg-white shadow-xs transition-transform duration-150 ${procurementSyncMode === "auto" ? "translate-x-5" : "translate-x-0"}`} />
+          <span
+            aria-hidden="true"
+            className={`relative h-7 w-12 rounded-full border transition-colors duration-150 group-hover:brightness-95 ${procurementSyncMode === "auto" ? "bg-accent-primary border-accent-primary" : "bg-ink-tertiary border-ink-tertiary"}`}
+          >
+            <span
+              className={`absolute left-[3px] top-[3px] h-5 w-5 rounded-full bg-white shadow-xs transition-transform duration-150 ${procurementSyncMode === "auto" ? "translate-x-5" : "translate-x-0"}`}
+            />
           </span>
         </button>
       </section>
-      {syncError && <p role="alert" className="p-3.5 rounded-xl bg-functional-rejected-bg text-accent-danger text-xs">{syncError}</p>}
+      {syncError && (
+        <p
+          role="alert"
+          className="p-3.5 rounded-xl bg-functional-rejected-bg text-accent-danger text-xs"
+        >
+          {syncError}
+        </p>
+      )}
       {unassignedCount > 0 && (
-        <p role="status" className="p-3.5 rounded-xl bg-functional-stale-bg text-accent-warning text-xs">
-          Có {unassignedCount} phiếu được lưu bằng phiên bản cũ chưa xác định tài khoản. Các phiếu này được giữ trên thiết bị nhưng sẽ không tự gửi để tránh ghi sai tài khoản. Hãy liên hệ quản trị viên để đối chiếu trước khi nhập lại.
+        <p
+          role="status"
+          className="p-3.5 rounded-xl bg-functional-stale-bg text-accent-warning text-xs"
+        >
+          Có {unassignedCount} phiếu được lưu bằng phiên bản cũ chưa xác định
+          tài khoản. Các phiếu này được giữ trên thiết bị nhưng sẽ không tự gửi
+          để tránh ghi sai tài khoản. Hãy liên hệ quản trị viên để đối chiếu
+          trước khi nhập lại.
         </p>
       )}
       <section
@@ -153,8 +221,15 @@ export const OfflineSyncQueuePage: React.FC = () => {
         </div>
       </section>
       {summary && (
-        <div role="status" className={`p-3.5 rounded-xl border text-xs flex items-center gap-2 ${hasFailures ? "bg-functional-stale-bg border-functional-stale-border text-accent-warning" : "bg-functional-balanced-bg border-functional-balanced-border text-accent-primary"}`}>
-          {hasFailures ? <WarningCircle size={18} weight="fill" /> : <CheckCircle size={18} weight="fill" />}
+        <div
+          role="status"
+          className={`p-3.5 rounded-xl border text-xs flex items-center gap-2 ${hasFailures ? "bg-functional-stale-bg border-functional-stale-border text-accent-warning" : "bg-functional-balanced-bg border-functional-balanced-border text-accent-primary"}`}
+        >
+          {hasFailures ? (
+            <WarningCircle size={18} weight="fill" />
+          ) : (
+            <CheckCircle size={18} weight="fill" />
+          )}
           <span className="font-semibold">{summary}</span>
         </div>
       )}
@@ -201,13 +276,15 @@ export const OfflineSyncQueuePage: React.FC = () => {
                         {items.length > 1 ? ` (${items.length} dòng)` : ""}
                       </p>
                       <div className="shrink-0 flex items-center gap-2">
-                        <span className="px-2 py-1 rounded-full bg-accent-warning/10 text-accent-warning text-[10px] font-bold">
+                        <span className="px-2 py-1 rounded-full bg-accent-warning/10 text-accent-warning text-xs font-bold">
                           CHỜ GỬI
                         </span>
                         <button
                           type="button"
                           disabled={isSyncing}
-                          onClick={() => void removeQueuedProcurement(record.id)}
+                          onClick={() =>
+                            void removeQueuedProcurement(record.id)
+                          }
                           aria-label="Xóa phiếu khỏi hàng đợi"
                           title="Xóa phiếu khỏi hàng đợi"
                           className="p-1.5 rounded-lg border border-ink-tertiary/20 text-ink-tertiary hover:text-accent-danger hover:border-functional-rejected-border disabled:opacity-40"
@@ -220,8 +297,12 @@ export const OfflineSyncQueuePage: React.FC = () => {
                       <ul className="mt-1 space-y-0.5 font-mono text-xs text-ink-secondary">
                         {items.map((line, index) => (
                           <li key={line.itemId || `${record.id}-${index}`}>
-                            {items.length > 1 ? `Dòng ${line.lineNo ?? index + 1}: ` : ""}
-                            {line.measuredValue || "0"} {line.measuredUnit || "KG"} · Độ ẩm {line.moisturePercent || "0"}%
+                            {items.length > 1
+                              ? `Dòng ${line.lineNo ?? index + 1}: `
+                              : ""}
+                            {line.measuredValue || "0"}{" "}
+                            {line.measuredUnit || "KG"} · Độ ẩm{" "}
+                            {line.moisturePercent || "0"}%
                           </li>
                         ))}
                       </ul>

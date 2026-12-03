@@ -396,10 +396,7 @@ export function TraceabilityPage() {
     () => new Map(operationsList.map((op) => [op.id, op])),
     [operationsList],
   );
-  const custodyList = useMemo(
-    () => r?.custodyEvents ?? [],
-    [r?.custodyEvents],
-  );
+  const custodyList = useMemo(() => r?.custodyEvents ?? [], [r?.custodyEvents]);
   const [tablePaging, setTablePaging] = useState<{
     traceKey: string;
     lotsPage: number;
@@ -1347,7 +1344,7 @@ export function TraceabilityPage() {
                                             {item.code}
                                           </button>
                                           {isFocusLot && (
-                                            <span className="rounded-full border border-accent-primary/30 bg-functional-balanced-bg px-2 py-0.5 font-sans text-[10px] font-bold text-accent-primary">
+                                            <span className="rounded-full border border-accent-primary/30 bg-functional-balanced-bg px-2 py-0.5 font-sans text-xs font-bold text-accent-primary">
                                               {text("Điểm gốc", "Focus")}
                                             </span>
                                           )}
@@ -1427,7 +1424,8 @@ export function TraceabilityPage() {
                                               <span>
                                                 {item.restrictions.join(", ")}
                                               </span>
-                                            ) : !directHold && !inheritedHold ? (
+                                            ) : !directHold &&
+                                              !inheritedHold ? (
                                               <span>—</span>
                                             ) : null}
                                           </div>
@@ -1819,425 +1817,432 @@ export function TraceabilityPage() {
 
                     {viewMode === "table" && (
                       <>
-                    {!!r.affectedPlans?.length && (
-                      <section className="space-y-2 rounded-xl border border-ink-tertiary/20 bg-surface-raised/40 p-3.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <h3 className="text-xs font-semibold text-ink-primary">
+                        {!!r.affectedPlans?.length && (
+                          <section className="space-y-2 rounded-xl border border-ink-tertiary/20 bg-surface-raised/40 p-3.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <h3 className="text-xs font-semibold text-ink-primary">
+                                {text(
+                                  "Phương án bị ảnh hưởng trước khi nạp container",
+                                  "Affected blend plans (pre-loading)",
+                                )}
+                              </h3>
+                              <StatusBadge
+                                status="PENDING"
+                                size="sm"
+                                label={`${r.affectedPlans.length}`}
+                              />
+                            </div>
+                            <ul className="space-y-1.5 text-xs">
+                              {r.affectedPlans.map((plan) => (
+                                <li
+                                  key={`${plan.proposalId}:${plan.planId}`}
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-tertiary/15 bg-surface-base px-3 py-2"
+                                >
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <Link
+                                      className="font-mono font-bold text-accent-primary underline"
+                                      to={containerLink(plan.containerId)}
+                                    >
+                                      {plan.containerCode}
+                                    </Link>
+                                    <span className="font-mono text-ink-secondary">
+                                      v{plan.version}
+                                    </span>
+                                    <StatusBadge
+                                      status={
+                                        plan.activeApproval
+                                          ? "COMPLIANT"
+                                          : plan.status === "REJECTED" ||
+                                              plan.status === "REVOKED" ||
+                                              plan.status === "HOLD"
+                                            ? "HOLD"
+                                            : "PENDING"
+                                      }
+                                      label={
+                                        plan.activeApproval
+                                          ? `${plan.status} · ${text("Đang bảo lưu", "Reserved")}`
+                                          : plan.status
+                                      }
+                                      size="sm"
+                                    />
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-secondary">
+                                    <span className="font-mono">
+                                      {plan.proposalId}
+                                    </span>
+                                    {canOpenPlan && (
+                                      <Link
+                                        to={planReviewPath(plan.planId)}
+                                        className="font-semibold text-accent-primary hover:underline"
+                                      >
+                                        {text("Mở phương án →", "Open plan →")}
+                                      </Link>
+                                    )}
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          </section>
+                        )}
+
+                        {!!r.actualContainers?.length && (
+                          <section className="space-y-2 rounded-xl border border-ink-tertiary/20 bg-surface-raised/40 p-3.5">
+                            <h3 className="text-xs font-semibold text-ink-primary">
+                              {text(
+                                "Container đã thực xếp bị ảnh hưởng",
+                                "Affected actual containers",
+                              )}
+                            </h3>
+                            <ul className="space-y-1.5 text-xs">
+                              {r.actualContainers.map((container) => (
+                                <li
+                                  key={container.containerId}
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-tertiary/15 bg-surface-base px-3 py-2"
+                                >
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <Link
+                                      className="font-mono font-bold text-accent-primary underline"
+                                      to={containerLink(
+                                        container.containerId,
+                                        container.status,
+                                      )}
+                                    >
+                                      {container.code}
+                                    </Link>
+                                    <StatusBadge
+                                      status={
+                                        container.held
+                                          ? "HOLD"
+                                          : container.status === "CLOSED"
+                                            ? "COMPLIANT"
+                                            : "PENDING"
+                                      }
+                                      label={container.status}
+                                      size="sm"
+                                    />
+                                    {container.held && (
+                                      <StatusBadge
+                                        status="HOLD"
+                                        label="Container HOLD"
+                                        size="sm"
+                                      />
+                                    )}
+                                    {container.restricted && (
+                                      <StatusBadge
+                                        status="STALE"
+                                        label={text(
+                                          "Lô đã nạp hạn chế",
+                                          "Loaded lot restricted",
+                                        )}
+                                        size="sm"
+                                      />
+                                    )}
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-3 font-mono text-ink-secondary">
+                                    <span>
+                                      {text(
+                                        "Liên kết từ lô nguồn",
+                                        "Linked loaded",
+                                      )}
+                                      :{" "}
+                                      <strong className="text-ink-primary">
+                                        {container.linkedLoadedKg} kg
+                                      </strong>
+                                    </span>
+                                    {container.sourceLoadedKg != null && (
+                                      <span className="text-accent-primary font-semibold">
+                                        {text(
+                                          "Quy thuộc từ nguồn đang truy",
+                                          "Attributed from traced source",
+                                        )}
+                                        :{" "}
+                                        <strong>
+                                          {container.sourceLoadedKg} kg
+                                        </strong>
+                                      </span>
+                                    )}
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          </section>
+                        )}
+
+                        {!!r.loadingEdges?.length && (
+                          <ActualLoading
+                            names={names}
+                            edges={r.loadingEdges}
+                            containers={r.actualContainers}
+                            locations={locationNames}
+                            tracedLotId={r.root?.id || lot}
+                          />
+                        )}
+
+                        {!!r.corrections?.length && (
+                          <details className="rounded-xl border border-ink-tertiary/20 p-3 text-xs">
+                            <summary className="cursor-pointer font-semibold">
+                              {text(
+                                "Tham chiếu điều chỉnh sổ cái",
+                                "Ledger correction references",
+                              )}
+                            </summary>
+                            <ul className="mt-2 space-y-1">
+                              {r.corrections.map((row) => (
+                                <li
+                                  key={row.id}
+                                  className="break-all font-mono"
+                                >
+                                  {row.status} · {row.originalOperationId} →{" "}
+                                  {row.replacementOperationId ?? "—"}
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                        )}
+
+                        <section className="space-y-2">
+                          <h3 className="text-sm font-semibold">
                             {text(
-                              "Phương án bị ảnh hưởng trước khi nạp container",
-                              "Affected blend plans (pre-loading)",
+                              "Đóng góp nguồn theo từng lô",
+                              "Source contributions per lot",
                             )}
                           </h3>
-                          <StatusBadge
-                            status="PENDING"
-                            size="sm"
-                            label={`${r.affectedPlans.length}`}
-                          />
-                        </div>
-                        <ul className="space-y-1.5 text-xs">
-                          {r.affectedPlans.map((plan) => (
-                            <li
-                              key={`${plan.proposalId}:${plan.planId}`}
-                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-tertiary/15 bg-surface-base px-3 py-2"
-                            >
-                              <div className="flex flex-wrap items-center gap-2">
-                                <Link
-                                  className="font-mono font-bold text-accent-primary underline"
-                                  to={containerLink(plan.containerId)}
+                          {r.sourceContributionsVisible === false ? (
+                            <p className="text-sm text-ink-secondary">
+                              {text(
+                                "Thông tin nguồn bị giới hạn",
+                                "Source details restricted",
+                              )}
+                            </p>
+                          ) : (
+                            orderedLots.map((item) =>
+                              item.contributions?.length ? (
+                                <details
+                                  key={item.id}
+                                  className="rounded-xl border border-ink-tertiary/20 bg-surface-raised p-3 dark:bg-surface-overlay"
                                 >
-                                  {plan.containerCode}
-                                </Link>
-                                <span className="font-mono text-ink-secondary">
-                                  v{plan.version}
-                                </span>
-                                <StatusBadge
-                                  status={
-                                    plan.activeApproval
-                                      ? "COMPLIANT"
-                                      : plan.status === "REJECTED" ||
-                                          plan.status === "REVOKED" ||
-                                          plan.status === "HOLD"
-                                        ? "HOLD"
-                                        : "PENDING"
-                                  }
-                                  label={
-                                    plan.activeApproval
-                                      ? `${plan.status} · ${text("Đang bảo lưu", "Reserved")}`
-                                      : plan.status
-                                  }
-                                  size="sm"
-                                />
-                              </div>
-                              <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-secondary">
-                                <span className="font-mono">
-                                  {plan.proposalId}
-                                </span>
-                                {canOpenPlan && (
-                                  <Link
-                                    to={planReviewPath(plan.planId)}
-                                    className="font-semibold text-accent-primary hover:underline"
-                                  >
-                                    {text("Mở phương án →", "Open plan →")}
-                                  </Link>
-                                )}
-                              </div>
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
-                    )}
-
-                    {!!r.actualContainers?.length && (
-                      <section className="space-y-2 rounded-xl border border-ink-tertiary/20 bg-surface-raised/40 p-3.5">
-                        <h3 className="text-xs font-semibold text-ink-primary">
-                          {text(
-                            "Container đã thực xếp bị ảnh hưởng",
-                            "Affected actual containers",
-                          )}
-                        </h3>
-                        <ul className="space-y-1.5 text-xs">
-                          {r.actualContainers.map((container) => (
-                            <li
-                              key={container.containerId}
-                              className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-tertiary/15 bg-surface-base px-3 py-2"
-                            >
-                              <div className="flex flex-wrap items-center gap-2">
-                                <Link
-                                  className="font-mono font-bold text-accent-primary underline"
-                                  to={containerLink(
-                                    container.containerId,
-                                    container.status,
-                                  )}
-                                >
-                                  {container.code}
-                                </Link>
-                                <StatusBadge
-                                  status={
-                                    container.held
-                                      ? "HOLD"
-                                      : container.status === "CLOSED"
-                                        ? "COMPLIANT"
-                                        : "PENDING"
-                                  }
-                                  label={container.status}
-                                  size="sm"
-                                />
-                                {container.held && (
-                                  <StatusBadge
-                                    status="HOLD"
-                                    label="Container HOLD"
-                                    size="sm"
-                                  />
-                                )}
-                                {container.restricted && (
-                                  <StatusBadge
-                                    status="STALE"
-                                    label={text(
-                                      "Lô đã nạp hạn chế",
-                                      "Loaded lot restricted",
-                                    )}
-                                    size="sm"
-                                  />
-                                )}
-                              </div>
-                              <div className="flex flex-wrap items-center gap-3 font-mono text-ink-secondary">
-                                <span>
-                                  {text(
-                                    "Liên kết từ lô nguồn",
-                                    "Linked loaded",
-                                  )}
-                                  :{" "}
-                                  <strong className="text-ink-primary">
-                                    {container.linkedLoadedKg} kg
-                                  </strong>
-                                </span>
-                                {container.sourceLoadedKg != null && (
-                                  <span className="text-accent-primary font-semibold">
-                                    {text(
-                                      "Quy thuộc từ nguồn đang truy",
-                                      "Attributed from traced source",
-                                    )}
-                                    :{" "}
-                                    <strong>
-                                      {container.sourceLoadedKg} kg
-                                    </strong>
-                                  </span>
-                                )}
-                              </div>
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
-                    )}
-
-                    {!!r.loadingEdges?.length && (
-                      <ActualLoading
-                        names={names}
-                        edges={r.loadingEdges}
-                        containers={r.actualContainers}
-                        locations={locationNames}
-                        tracedLotId={r.root?.id || lot}
-                      />
-                    )}
-
-                    {!!r.corrections?.length && (
-                      <details className="rounded-xl border border-ink-tertiary/20 p-3 text-xs">
-                        <summary className="cursor-pointer font-semibold">
-                          {text(
-                            "Tham chiếu điều chỉnh sổ cái",
-                            "Ledger correction references",
-                          )}
-                        </summary>
-                        <ul className="mt-2 space-y-1">
-                          {r.corrections.map((row) => (
-                            <li key={row.id} className="break-all font-mono">
-                              {row.status} · {row.originalOperationId} →{" "}
-                              {row.replacementOperationId ?? "—"}
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-
-                    <section className="space-y-2">
-                      <h3 className="text-sm font-semibold">
-                        {text(
-                          "Đóng góp nguồn theo từng lô",
-                          "Source contributions per lot",
-                        )}
-                      </h3>
-                      {r.sourceContributionsVisible === false ? (
-                        <p className="text-sm text-ink-secondary">
-                          {text(
-                            "Thông tin nguồn bị giới hạn",
-                            "Source details restricted",
-                          )}
-                        </p>
-                      ) : (
-                        orderedLots.map((item) =>
-                          item.contributions?.length ? (
-                            <details
-                              key={item.id}
-                              className="rounded-xl border border-ink-tertiary/20 bg-surface-raised p-3 dark:bg-surface-overlay"
-                            >
-                              <summary className="cursor-pointer font-mono text-sm font-semibold">
-                                {item.code}
-                              </summary>
-                              <div className={`mt-3 ${tableClass}`}>
-                                <table className="w-full border-collapse text-left text-xs">
-                                  <caption className="sr-only">
-                                    {text(
-                                      "Phân bổ nguồn",
-                                      "Source allocations",
-                                    )}{" "}
-                                    · {item.code}
-                                  </caption>
-                                  <thead className={tableHeader}>
-                                    <tr>
-                                      <th scope="col" className={tableCell}>
-                                        {text("Lô nguồn", "Source lot")}
-                                      </th>
-                                      <th
-                                        scope="col"
-                                        className={`${tableCell} text-right`}
-                                      >
-                                        kg
-                                      </th>
-                                      <th
-                                        scope="col"
-                                        className={`${tableCell} text-right`}
-                                      >
-                                        %
-                                      </th>
-                                    </tr>
-                                  </thead>
-                                  <tbody className="divide-y divide-ink-tertiary/10">
-                                    {item.contributions.map((c) => (
-                                      <tr
-                                        key={c.sourceLotId}
-                                        className={tableRow}
-                                      >
-                                        <th
-                                          scope="row"
-                                          className={`${tableCell} font-mono font-semibold`}
-                                        >
-                                          {names.get(c.sourceLotId) ??
-                                            c.sourceLotId}
-                                        </th>
-                                        <td
-                                          className={`${tableCell} text-right font-mono tabular-nums`}
-                                        >
-                                          {c.quantityKg}
-                                        </td>
-                                        <td
-                                          className={`${tableCell} text-right font-mono tabular-nums`}
-                                        >
-                                          {c.percentage ?? "—"}
-                                        </td>
-                                      </tr>
-                                    ))}
-                                  </tbody>
-                                </table>
-                              </div>
-                            </details>
-                          ) : null,
-                        )
-                      )}
-                      {r.sourceContributionsVisible !== false &&
-                        !orderedLots.some(
-                          (item) => item.contributions?.length,
-                        ) && (
-                          <p className="text-sm text-ink-secondary">
-                            {text(
-                              "Chưa có dữ liệu phân bổ nguồn.",
-                              "No source allocations available.",
-                            )}
-                          </p>
-                        )}
-                    </section>
-
-                    {Boolean(r.sources?.length) && (
-                      <section className="space-y-2">
-                        <h3 className="text-sm font-semibold">
-                          {text("Thông tin lô nguồn", "Source lot details")}
-                        </h3>
-                        <ul className="divide-y divide-ink-tertiary/15 rounded-xl border border-ink-tertiary/20 text-sm">
-                          {r.sources.map(({ lotId, provenance }) => {
-                            const sourceRecordId = provenance?.sourceRecordId;
-                            const evidenceOpen =
-                              Boolean(sourceRecordId) &&
-                              expandedSourceLotId === sourceRecordId;
-                            return (
-                              <li
-                                key={lotId}
-                                className="space-y-1.5 px-3 py-2.5"
-                              >
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <p className="break-all font-mono font-semibold">
-                                    {names.get(lotId) ?? lotId}
-                                  </p>
-                                  {sourceRecordId && canReadSourceEvidence && (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        setExpandedSourceLotId(
-                                          evidenceOpen ? null : sourceRecordId,
-                                        )
-                                      }
-                                      className="text-xs font-semibold text-accent-primary hover:underline"
-                                    >
-                                      {evidenceOpen
-                                        ? text(
-                                            "Ẩn chứng cứ mẫu & lab",
-                                            "Hide sample & lab evidence",
-                                          )
-                                        : text(
-                                            "Xem chứng cứ nguồn (mẫu & lab)",
-                                            "View source evidence",
-                                          )}
-                                    </button>
-                                  )}
-                                </div>
-                                {provenance && (
-                                  <details className="mt-1 text-xs">
-                                    <summary className="cursor-pointer font-medium">
-                                      {text(
-                                        "Chi tiết nguồn gốc",
-                                        "Provenance details",
-                                      )}
-                                    </summary>
-                                    <div className="mt-1.5 space-y-1 text-ink-secondary">
-                                      <p className="break-all">
-                                        {text("Thu mua", "Procurement")} ·{" "}
-                                        {canOpenReceipt &&
-                                        provenance.procurementId ? (
-                                          <Link
-                                            className="text-accent-primary underline"
-                                            to={receiptPath(
-                                              provenance.procurementId,
-                                            )}
-                                          >
-                                            {provenance.procurementCode}
-                                          </Link>
-                                        ) : (
-                                          provenance.procurementCode
-                                        )}{" "}
-                                        · {provenance.procurementItemId}
-                                      </p>
-                                      <p className="break-all">
+                                  <summary className="cursor-pointer font-mono text-sm font-semibold">
+                                    {item.code}
+                                  </summary>
+                                  <div className={`mt-3 ${tableClass}`}>
+                                    <table className="w-full border-collapse text-left text-xs">
+                                      <caption className="sr-only">
                                         {text(
-                                          "Nông hộ / thửa / mùa vụ",
-                                          "Farmer / plot / season",
+                                          "Phân bổ nguồn",
+                                          "Source allocations",
                                         )}{" "}
-                                        · {provenance.farmerId} ·{" "}
-                                        {provenance.plotId} ·{" "}
-                                        {provenance.seasonId}
-                                      </p>
-                                      <p>
-                                        {provenance.riceVariety} ·{" "}
-                                        {provenance.originalValue}{" "}
-                                        {provenance.originalUnit} ·{" "}
-                                        {provenance.expectedKg} kg
-                                      </p>
-                                      {canOpenReceipt &&
-                                        provenance.sourceRecordId && (
-                                          <Link
-                                            className="text-accent-primary underline"
-                                            to={sourceLotPath(
-                                              provenance.sourceRecordId,
-                                            )}
+                                        · {item.code}
+                                      </caption>
+                                      <thead className={tableHeader}>
+                                        <tr>
+                                          <th scope="col" className={tableCell}>
+                                            {text("Lô nguồn", "Source lot")}
+                                          </th>
+                                          <th
+                                            scope="col"
+                                            className={`${tableCell} text-right`}
                                           >
-                                            {text(
-                                              "Mở lô nguồn và mẫu",
-                                              "Open source lot and samples",
-                                            )}
-                                          </Link>
+                                            kg
+                                          </th>
+                                          <th
+                                            scope="col"
+                                            className={`${tableCell} text-right`}
+                                          >
+                                            %
+                                          </th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-ink-tertiary/10">
+                                        {item.contributions.map((c) => (
+                                          <tr
+                                            key={c.sourceLotId}
+                                            className={tableRow}
+                                          >
+                                            <th
+                                              scope="row"
+                                              className={`${tableCell} font-mono font-semibold`}
+                                            >
+                                              {names.get(c.sourceLotId) ??
+                                                c.sourceLotId}
+                                            </th>
+                                            <td
+                                              className={`${tableCell} text-right font-mono tabular-nums`}
+                                            >
+                                              {c.quantityKg}
+                                            </td>
+                                            <td
+                                              className={`${tableCell} text-right font-mono tabular-nums`}
+                                            >
+                                              {c.percentage ?? "—"}
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                </details>
+                              ) : null,
+                            )
+                          )}
+                          {r.sourceContributionsVisible !== false &&
+                            !orderedLots.some(
+                              (item) => item.contributions?.length,
+                            ) && (
+                              <p className="text-sm text-ink-secondary">
+                                {text(
+                                  "Chưa có dữ liệu phân bổ nguồn.",
+                                  "No source allocations available.",
+                                )}
+                              </p>
+                            )}
+                        </section>
+
+                        {Boolean(r.sources?.length) && (
+                          <section className="space-y-2">
+                            <h3 className="text-sm font-semibold">
+                              {text("Thông tin lô nguồn", "Source lot details")}
+                            </h3>
+                            <ul className="divide-y divide-ink-tertiary/15 rounded-xl border border-ink-tertiary/20 text-sm">
+                              {r.sources.map(({ lotId, provenance }) => {
+                                const sourceRecordId =
+                                  provenance?.sourceRecordId;
+                                const evidenceOpen =
+                                  Boolean(sourceRecordId) &&
+                                  expandedSourceLotId === sourceRecordId;
+                                return (
+                                  <li
+                                    key={lotId}
+                                    className="space-y-1.5 px-3 py-2.5"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                      <p className="break-all font-mono font-semibold">
+                                        {names.get(lotId) ?? lotId}
+                                      </p>
+                                      {sourceRecordId &&
+                                        canReadSourceEvidence && (
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setExpandedSourceLotId(
+                                                evidenceOpen
+                                                  ? null
+                                                  : sourceRecordId,
+                                              )
+                                            }
+                                            className="text-xs font-semibold text-accent-primary hover:underline"
+                                          >
+                                            {evidenceOpen
+                                              ? text(
+                                                  "Ẩn chứng cứ mẫu & lab",
+                                                  "Hide sample & lab evidence",
+                                                )
+                                              : text(
+                                                  "Xem chứng cứ nguồn (mẫu & lab)",
+                                                  "View source evidence",
+                                                )}
+                                          </button>
                                         )}
                                     </div>
-                                  </details>
-                                )}
-                                <p className="break-words text-xs text-ink-secondary">
-                                  {provenance
-                                    ? [
-                                        provenance.procurementCode,
-                                        provenance.riceVariety,
-                                        provenance.currentReferenceLabels
-                                          ?.farmerName,
-                                        provenance.currentReferenceLabels
-                                          ?.plotCode ?? provenance.plotId,
-                                        provenance.currentReferenceLabels
-                                          ?.seasonName,
-                                      ]
-                                        .filter(Boolean)
-                                        .join(" · ")
-                                    : text(
-                                        "Thông tin nguồn bị giới hạn",
-                                        "Source details restricted",
-                                      )}
-                                </p>
-                                {evidenceOpen && sourceRecordId && (
-                                  <TraceSourceEvidence
-                                    sourceLotId={sourceRecordId}
-                                    sourceLotCode={names.get(lotId)}
-                                    onTraceFromLab={(rId, resId) => {
-                                      setRunLabKey(null);
-                                      setParams(
-                                        {
-                                          reportId: rId,
-                                          resultId: resId,
-                                          view,
-                                        },
-                                        { preventScrollReset: true },
-                                      );
-                                    }}
-                                  />
-                                )}
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </section>
-                    )}
+                                    {provenance && (
+                                      <details className="mt-1 text-xs">
+                                        <summary className="cursor-pointer font-medium">
+                                          {text(
+                                            "Chi tiết nguồn gốc",
+                                            "Provenance details",
+                                          )}
+                                        </summary>
+                                        <div className="mt-1.5 space-y-1 text-ink-secondary">
+                                          <p className="break-all">
+                                            {text("Thu mua", "Procurement")} ·{" "}
+                                            {canOpenReceipt &&
+                                            provenance.procurementId ? (
+                                              <Link
+                                                className="text-accent-primary underline"
+                                                to={receiptPath(
+                                                  provenance.procurementId,
+                                                )}
+                                              >
+                                                {provenance.procurementCode}
+                                              </Link>
+                                            ) : (
+                                              provenance.procurementCode
+                                            )}{" "}
+                                            · {provenance.procurementItemId}
+                                          </p>
+                                          <p className="break-all">
+                                            {text(
+                                              "Nông hộ / thửa / mùa vụ",
+                                              "Farmer / plot / season",
+                                            )}{" "}
+                                            · {provenance.farmerId} ·{" "}
+                                            {provenance.plotId} ·{" "}
+                                            {provenance.seasonId}
+                                          </p>
+                                          <p>
+                                            {provenance.riceVariety} ·{" "}
+                                            {provenance.originalValue}{" "}
+                                            {provenance.originalUnit} ·{" "}
+                                            {provenance.expectedKg} kg
+                                          </p>
+                                          {canOpenReceipt &&
+                                            provenance.sourceRecordId && (
+                                              <Link
+                                                className="text-accent-primary underline"
+                                                to={sourceLotPath(
+                                                  provenance.sourceRecordId,
+                                                )}
+                                              >
+                                                {text(
+                                                  "Mở lô nguồn và mẫu",
+                                                  "Open source lot and samples",
+                                                )}
+                                              </Link>
+                                            )}
+                                        </div>
+                                      </details>
+                                    )}
+                                    <p className="break-words text-xs text-ink-secondary">
+                                      {provenance
+                                        ? [
+                                            provenance.procurementCode,
+                                            provenance.riceVariety,
+                                            provenance.currentReferenceLabels
+                                              ?.farmerName,
+                                            provenance.currentReferenceLabels
+                                              ?.plotCode ?? provenance.plotId,
+                                            provenance.currentReferenceLabels
+                                              ?.seasonName,
+                                          ]
+                                            .filter(Boolean)
+                                            .join(" · ")
+                                        : text(
+                                            "Thông tin nguồn bị giới hạn",
+                                            "Source details restricted",
+                                          )}
+                                    </p>
+                                    {evidenceOpen && sourceRecordId && (
+                                      <TraceSourceEvidence
+                                        sourceLotId={sourceRecordId}
+                                        sourceLotCode={names.get(lotId)}
+                                        onTraceFromLab={(rId, resId) => {
+                                          setRunLabKey(null);
+                                          setParams(
+                                            {
+                                              reportId: rId,
+                                              resultId: resId,
+                                              view,
+                                            },
+                                            { preventScrollReset: true },
+                                          );
+                                        }}
+                                      />
+                                    )}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </section>
+                        )}
                       </>
                     )}
 

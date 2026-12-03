@@ -105,7 +105,9 @@ function nearbyPlotRequest(coordinates: string, id?: string) {
 export const PlotRegistrationPage: React.FC = () => {
   const { t, i18n } = useTranslation();
   const text = useWorkflowText();
-  const canWrite = useAuthStore((s) => s.user?.permissions.includes("farms.write") ?? false);
+  const canWrite = useAuthStore(
+    (s) => s.user?.permissions.includes("farms.write") ?? false,
+  );
   const owner = useAuthStore(selectSessionOwner);
   const storageKey = owner ? `grainledger:plot:${owner}` : "";
   const [searchQuery, setSearchQuery] = useState("");
@@ -124,8 +126,7 @@ export const PlotRegistrationPage: React.FC = () => {
   );
   const [editingPlot, setEditingPlot] = useState<PlotRecord | null>(null);
   const [formData, setFormData] = useState({
-    farmerId:
-      new URLSearchParams(window.location.search).get("farmerId") ?? "",
+    farmerId: new URLSearchParams(window.location.search).get("farmerId") ?? "",
     areaHa: 1.5,
     coordinates: "",
   });
@@ -149,18 +150,28 @@ export const PlotRegistrationPage: React.FC = () => {
   });
 
   const plotsQuery = useQuery({
-    queryKey: ["field-plots", searchQuery, selectedFarmerId, page, i18n.language],
+    queryKey: [
+      "field-plots",
+      searchQuery,
+      selectedFarmerId,
+      page,
+      i18n.language,
+    ],
     queryFn: async () => {
-      const plotParams: Record<string, string | number> = { page, pageSize: 20 };
+      const plotParams: Record<string, string | number> = {
+        page,
+        pageSize: 20,
+      };
       if (searchQuery) plotParams.search = searchQuery;
       if (selectedFarmerId) plotParams.farmerId = selectedFarmerId;
 
       const [plotsRes, farmerItems] = await Promise.all([
         procurementEndpoints.getPlots(plotParams),
-        collectPages<FarmerOption>((paging) =>
-          procurementEndpoints.getFarmers(paging) as Promise<
-            import("@/api/query").ApiPage<FarmerOption>
-          >,
+        collectPages<FarmerOption>(
+          (paging) =>
+            procurementEndpoints.getFarmers(paging) as Promise<
+              import("@/api/query").ApiPage<FarmerOption>
+            >,
         ),
       ]);
 
@@ -178,7 +189,12 @@ export const PlotRegistrationPage: React.FC = () => {
           farmerMap.get(p.farmerId) ||
           t("field.plot.unknownFarmer", "Nông hộ chưa rõ"),
       }));
-      return { plots: enrichedPlots, farmers: farmerItems, totalCount, hasMore };
+      return {
+        plots: enrichedPlots,
+        farmers: farmerItems,
+        totalCount,
+        hasMore,
+      };
     },
   });
   const {
@@ -193,8 +209,10 @@ export const PlotRegistrationPage: React.FC = () => {
       ? {
           ...requestedPlotQuery.data,
           farmerName:
-            plots.find((p) => p.id === requestedPlotQuery.data.id)?.farmerName ||
-            farmers.find((f) => f.id === requestedPlotQuery.data.farmerId)?.name ||
+            plots.find((p) => p.id === requestedPlotQuery.data.id)
+              ?.farmerName ||
+            farmers.find((f) => f.id === requestedPlotQuery.data.farmerId)
+              ?.name ||
             requestedPlotQuery.data.farmerId,
         }
       : null);
@@ -628,7 +646,10 @@ export const PlotRegistrationPage: React.FC = () => {
                               plotDetail.isPending || plot.canEdit === false
                             }
                             className="p-1.5 rounded hover:bg-surface-overlay text-ink-secondary hover:text-ink-primary transition-colors cursor-pointer"
-                            title={t("field.plot.editPlot", "Chỉnh sửa thửa ruộng")}
+                            title={t(
+                              "field.plot.editPlot",
+                              "Chỉnh sửa thửa ruộng",
+                            )}
                           >
                             <PencilSimple size={15} />
                           </button>
@@ -777,7 +798,7 @@ export const PlotRegistrationPage: React.FC = () => {
                     "Chọn Vị trí Thửa đất trên Bản đồ *",
                   )}
                 </label>
-                <span className="text-[10px] text-ink-tertiary">
+                <span className="text-xs text-ink-tertiary">
                   Nhấp hoặc kéo ghim để định vị
                 </span>
               </div>
@@ -803,7 +824,7 @@ export const PlotRegistrationPage: React.FC = () => {
                 height={260}
               />
 
-              <span className="text-[10px] text-ink-tertiary mt-1 block">
+              <span className="text-xs text-ink-tertiary mt-1 block">
                 {t(
                   "field.plot.gpsHelper",
                   "Toạ độ được chuẩn hoá tự động theo chuẩn OpenGIS / GeoJSON RFC 7946 khi lưu trữ.",
@@ -864,7 +885,7 @@ export const PlotRegistrationPage: React.FC = () => {
           <div className="w-full max-w-xl bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 rounded-2xl shadow-xl overflow-hidden animate-ledger-in">
             <div className="p-4 border-b border-ink-tertiary/15 flex items-center justify-between">
               <div>
-                <span className="text-[10px] font-mono text-accent-primary font-bold uppercase tracking-wider block">
+                <span className="text-xs font-mono text-accent-primary font-bold uppercase tracking-wider block">
                   {t("field.plot.previewBadge", "ĐỊNH VỊ GIS")}
                 </span>
                 <h3 className="font-display font-bold text-base text-ink-primary">
@@ -899,7 +920,7 @@ export const PlotRegistrationPage: React.FC = () => {
 
               <div className="grid grid-cols-2 gap-3 text-xs bg-surface-raised dark:bg-surface-overlay p-3 rounded-lg border border-ink-tertiary/15">
                 <div>
-                  <span className="text-ink-tertiary block text-[10px] font-medium">
+                  <span className="text-ink-tertiary block text-xs font-medium">
                     Diện tích canh tác:
                   </span>
                   <span className="font-mono font-bold text-ink-primary text-sm">
@@ -907,7 +928,7 @@ export const PlotRegistrationPage: React.FC = () => {
                   </span>
                 </div>
                 <div>
-                  <span className="text-ink-tertiary block text-[10px] font-medium">
+                  <span className="text-ink-tertiary block text-xs font-medium">
                     Toạ độ GPS (Vĩ độ, Kinh độ):
                   </span>
                   <span className="font-mono font-bold text-accent-primary text-sm">
@@ -932,7 +953,9 @@ export const PlotRegistrationPage: React.FC = () => {
                     className="px-4 py-2 rounded-lg bg-accent-primary text-white font-semibold text-xs hover:bg-accent-primary-dim transition-colors cursor-pointer inline-flex items-center gap-1.5"
                   >
                     <PencilSimple size={14} />
-                    <span>{t("field.plot.editPlot", "Chỉnh sửa thửa này")}</span>
+                    <span>
+                      {t("field.plot.editPlot", "Chỉnh sửa thửa này")}
+                    </span>
                   </button>
                 </div>
               )}
