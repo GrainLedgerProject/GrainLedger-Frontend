@@ -65,6 +65,11 @@ export function ContainerTracePage() {
     user.permissions.includes("holds.manage"),
   );
   const canBrowseOrders = Boolean(user?.permissions.includes("export-orders.read"));
+  const canReadSourceEvidence = Boolean(
+    user?.permissions.some((p) =>
+      ["purchases.write", "farms.read", "lab.read", "lab.write"].includes(p),
+    ),
+  );
   const [pickerOrderId, setPickerOrderId] = useState("");
   const [orderSearch, setOrderSearch] = useState("");
   const trimmedOrderSearch = orderSearch.trim();
@@ -1142,186 +1147,259 @@ export function ContainerTracePage() {
                     />
                   )}
 
-                  {/* Plot-level totals summary */}
-                  {plotTotals.length > 0 && (
-                    <div className="space-y-2">
-                      <ExportTable
-                        caption={text(
-                          "Tổng hợp đóng góp theo thửa ruộng",
-                          "Plot-level contributions",
-                        )}
-                        columns={[
-                          text("Thửa ruộng", "Plot"),
-                          text(
-                            "Nông hộ / Phiếu thu mua / Giống",
-                            "Farmer / Receipt / Variety",
-                          ),
-                          text("Số lô nguồn", "Source lots"),
-                          text("Tổng khối lượng (kg)", "Total mass (kg)"),
-                          text("Tỷ lệ (%)", "Share (%)"),
-                        ]}
-                      >
-                        {plotTotals.map((plot) => (
-                          <tr key={plot.plotKey}>
-                            <th
-                              scope="row"
-                              className="font-mono text-xs font-semibold text-ink-primary"
-                            >
-                              {plot.plotLabel}
-                            </th>
-                            <td className="text-xs text-ink-secondary">
-                              {[
-                                ...plot.farmerNames,
-                                ...plot.procurementCodes,
-                                ...plot.varieties,
-                              ].join(" · ") || "—"}
-                            </td>
-                            <td className="font-mono text-xs">
-                              {plot.sourceLotIds.length}
-                            </td>
-                            <td className="font-mono text-xs font-semibold text-ink-primary">
-                              {plot.totalKg}
-                            </td>
-                            <td className="font-mono text-xs font-semibold text-accent-primary">
-                              {plot.percentage}%
-                            </td>
-                          </tr>
-                        ))}
-                      </ExportTable>
-                    </div>
-                  )}
-
-                  {/* Per source lot contributions */}
-                  <div className="space-y-3">
-                    <ExportTable
-                      caption={text(
-                        "Đóng góp theo từng lô nguồn vào container",
-                        "Container source lot contributions",
-                      )}
-                      columns={[
-                        text("Lô nguồn", "Source lot"),
-                        text("Thực xếp (kg)", "Loaded mass (kg)"),
-                        text("Tỷ lệ (%)", "Share (%)"),
-                        text("Phiếu thu mua / Thửa ruộng", "Receipt / Plot"),
-                        text("Chứng cứ nguồn", "Source evidence"),
-                      ]}
-                    >
-                      {record.sourceContributions.length === 0 ? (
-                        <tr>
-                          <td
-                            colSpan={5}
-                            className="py-6 text-center text-xs text-ink-secondary"
+                  {viewMode === "table" && (
+                    <>
+                      {/* Plot-level totals summary */}
+                      {plotTotals.length > 0 && (
+                        <div className="space-y-2">
+                          <ExportTable
+                            caption={text(
+                              "Tổng hợp đóng góp theo thửa ruộng",
+                              "Plot-level contributions",
+                            )}
+                            columns={[
+                              text("Thửa ruộng", "Plot"),
+                              text(
+                                "Nông hộ / Phiếu thu mua / Giống",
+                                "Farmer / Receipt / Variety",
+                              ),
+                              text("Số lô nguồn", "Source lots"),
+                              text("Tổng khối lượng (kg)", "Total mass (kg)"),
+                              text("Tỷ lệ (%)", "Share (%)"),
+                            ]}
                           >
-                            {record.findings?.includes("NO_ACTUAL_LOADING")
-                              ? text(
-                                  "Container chưa có dữ liệu thực xếp nên chưa phát sinh đóng góp từ lô nguồn.",
-                                  "No actual loading has been recorded for this container yet.",
-                                )
-                              : text(
-                                  "Không có đóng góp lô nguồn được ghi nhận.",
-                                  "No source lot contributions recorded.",
-                                )}
-                          </td>
-                        </tr>
-                      ) : (
-                        record.sourceContributions.map((source) => {
-                        const sourceRecordId =
-                          source.provenance?.sourceRecordId;
-                        const isOpen =
-                          Boolean(sourceRecordId) &&
-                          expandedSourceLotId === sourceRecordId;
-                        return (
-                          <tr key={source.sourceLotId}>
-                            <td className="font-mono text-xs font-semibold text-ink-primary">
-                              {lots.get(source.sourceLotId) ||
-                                source.sourceLotId}
-                            </td>
-                            <td className="font-mono text-xs">
-                              {source.quantityKg}
-                            </td>
-                            <td className="font-mono text-xs font-semibold text-accent-primary">
-                              {source.percentage
-                                ? `${source.percentage}%`
-                                : "—"}
-                            </td>
-                            <td className="text-xs text-ink-secondary">
-                              {[
-                                source.provenance?.procurementCode,
-                                source.provenance?.currentReferenceLabels
-                                  ?.plotCode ?? source.provenance?.plotId,
-                                source.provenance?.riceVariety,
-                              ]
-                                .filter(Boolean)
-                                .join(" · ") ||
-                                source.status ||
-                                "—"}
-                            </td>
-                            <td>
-                              {sourceRecordId &&
-                              useAuthStore
-                                .getState()
-                                .user?.permissions.some((p) =>
-                                  [
-                                    "purchases.write",
-                                    "farms.read",
-                                    "lab.read",
-                                    "lab.write",
-                                  ].includes(p),
-                                ) ? (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setExpandedSourceLotId(
-                                      isOpen ? null : sourceRecordId,
-                                    )
-                                  }
-                                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                                    isOpen
-                                      ? "border-accent-primary bg-accent-primary text-white"
-                                      : "border-ink-tertiary/20 bg-surface-raised text-accent-primary hover:border-accent-primary/40 hover:bg-surface-overlay"
-                                  }`}
+                            {plotTotals.map((plot) => (
+                              <tr key={plot.plotKey}>
+                                <th
+                                  scope="row"
+                                  className="font-mono text-xs font-semibold text-ink-primary"
                                 >
-                                  <Flask size={13} aria-hidden="true" />
-                                  <span>
-                                    {isOpen
-                                      ? text("Ẩn chứng cứ", "Hide evidence")
-                                      : text(
-                                          "Mẫu & kết quả lab",
-                                          "Samples & lab",
-                                        )}
-                                  </span>
-                                </button>
-                              ) : (
-                                <span className="text-xs text-ink-tertiary">
-                                  —
-                                </span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      }))}
-                    </ExportTable>
+                                  {plot.plotLabel}
+                                </th>
+                                <td className="text-xs text-ink-secondary">
+                                  {[
+                                    ...plot.farmerNames,
+                                    ...plot.procurementCodes,
+                                    ...plot.varieties,
+                                  ].join(" · ") || "—"}
+                                </td>
+                                <td className="font-mono text-xs">
+                                  {plot.sourceLotIds.length}
+                                </td>
+                                <td className="font-mono text-xs font-semibold text-ink-primary">
+                                  {plot.totalKg}
+                                </td>
+                                <td className="font-mono text-xs font-semibold text-accent-primary">
+                                  {plot.percentage}%
+                                </td>
+                              </tr>
+                            ))}
+                          </ExportTable>
+                        </div>
+                      )}
 
-                    {expandedSourceLotId &&
-                      (() => {
-                        const activeSource = record.sourceContributions.find(
-                          (s) =>
-                            s.provenance?.sourceRecordId ===
-                            expandedSourceLotId,
-                        );
-                        return (
-                          <TraceSourceEvidence
-                            sourceLotId={expandedSourceLotId}
-                            sourceLotCode={
-                              (activeSource &&
-                                lots.get(activeSource.sourceLotId)) ??
-                              activeSource?.provenance?.procurementCode ??
-                              undefined
-                            }
-                          />
-                        );
-                      })()}
-                  </div>
+                      {/* Per source lot contributions */}
+                      <div className="space-y-3">
+                        <ExportTable
+                          caption={text(
+                            "Đóng góp theo từng lô nguồn vào container",
+                            "Container source lot contributions",
+                          )}
+                          columns={[
+                            text("Lô nguồn", "Source lot"),
+                            text("Thực xếp (kg)", "Loaded mass (kg)"),
+                            text("Tỷ lệ (%)", "Share (%)"),
+                            text(
+                              "Phiếu thu mua / Thửa ruộng",
+                              "Receipt / Plot",
+                            ),
+                            text("Chứng cứ nguồn", "Source evidence"),
+                          ]}
+                        >
+                          {record.sourceContributions.length === 0 ? (
+                            <tr>
+                              <td
+                                colSpan={5}
+                                className="py-6 text-center text-xs text-ink-secondary"
+                              >
+                                {record.findings?.includes("NO_ACTUAL_LOADING")
+                                  ? text(
+                                      "Container chưa có dữ liệu thực xếp nên chưa phát sinh đóng góp từ lô nguồn.",
+                                      "No actual loading has been recorded for this container yet.",
+                                    )
+                                  : orderedAncestryLots.length > 0
+                                    ? text(
+                                        `Thông tin đóng góp lô nguồn bị giới hạn hoặc chưa ghi nhận. Hiện có ${orderedAncestryLots.length} lô phả hệ chi tiết ở bảng bên dưới.`,
+                                        `Source lot contributions are restricted or unavailable. ${orderedAncestryLots.length} lineage lots are listed in the ancestry tables below.`,
+                                      )
+                                    : text(
+                                        "Không có đóng góp lô nguồn được ghi nhận.",
+                                        "No source lot contributions recorded.",
+                                      )}
+                              </td>
+                            </tr>
+                          ) : (
+                            record.sourceContributions.map((source) => {
+                              const sourceRecordId =
+                                source.provenance?.sourceRecordId;
+                              const isOpen =
+                                Boolean(sourceRecordId) &&
+                                expandedSourceLotId === sourceRecordId;
+                              return (
+                                <tr key={source.sourceLotId}>
+                                  <td className="font-mono text-xs font-semibold text-ink-primary">
+                                    {lots.get(source.sourceLotId) ||
+                                      source.sourceLotId}
+                                  </td>
+                                  <td className="font-mono text-xs">
+                                    {source.quantityKg}
+                                  </td>
+                                  <td className="font-mono text-xs font-semibold text-accent-primary">
+                                    {source.percentage
+                                      ? `${source.percentage}%`
+                                      : "—"}
+                                  </td>
+                                  <td className="text-xs text-ink-secondary">
+                                    {[
+                                      source.provenance?.procurementCode,
+                                      source.provenance?.currentReferenceLabels
+                                        ?.plotCode ?? source.provenance?.plotId,
+                                      source.provenance?.riceVariety,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" · ") ||
+                                      source.status ||
+                                      "—"}
+                                  </td>
+                                  <td>
+                                    {sourceRecordId &&
+                                    canReadSourceEvidence ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setExpandedSourceLotId(
+                                            isOpen ? null : sourceRecordId,
+                                          )
+                                        }
+                                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                                          isOpen
+                                            ? "border-accent-primary bg-accent-primary text-white"
+                                            : "border-ink-tertiary/20 bg-surface-raised text-accent-primary hover:border-accent-primary/40 hover:bg-surface-overlay"
+                                        }`}
+                                      >
+                                        <Flask size={13} aria-hidden="true" />
+                                        <span>
+                                          {isOpen
+                                            ? text(
+                                                "Ẩn chứng cứ",
+                                                "Hide evidence",
+                                              )
+                                            : text(
+                                                "Mẫu & kết quả lab",
+                                                "Samples & lab",
+                                              )}
+                                        </span>
+                                      </button>
+                                    ) : (
+                                      <span className="text-xs text-ink-tertiary">
+                                        —
+                                      </span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })
+                          )}
+                        </ExportTable>
+
+                        {expandedSourceLotId &&
+                          (() => {
+                            const activeSource =
+                              record.sourceContributions.find(
+                                (s) =>
+                                  s.provenance?.sourceRecordId ===
+                                  expandedSourceLotId,
+                              );
+                            return (
+                              <TraceSourceEvidence
+                                sourceLotId={expandedSourceLotId}
+                                sourceLotCode={
+                                  (activeSource &&
+                                    lots.get(activeSource.sourceLotId)) ??
+                                  activeSource?.provenance?.procurementCode ??
+                                  undefined
+                                }
+                              />
+                            );
+                          })()}
+                      </div>
+
+                      {Boolean(record.graph?.custodyEvents?.length) && (
+                        <div className="space-y-2">
+                          <ExportTable
+                            caption={text(
+                              "Sự kiện lưu ký và điều chuyển kho",
+                              "Custody and location transfer events",
+                            )}
+                            columns={[
+                              text("Lô hàng", "Lot"),
+                              text("Nghiệp vụ", "Action"),
+                              text("Vị trí", "Locations"),
+                              text("Khối lượng (kg)", "Mass (kg)"),
+                              text("Thời gian", "Occurred at"),
+                            ]}
+                          >
+                            {record.graph!.custodyEvents!.map((evt) => {
+                              const evtLotId =
+                                evt.lotId ?? evt.primaryOutputLotId ?? "";
+                              const fromLoc = evt.fromLocationId
+                                ? (locationNames.get(evt.fromLocationId) ??
+                                  evt.fromLocationId)
+                                : null;
+                              const toLocId =
+                                evt.toLocationId ?? evt.locationId;
+                              const toLoc = toLocId
+                                ? (locationNames.get(toLocId) ?? toLocId)
+                                : null;
+                              return (
+                                <tr key={evt.id}>
+                                  <th
+                                    scope="row"
+                                    className="font-mono text-xs font-semibold text-ink-primary"
+                                  >
+                                    {evtLotId
+                                      ? (lots.get(evtLotId) ?? evtLotId)
+                                      : "—"}
+                                  </th>
+                                  <td className="text-xs">
+                                    {traceRelationLabel(
+                                      evt.kind ?? evt.action,
+                                      locale,
+                                    )}
+                                  </td>
+                                  <td className="text-xs text-ink-secondary">
+                                    {fromLoc && toLoc
+                                      ? `${fromLoc} → ${toLoc}`
+                                      : (toLoc ?? fromLoc ?? "—")}
+                                  </td>
+                                  <td className="font-mono text-xs">
+                                    {evt.quantityKg ?? "—"}
+                                  </td>
+                                  <td className="font-mono text-xs text-ink-secondary">
+                                    {evt.occurredAt
+                                      ? new Date(
+                                          evt.occurredAt,
+                                        ).toLocaleString()
+                                      : "—"}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </ExportTable>
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
               </section>
 
@@ -1334,7 +1412,7 @@ export function ContainerTracePage() {
                 />
               )}
 
-              {!!record.graph?.loadingEdges?.length && (
+              {viewMode === "table" && !!record.graph?.loadingEdges?.length && (
                 <ActualLoading
                   edges={record.graph.loadingEdges}
                   names={lots}
@@ -1354,7 +1432,7 @@ export function ContainerTracePage() {
               )}
 
               {/* Paginated Historical Ancestry Lots */}
-              {orderedAncestryLots.length > 0 && (
+              {viewMode === "table" && orderedAncestryLots.length > 0 && (
                 <section className="record-card">
                   <div className="record-card-header">
                     <div className="flex min-w-0 items-center gap-3">
@@ -1514,7 +1592,7 @@ export function ContainerTracePage() {
               )}
 
               {/* Paginated Historical Material Relationships */}
-              {ancestryEdges.length > 0 && (
+              {viewMode === "table" && ancestryEdges.length > 0 && (
                 <section className="record-card">
                   <div className="record-card-header">
                     <div className="flex min-w-0 items-center gap-3">

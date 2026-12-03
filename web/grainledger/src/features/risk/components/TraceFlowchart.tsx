@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import {
   ArrowsClockwise,
   ArrowsOutSimple,
@@ -23,6 +23,7 @@ export function TraceFlowchart({
   onSwitchToTable: () => void;
 }) {
   const text = useWorkflowText();
+  const arrowId = useId();
   const viewportRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   const [manualNodeId, setManualNodeId] = useState<string | null>(null);
@@ -247,7 +248,7 @@ export function TraceFlowchart({
         >
           <defs>
             <marker
-              id="trace-arrow"
+              id={arrowId}
               markerWidth="8"
               markerHeight="8"
               refX="7"
@@ -258,28 +259,54 @@ export function TraceFlowchart({
             </marker>
           </defs>
 
-          {layout.edges.map((edge) => (
-            <g key={edge.id} className="text-ink-secondary">
+          <g className="text-ink-secondary">
+            {layout.edges.map((edge) => (
               <path
+                key={edge.id}
                 d={edge.path}
                 fill="none"
                 stroke="currentColor"
                 strokeOpacity="0.45"
                 strokeWidth={1.75}
-                markerEnd="url(#trace-arrow)"
+                markerEnd={`url(#${arrowId})`}
               />
-              {edge.label && (
-                <text
-                  x={edge.labelX}
-                  y={edge.labelY}
-                  textAnchor="middle"
-                  className="fill-ink-primary text-[10px] font-mono font-semibold"
-                >
-                  {edge.label}
-                </text>
-              )}
-            </g>
-          ))}
+            ))}
+          </g>
+
+          <g className="pointer-events-none">
+            {layout.edges.map((edge) => {
+              if (!edge.label) return null;
+              const pillW =
+                edge.labelWidth ??
+                Math.max(44, Math.ceil(edge.label.length * 6.2 + 14));
+              const pillH = 18;
+              return (
+                <g key={`lbl:${edge.id}`}>
+                  <rect
+                    x={edge.labelX - pillW / 2}
+                    y={edge.labelY - pillH / 2}
+                    width={pillW}
+                    height={pillH}
+                    rx={6}
+                    ry={6}
+                    fill="var(--color-surface-base, #ffffff)"
+                    stroke="var(--color-ink-tertiary, #9aa59f)"
+                    strokeOpacity="0.3"
+                    strokeWidth={1}
+                  />
+                  <text
+                    x={edge.labelX}
+                    y={edge.labelY}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    className="fill-ink-primary text-[10px] font-mono font-semibold"
+                  >
+                    {edge.label}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
 
           {layout.nodes.map((node) => {
             const isSelected =

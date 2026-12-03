@@ -41,6 +41,7 @@ import { TraceLabStart } from "../components/TraceLabStart";
 import { TraceSourceEvidence } from "../components/TraceSourceEvidence";
 import {
   buildTraceFlowGraph,
+  traceLotOrder,
   traceRelationLabel,
   type TraceFlowCustodyInput,
   type TraceFlowOperationInput,
@@ -74,6 +75,7 @@ interface TraceResult {
   asOf: string;
   sourceContributionsVisible?: boolean;
   positivePathCoverage?: string;
+  findings?: string[];
   root?: { id: string };
   labOrigin?: { reportId: string; resultId: string; lotId: string };
   loadingEdges?: LoadingEdge[];
@@ -113,14 +115,15 @@ interface TraceResult {
     stage: string;
     ownerId?: string;
     producedKg: string;
+    remainingKg?: string;
     quantityKg?: string;
     availableKg?: string;
-    restrictions: string[];
+    restrictions?: string[];
     directHold?: boolean;
     effectiveHold?: boolean;
     directHoldIds?: string[];
     effectiveHoldIds?: string[];
-    positions: {
+    positions?: {
       quantityKg: string;
       availableKg?: string;
       locationName?: string;
@@ -140,10 +143,11 @@ interface TraceResult {
   edges: {
     inputLotId: string;
     outputLotId: string;
-    operationId: string | null;
+    operationId?: string | null;
     relationType?: string;
+    kind?: string;
     inputConsumedKg: string;
-    outputProducedKg: string;
+    outputProducedKg?: string;
   }[];
   sources: {
     lotId: string;
@@ -250,6 +254,11 @@ export function TraceabilityPage() {
   const canIsolateHold =
     user?.role === "MILL_MANAGER" &&
     Boolean(user.permissions.includes("holds.process"));
+  const canReadSourceEvidence = Boolean(
+    user?.permissions.some((p) =>
+      ["purchases.write", "farms.read", "lab.read", "lab.write"].includes(p),
+    ),
+  );
   const containerLink = (containerId: string, status?: string) =>
     canOpenContainerTrace
       ? `${riskPaths.containerTrace}?container=${encodeURIComponent(containerId)}`
@@ -267,7 +276,7 @@ export function TraceabilityPage() {
   const [manualLotId, setManualLotId] = useState("");
   const [page, setPage] = useState(1);
   const [runLabKey, setRunLabKey] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<"table" | "flowchart">("flowchart");
+  const [viewMode, setViewMode] = useState<"table" | "flowchart">("table");
   const [expandedSourceLotId, setExpandedSourceLotId] = useState<string | null>(
     null,
   );
@@ -373,8 +382,56 @@ export function TraceabilityPage() {
   });
 
   const r = trace.data;
+  const focusRootLotId = r?.root?.id || lot;
+  const orderedLots = useMemo(
+    () =>
+      r?.lots
+        ? traceLotOrder(r.lots, r.edges ?? [], focusRootLotId || undefined)
+        : [],
+    [r, focusRootLotId],
+  );
+  const edgesList = useMemo(() => r?.edges ?? [], [r?.edges]);
+  const operationsList = useMemo(() => r?.operations ?? [], [r?.operations]);
+  const operationsById = useMemo(
+    () => new Map(operationsList.map((op) => [op.id, op])),
+    [operationsList],
+  );
+  const custodyList = useMemo(
+    () => r?.custodyEvents ?? [],
+    [r?.custodyEvents],
+  );
+  const [tablePaging, setTablePaging] = useState<{
+    traceKey: string;
+    lotsPage: number;
+    edgesPage: number;
+  }>({ traceKey: "", lotsPage: 1, edgesPage: 1 });
+  const traceLotsTotalPages = Math.max(
+    1,
+    Math.ceil(orderedLots.length / pageSize),
+  );
+  const traceLotsPage =
+    tablePaging.traceKey === traceScopeKey
+      ? Math.min(tablePaging.lotsPage, traceLotsTotalPages)
+      : 1;
+  const visibleTraceLots = orderedLots.slice(
+    (traceLotsPage - 1) * pageSize,
+    traceLotsPage * pageSize,
+  );
+  const traceEdgesTotalPages = Math.max(
+    1,
+    Math.ceil(edgesList.length / pageSize),
+  );
+  const traceEdgesPage =
+    tablePaging.traceKey === traceScopeKey
+      ? Math.min(tablePaging.edgesPage, traceEdgesTotalPages)
+      : 1;
+  const visibleTraceEdges = edgesList.slice(
+    (traceEdgesPage - 1) * pageSize,
+    traceEdgesPage * pageSize,
+  );
+
   const names = useMemo(
-    () => new Map(r?.lots.map((l) => [l.id, l.code])),
+    () => new Map((r?.lots ?? []).map((l) => [l.id, l.code])),
     [r?.lots],
   );
   const facilityNames = useMemo(
@@ -984,34 +1041,43 @@ export function TraceabilityPage() {
 
                       <div className="flex flex-wrap items-center gap-2">
                         {flowLayout && (
-                          <div className="inline-flex rounded-xl border border-ink-tertiary/20 bg-surface-base p-0.5">
+                          <div
+                            role="group"
+                            aria-label={text(
+                              "Chế độ hiển thị truy vết",
+                              "Trace display mode",
+                            )}
+                            className="inline-flex rounded-xl border border-ink-tertiary/20 bg-surface-base p-0.5"
+                          >
                             <button
                               type="button"
+                              aria-pressed={viewMode === "table"}
                               onClick={() => setViewMode("table")}
-                              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                                 viewMode === "table"
                                   ? "bg-accent-primary text-white"
-                                  : "text-ink-secondary"
+                                  : "text-ink-secondary hover:text-ink-primary"
                               }`}
                             >
-                              <TableIcon size={13} />
+                              <TableIcon size={13} aria-hidden="true" />
                               <span>{text("Dạng bảng", "Table")}</span>
                             </button>
                             <button
                               type="button"
+                              aria-pressed={viewMode === "flowchart"}
                               onClick={() => setViewMode("flowchart")}
-                              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                                 viewMode === "flowchart"
                                   ? "bg-accent-primary text-white"
-                                  : "text-ink-secondary"
+                                  : "text-ink-secondary hover:text-ink-primary"
                               }`}
                             >
-                              <FlowArrow size={13} />
+                              <FlowArrow size={13} aria-hidden="true" />
                               <span>{text("Sơ đồ dòng", "Flowchart")}</span>
                             </button>
                           </div>
                         )}
-                        {canIssueHold && r.lots.length > 0 && (
+                        {canIssueHold && orderedLots.length > 0 && (
                           <button
                             type="button"
                             onClick={() => setHoldModalOpen(true)}
@@ -1082,9 +1148,641 @@ export function TraceabilityPage() {
                       />
                     )}
 
+                    {viewMode === "table" && (
+                      <section
+                        aria-label={text(
+                          "Kết quả truy vết dạng bảng",
+                          "Tabular trace result",
+                        )}
+                        className="space-y-4 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 shadow-xs dark:bg-surface-raised"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-tertiary/15 pb-3">
+                          <div className="flex items-center gap-2">
+                            <TableIcon
+                              size={16}
+                              weight="bold"
+                              aria-hidden="true"
+                              className="text-accent-primary"
+                            />
+                            <h3 className="font-display text-sm font-bold text-ink-primary">
+                              {text(
+                                "Chi tiết dòng truy vết dạng bảng",
+                                "Tabular trace breakdown",
+                              )}
+                            </h3>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-ink-secondary">
+                            <span className="rounded-full border border-ink-tertiary/20 bg-surface-raised px-2.5 py-0.5 font-mono dark:bg-surface-overlay">
+                              {orderedLots.length} {text("lô", "lots")}
+                            </span>
+                            <span className="rounded-full border border-ink-tertiary/20 bg-surface-raised px-2.5 py-0.5 font-mono dark:bg-surface-overlay">
+                              {edgesList.length} {text("liên kết", "edges")}
+                            </span>
+                            {custodyList.length > 0 && (
+                              <span className="rounded-full border border-functional-stale-border bg-functional-stale-bg px-2.5 py-0.5 font-mono text-ink-primary">
+                                {custodyList.length}{" "}
+                                {text("lưu ký / điều chuyển", "custody")}
+                              </span>
+                            )}
+                            {Boolean(r.actualContainers?.length) && (
+                              <span className="rounded-full border border-accent-primary/35 bg-functional-balanced-bg px-2.5 py-0.5 font-mono text-accent-primary">
+                                {r.actualContainers!.length} container
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {Boolean(r.findings?.length) && (
+                          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span className="font-semibold text-ink-secondary">
+                              {text("Phát hiện:", "Findings:")}
+                            </span>
+                            {r.findings!.map((finding) => (
+                              <span
+                                key={finding}
+                                className="rounded-md border border-functional-stale-border/60 bg-functional-stale-bg px-2 py-0.5 font-mono font-semibold text-accent-warning"
+                              >
+                                {finding}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h4 className="text-xs font-semibold text-ink-primary">
+                              {text(
+                                "Các lô trong chuỗi truy vết",
+                                "Lots in trace chain",
+                              )}
+                            </h4>
+                            {traceLotsTotalPages > 1 && (
+                              <div className="flex items-center gap-2 text-xs text-ink-secondary">
+                                <button
+                                  type="button"
+                                  disabled={traceLotsPage <= 1}
+                                  onClick={() =>
+                                    setTablePaging({
+                                      traceKey: traceScopeKey,
+                                      lotsPage: traceLotsPage - 1,
+                                      edgesPage: traceEdgesPage,
+                                    })
+                                  }
+                                  className="rounded-lg border border-ink-tertiary/20 bg-surface-raised px-2.5 py-1 font-semibold disabled:opacity-40 dark:bg-surface-overlay"
+                                >
+                                  {text("Trước", "Prev")}
+                                </button>
+                                <span className="font-mono">
+                                  {traceLotsPage} / {traceLotsTotalPages}
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={
+                                    traceLotsPage >= traceLotsTotalPages
+                                  }
+                                  onClick={() =>
+                                    setTablePaging({
+                                      traceKey: traceScopeKey,
+                                      lotsPage: traceLotsPage + 1,
+                                      edgesPage: traceEdgesPage,
+                                    })
+                                  }
+                                  className="rounded-lg border border-ink-tertiary/20 bg-surface-raised px-2.5 py-1 font-semibold disabled:opacity-40 dark:bg-surface-overlay"
+                                >
+                                  {text("Sau", "Next")}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className={tableClass}>
+                            <table className="w-full border-collapse text-left text-xs">
+                              <caption className="sr-only">
+                                {text(
+                                  "Các lô trong kết quả truy vết",
+                                  "Lots in the trace result",
+                                )}
+                              </caption>
+                              <thead className={tableHeader}>
+                                <tr>
+                                  <th scope="col" className={tableCell}>
+                                    {text("Mã lô", "Lot code")}
+                                  </th>
+                                  <th scope="col" className={tableCell}>
+                                    {text("Công đoạn", "Stage")}
+                                  </th>
+                                  <th
+                                    scope="col"
+                                    className={`${tableCell} text-right`}
+                                  >
+                                    {text(
+                                      "Sản lượng / Vật lý / Khả dụng (kg)",
+                                      "Produced / Physical / Available (kg)",
+                                    )}
+                                  </th>
+                                  <th scope="col" className={tableCell}>
+                                    {text(
+                                      "Hạn chế & Vị trí",
+                                      "Restrictions & Positions",
+                                    )}
+                                  </th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-ink-tertiary/10">
+                                {visibleTraceLots.map((item) => {
+                                  const isInspected =
+                                    item.id === effectiveResidueLotId;
+                                  const isFocusLot =
+                                    Boolean(focusRootLotId) &&
+                                    item.id === focusRootLotId;
+                                  const physicalSum =
+                                    item.quantityKg ??
+                                    (item.positions?.length
+                                      ? item.positions
+                                          .reduce(
+                                            (acc, pos) =>
+                                              acc.plus(pos.quantityKg || "0"),
+                                            new Decimal(0),
+                                          )
+                                          .toFixed()
+                                      : item.remainingKg);
+                                  const availableSum =
+                                    item.availableKg ??
+                                    (item.positions?.some(
+                                      (p) => p.availableKg != null,
+                                    )
+                                      ? item.positions
+                                          .reduce(
+                                            (acc, pos) =>
+                                              acc.plus(pos.availableKg || "0"),
+                                            new Decimal(0),
+                                          )
+                                          .toFixed()
+                                      : undefined);
+                                  const directHold =
+                                    Boolean(item.directHold) ||
+                                    Boolean(item.directHoldIds?.length);
+                                  const inheritedHold =
+                                    (Boolean(item.effectiveHold) ||
+                                      Boolean(item.effectiveHoldIds?.length)) &&
+                                    !directHold;
+
+                                  return (
+                                    <tr
+                                      key={item.id}
+                                      className={`${tableRow} ${isInspected ? "bg-accent-primary/5" : ""}`}
+                                    >
+                                      <th
+                                        scope="row"
+                                        className={`${tableCell} font-mono font-semibold`}
+                                      >
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setSelectedResidueLotId(item.id)
+                                            }
+                                            className="text-left text-accent-primary hover:underline"
+                                          >
+                                            {item.code}
+                                          </button>
+                                          {isFocusLot && (
+                                            <span className="rounded-full border border-accent-primary/30 bg-functional-balanced-bg px-2 py-0.5 font-sans text-[10px] font-bold text-accent-primary">
+                                              {text("Điểm gốc", "Focus")}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </th>
+                                      <td className={tableCell}>
+                                        {item.stage}
+                                      </td>
+                                      <td
+                                        className={`${tableCell} text-right font-mono tabular-nums`}
+                                      >
+                                        <div>{item.producedKg ?? "0"} kg</div>
+                                        {(physicalSum || availableSum) && (
+                                          <div className="text-[11px] text-ink-secondary">
+                                            {physicalSum ?? "—"} /{" "}
+                                            {availableSum ?? "—"} kg
+                                          </div>
+                                        )}
+                                      </td>
+                                      <td className={tableCell}>
+                                        <div className="space-y-1">
+                                          <div className="flex flex-wrap gap-1">
+                                            {directHold && (
+                                              <StatusBadge
+                                                status="HOLD"
+                                                label={text(
+                                                  "HOLD trực tiếp",
+                                                  "Direct HOLD",
+                                                )}
+                                                size="sm"
+                                              />
+                                            )}
+                                            {inheritedHold && (
+                                              <>
+                                                <StatusBadge
+                                                  status="STALE"
+                                                  label={text(
+                                                    "HOLD kế thừa",
+                                                    "Inherited HOLD",
+                                                  )}
+                                                  size="sm"
+                                                />
+                                                {canIsolateHold && (
+                                                  <Link
+                                                    to={`${millPaths.stockTransfer}?lotId=${encodeURIComponent(item.id)}&isolation=1${
+                                                      item.effectiveHoldIds?.[0]
+                                                        ? `&holdId=${encodeURIComponent(item.effectiveHoldIds[0])}`
+                                                        : ""
+                                                    }`}
+                                                    className="font-semibold text-accent-danger hover:underline"
+                                                  >
+                                                    {text(
+                                                      "Mở cách ly lô →",
+                                                      "Isolate lot →",
+                                                    )}
+                                                  </Link>
+                                                )}
+                                                {canOpenStock && (
+                                                  <Link
+                                                    to={millPaths.lot.replace(
+                                                      ":lotId",
+                                                      encodeURIComponent(
+                                                        item.id,
+                                                      ),
+                                                    )}
+                                                    className="font-semibold text-accent-primary hover:underline"
+                                                  >
+                                                    {text(
+                                                      "Mở lô bị ảnh hưởng →",
+                                                      "Open affected lot →",
+                                                    )}
+                                                  </Link>
+                                                )}
+                                              </>
+                                            )}
+                                            {item.restrictions?.length ? (
+                                              <span>
+                                                {item.restrictions.join(", ")}
+                                              </span>
+                                            ) : !directHold && !inheritedHold ? (
+                                              <span>—</span>
+                                            ) : null}
+                                          </div>
+                                          {!!item.positions?.length && (
+                                            <ul className="space-y-0.5 text-[11px] text-ink-secondary">
+                                              {item.positions.map(
+                                                (pos, idx) => (
+                                                  <li
+                                                    key={`${pos.locationId}:${idx}`}
+                                                  >
+                                                    {pos.locationName ??
+                                                      locationNames.get(
+                                                        pos.locationId,
+                                                      ) ??
+                                                      pos.locationId}
+                                                    : {pos.quantityKg} kg
+                                                    {pos.availableKg != null
+                                                      ? ` (${text("khả dụng", "avail")}: ${pos.availableKg} kg)`
+                                                      : ""}
+                                                    {pos.poolRevision
+                                                      ? ` · rev ${pos.poolRevision}`
+                                                      : ""}
+                                                  </li>
+                                                ),
+                                              )}
+                                            </ul>
+                                          )}
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                                {orderedLots.length === 0 && (
+                                  <tr>
+                                    <td
+                                      colSpan={4}
+                                      className={`${tableCell} text-center text-ink-secondary`}
+                                    >
+                                      {text(
+                                        "Không có lô trong kết quả.",
+                                        "No lots in this result.",
+                                      )}
+                                    </td>
+                                  </tr>
+                                )}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+
+                        {edgesList.length > 0 && (
+                          <div className="space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <h4 className="text-xs font-semibold text-ink-primary">
+                                {text(
+                                  "Liên kết & công đoạn giữa các lô",
+                                  "Lot relationships & operations",
+                                )}
+                              </h4>
+                              {traceEdgesTotalPages > 1 && (
+                                <div className="flex items-center gap-2 text-xs text-ink-secondary">
+                                  <button
+                                    type="button"
+                                    disabled={traceEdgesPage <= 1}
+                                    onClick={() =>
+                                      setTablePaging({
+                                        traceKey: traceScopeKey,
+                                        lotsPage: traceLotsPage,
+                                        edgesPage: traceEdgesPage - 1,
+                                      })
+                                    }
+                                    className="rounded-lg border border-ink-tertiary/20 bg-surface-raised px-2.5 py-1 font-semibold disabled:opacity-40 dark:bg-surface-overlay"
+                                  >
+                                    {text("Trước", "Prev")}
+                                  </button>
+                                  <span className="font-mono">
+                                    {traceEdgesPage} / {traceEdgesTotalPages}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={
+                                      traceEdgesPage >= traceEdgesTotalPages
+                                    }
+                                    onClick={() =>
+                                      setTablePaging({
+                                        traceKey: traceScopeKey,
+                                        lotsPage: traceLotsPage,
+                                        edgesPage: traceEdgesPage + 1,
+                                      })
+                                    }
+                                    className="rounded-lg border border-ink-tertiary/20 bg-surface-raised px-2.5 py-1 font-semibold disabled:opacity-40 dark:bg-surface-overlay"
+                                  >
+                                    {text("Sau", "Next")}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+
+                            <div className={tableClass}>
+                              <table className="w-full border-collapse text-left text-xs">
+                                <caption className="sr-only">
+                                  {text(
+                                    "Liên kết giữa các lô",
+                                    "Lot relationships",
+                                  )}
+                                </caption>
+                                <thead className={tableHeader}>
+                                  <tr>
+                                    <th scope="col" className={tableCell}>
+                                      {text("Lô đầu vào", "Input lot")}
+                                    </th>
+                                    <th scope="col" className={tableCell}>
+                                      {text("Công đoạn", "Operation")}
+                                    </th>
+                                    <th scope="col" className={tableCell}>
+                                      {text("Lô đầu ra", "Output lot")}
+                                    </th>
+                                    <th
+                                      scope="col"
+                                      className={`${tableCell} text-right`}
+                                    >
+                                      {text(
+                                        "Tiêu thụ / Sản lượng (kg)",
+                                        "Input / Output (kg)",
+                                      )}
+                                    </th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-ink-tertiary/10">
+                                  {visibleTraceEdges.map((edge, index) => {
+                                    const opRecord = edge.operationId
+                                      ? operationsById.get(edge.operationId)
+                                      : undefined;
+                                    const opKind =
+                                      opRecord?.kind ??
+                                      edge.relationType ??
+                                      edge.kind;
+                                    const facilityLabel = opRecord?.facilityId
+                                      ? (facilityNames.get(
+                                          opRecord.facilityId,
+                                        ) ?? opRecord.facilityId)
+                                      : null;
+                                    return (
+                                      <tr
+                                        key={`${edge.inputLotId}:${edge.outputLotId}:${index}`}
+                                        className={tableRow}
+                                      >
+                                        <td
+                                          className={`${tableCell} break-all font-mono font-semibold`}
+                                        >
+                                          {names.get(edge.inputLotId) ??
+                                            edge.inputLotId}
+                                        </td>
+                                        <td className={tableCell}>
+                                          <div className="space-y-0.5">
+                                            <span className="inline-flex items-center rounded-md border border-ink-tertiary/20 bg-surface-raised px-2 py-0.5 text-[11px] font-semibold text-ink-secondary dark:bg-surface-overlay">
+                                              {traceRelationLabel(
+                                                opKind,
+                                                locale,
+                                              )}
+                                            </span>
+                                            {(facilityLabel ||
+                                              opRecord?.occurredAt) && (
+                                              <div className="text-[11px] text-ink-secondary">
+                                                {[
+                                                  facilityLabel,
+                                                  opRecord?.occurredAt
+                                                    ? new Date(
+                                                        opRecord.occurredAt,
+                                                      ).toLocaleString()
+                                                    : null,
+                                                ]
+                                                  .filter(Boolean)
+                                                  .join(" · ")}
+                                              </div>
+                                            )}
+                                          </div>
+                                        </td>
+                                        <td
+                                          className={`${tableCell} break-all font-mono font-semibold text-accent-primary`}
+                                        >
+                                          {names.get(edge.outputLotId) ??
+                                            edge.outputLotId}
+                                        </td>
+                                        <td
+                                          className={`${tableCell} text-right font-mono tabular-nums`}
+                                        >
+                                          {edge.inputConsumedKg} /{" "}
+                                          {edge.outputProducedKg ?? "—"} kg
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        )}
+
+                        {edgesList.length === 0 &&
+                          operationsList.length > 0 && (
+                            <div className="space-y-2">
+                              <h4 className="text-xs font-semibold text-ink-primary">
+                                {text(
+                                  "Công đoạn ghi nhận",
+                                  "Recorded operations",
+                                )}
+                              </h4>
+                              <div className={tableClass}>
+                                <table className="w-full border-collapse text-left text-xs">
+                                  <thead className={tableHeader}>
+                                    <tr>
+                                      <th scope="col" className={tableCell}>
+                                        {text("Công đoạn", "Operation")}
+                                      </th>
+                                      <th scope="col" className={tableCell}>
+                                        {text("Cơ sở", "Facility")}
+                                      </th>
+                                      <th scope="col" className={tableCell}>
+                                        {text("Thời gian", "Occurred at")}
+                                      </th>
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-ink-tertiary/10">
+                                    {operationsList.map((op) => (
+                                      <tr key={op.id} className={tableRow}>
+                                        <td
+                                          className={`${tableCell} font-semibold`}
+                                        >
+                                          {traceRelationLabel(op.kind, locale)}
+                                        </td>
+                                        <td className={tableCell}>
+                                          {op.facilityId
+                                            ? (facilityNames.get(
+                                                op.facilityId,
+                                              ) ?? op.facilityId)
+                                            : "—"}
+                                        </td>
+                                        <td
+                                          className={`${tableCell} font-mono`}
+                                        >
+                                          {op.occurredAt
+                                            ? new Date(
+                                                op.occurredAt,
+                                              ).toLocaleString()
+                                            : "—"}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          )}
+
+                        {custodyList.length > 0 && (
+                          <div className="space-y-2">
+                            <h4 className="text-xs font-semibold text-ink-primary">
+                              {text(
+                                "Sự kiện lưu ký & điều chuyển kho",
+                                "Custody & location transfers",
+                              )}
+                            </h4>
+                            <div className={tableClass}>
+                              <table className="w-full border-collapse text-left text-xs">
+                                <caption className="sr-only">
+                                  {text(
+                                    "Sự kiện lưu ký và điều chuyển",
+                                    "Custody and transfer events",
+                                  )}
+                                </caption>
+                                <thead className={tableHeader}>
+                                  <tr>
+                                    <th scope="col" className={tableCell}>
+                                      {text("Lô hàng", "Lot")}
+                                    </th>
+                                    <th scope="col" className={tableCell}>
+                                      {text("Nghiệp vụ", "Action")}
+                                    </th>
+                                    <th scope="col" className={tableCell}>
+                                      {text("Vị trí", "Locations")}
+                                    </th>
+                                    <th
+                                      scope="col"
+                                      className={`${tableCell} text-right`}
+                                    >
+                                      {text("Khối lượng (kg)", "Mass (kg)")}
+                                    </th>
+                                    <th scope="col" className={tableCell}>
+                                      {text("Thời gian", "Occurred at")}
+                                    </th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-ink-tertiary/10">
+                                  {custodyList.map((evt) => {
+                                    const evtLotId =
+                                      evt.lotId ?? evt.primaryOutputLotId ?? "";
+                                    const fromLoc = evt.fromLocationId
+                                      ? (locationNames.get(
+                                          evt.fromLocationId,
+                                        ) ?? evt.fromLocationId)
+                                      : null;
+                                    const toLocId =
+                                      evt.toLocationId ?? evt.locationId;
+                                    const toLoc = toLocId
+                                      ? (locationNames.get(toLocId) ?? toLocId)
+                                      : null;
+                                    return (
+                                      <tr key={evt.id} className={tableRow}>
+                                        <td
+                                          className={`${tableCell} break-all font-mono font-semibold`}
+                                        >
+                                          {evtLotId
+                                            ? (names.get(evtLotId) ?? evtLotId)
+                                            : "—"}
+                                        </td>
+                                        <td className={tableCell}>
+                                          {traceRelationLabel(
+                                            evt.kind ?? evt.action,
+                                            locale,
+                                          )}
+                                        </td>
+                                        <td className={tableCell}>
+                                          {fromLoc && toLoc
+                                            ? `${fromLoc} → ${toLoc}`
+                                            : (toLoc ?? fromLoc ?? "—")}
+                                        </td>
+                                        <td
+                                          className={`${tableCell} text-right font-mono tabular-nums`}
+                                        >
+                                          {evt.quantityKg ?? "—"}
+                                        </td>
+                                        <td
+                                          className={`${tableCell} font-mono text-ink-secondary`}
+                                        >
+                                          {evt.occurredAt
+                                            ? new Date(
+                                                evt.occurredAt,
+                                              ).toLocaleString()
+                                            : "—"}
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        )}
+                      </section>
+                    )}
+
                     {canEvaluateResidue && effectiveResidueLotId && (
                       <div className="space-y-2">
-                        {r.lots.length > 1 && (
+                        {orderedLots.length > 1 && (
                           <label className="block space-y-1 text-xs">
                             <span className="font-semibold text-ink-secondary">
                               {text(
@@ -1099,7 +1797,7 @@ export function TraceabilityPage() {
                               }
                               className={`${filterField} pl-3 font-mono`}
                             >
-                              {r.lots.map((item) => (
+                              {orderedLots.map((item) => (
                                 <option key={item.id} value={item.id}>
                                   {item.code} ({item.stage})
                                 </option>
@@ -1119,6 +1817,8 @@ export function TraceabilityPage() {
                       </div>
                     )}
 
+                    {viewMode === "table" && (
+                      <>
                     {!!r.affectedPlans?.length && (
                       <section className="space-y-2 rounded-xl border border-ink-tertiary/20 bg-surface-raised/40 p-3.5">
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1299,238 +1999,6 @@ export function TraceabilityPage() {
                       </details>
                     )}
 
-                    <div className={tableClass}>
-                      <table className="w-full border-collapse text-left text-xs">
-                        <caption className="sr-only">
-                          {text(
-                            "Các lô trong kết quả truy vết",
-                            "Lots in the trace result",
-                          )}
-                        </caption>
-                        <thead className={tableHeader}>
-                          <tr>
-                            <th scope="col" className={tableCell}>
-                              {text("Mã lô", "Lot code")}
-                            </th>
-                            <th scope="col" className={tableCell}>
-                              {text("Công đoạn", "Stage")}
-                            </th>
-                            <th
-                              scope="col"
-                              className={`${tableCell} text-right`}
-                            >
-                              {text(
-                                "Sản lượng / Vật lý / Khả dụng (kg)",
-                                "Produced / Physical / Available (kg)",
-                              )}
-                            </th>
-                            <th scope="col" className={tableCell}>
-                              {text(
-                                "Hạn chế & Vị trí",
-                                "Restrictions & Positions",
-                              )}
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-ink-tertiary/10">
-                          {r.lots.map((item) => {
-                            const isInspected =
-                              item.id === effectiveResidueLotId;
-                            const physicalSum =
-                              item.quantityKg ??
-                              (item.positions?.length
-                                ? item.positions
-                                    .reduce(
-                                      (acc, pos) =>
-                                        acc.plus(pos.quantityKg || "0"),
-                                      new Decimal(0),
-                                    )
-                                    .toFixed()
-                                : undefined);
-                            const availableSum =
-                              item.availableKg ??
-                              (item.positions?.some(
-                                (p) => p.availableKg != null,
-                              )
-                                ? item.positions
-                                    .reduce(
-                                      (acc, pos) =>
-                                        acc.plus(pos.availableKg || "0"),
-                                      new Decimal(0),
-                                    )
-                                    .toFixed()
-                                : undefined);
-                            const directHold =
-                              Boolean(item.directHold) ||
-                              Boolean(item.directHoldIds?.length);
-                            const inheritedHold =
-                              (Boolean(item.effectiveHold) ||
-                                Boolean(item.effectiveHoldIds?.length)) &&
-                              !directHold;
-
-                            return (
-                              <tr
-                                key={item.id}
-                                className={`${tableRow} ${isInspected ? "bg-accent-primary/5" : ""}`}
-                              >
-                                <th
-                                  scope="row"
-                                  className={`${tableCell} font-mono font-semibold`}
-                                >
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setSelectedResidueLotId(item.id)
-                                    }
-                                    className="text-left text-accent-primary hover:underline"
-                                  >
-                                    {item.code}
-                                  </button>
-                                </th>
-                                <td className={tableCell}>{item.stage}</td>
-                                <td
-                                  className={`${tableCell} text-right font-mono tabular-nums`}
-                                >
-                                  <div>{item.producedKg} kg</div>
-                                  {(physicalSum || availableSum) && (
-                                    <div className="text-[11px] text-ink-secondary">
-                                      {physicalSum ?? "—"} /{" "}
-                                      {availableSum ?? "—"} kg
-                                    </div>
-                                  )}
-                                </td>
-                                <td className={tableCell}>
-                                  <div className="space-y-1">
-                                    <div className="flex flex-wrap gap-1">
-                                      {directHold && (
-                                        <StatusBadge
-                                          status="HOLD"
-                                          label={text(
-                                            "HOLD trực tiếp",
-                                            "Direct HOLD",
-                                          )}
-                                          size="sm"
-                                        />
-                                      )}
-                                      {inheritedHold && (
-                                        <>
-                                          <StatusBadge
-                                            status="STALE"
-                                            label={text(
-                                              "HOLD kế thừa",
-                                              "Inherited HOLD",
-                                            )}
-                                            size="sm"
-                                          />
-                                          {canIsolateHold && (
-                                            <Link
-                                              to={`${millPaths.stockTransfer}?lotId=${encodeURIComponent(item.id)}&isolation=1${
-                                                item.effectiveHoldIds?.[0]
-                                                  ? `&holdId=${encodeURIComponent(item.effectiveHoldIds[0])}`
-                                                  : ""
-                                              }`}
-                                              className="font-semibold text-accent-danger hover:underline"
-                                            >
-                                              {text(
-                                                "Mở cách ly lô →",
-                                                "Isolate lot →",
-                                              )}
-                                            </Link>
-                                          )}
-                                          {canOpenStock && (
-                                            <Link
-                                              to={millPaths.lot.replace(
-                                                ":lotId",
-                                                encodeURIComponent(item.id),
-                                              )}
-                                              className="font-semibold text-accent-primary hover:underline"
-                                            >
-                                              {text(
-                                                "Mở lô bị ảnh hưởng →",
-                                                "Open affected lot →",
-                                              )}
-                                            </Link>
-                                          )}
-                                        </>
-                                      )}
-                                      {item.restrictions?.length ? (
-                                        <span>
-                                          {item.restrictions.join(", ")}
-                                        </span>
-                                      ) : !directHold && !inheritedHold ? (
-                                        <span>—</span>
-                                      ) : null}
-                                    </div>
-                                    {!!item.positions?.length && (
-                                      <ul className="space-y-0.5 text-[11px] text-ink-secondary">
-                                        {item.positions.map((pos, idx) => (
-                                          <li key={`${pos.locationId}:${idx}`}>
-                                            {pos.locationName ??
-                                              locationNames.get(
-                                                pos.locationId,
-                                              ) ??
-                                              pos.locationId}
-                                            : {pos.quantityKg} kg
-                                            {pos.availableKg != null
-                                              ? ` (${text("khả dụng", "avail")}: ${pos.availableKg} kg)`
-                                              : ""}
-                                            {pos.poolRevision
-                                              ? ` · rev ${pos.poolRevision}`
-                                              : ""}
-                                          </li>
-                                        ))}
-                                      </ul>
-                                    )}
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                          {r.lots.length === 0 && (
-                            <tr>
-                              <td
-                                colSpan={4}
-                                className={`${tableCell} text-center text-ink-secondary`}
-                              >
-                                {text(
-                                  "Không có lô trong kết quả.",
-                                  "No lots in this result.",
-                                )}
-                              </td>
-                            </tr>
-                          )}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    {r.edges.length > 0 && (
-                      <section className="space-y-2">
-                        <h3 className="text-sm font-semibold">
-                          {text("Liên kết giữa các lô", "Lot relationships")}
-                        </h3>
-                        <ul className="divide-y divide-ink-tertiary/15 rounded-xl border border-ink-tertiary/20 text-sm">
-                          {r.edges.map((edge, index) => (
-                            <li
-                              key={index}
-                              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2"
-                            >
-                              <span className="break-all font-mono font-semibold">
-                                {names.get(edge.inputLotId) ?? edge.inputLotId}{" "}
-                                →{" "}
-                                {names.get(edge.outputLotId) ??
-                                  edge.outputLotId}
-                              </span>
-                              <span className="text-xs text-ink-secondary">
-                                {traceRelationLabel(edge.relationType, locale)}{" "}
-                                · {edge.inputConsumedKg} /{" "}
-                                {edge.outputProducedKg} kg
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </section>
-                    )}
-
                     <section className="space-y-2">
                       <h3 className="text-sm font-semibold">
                         {text(
@@ -1546,7 +2014,7 @@ export function TraceabilityPage() {
                           )}
                         </p>
                       ) : (
-                        r.lots.map((item) =>
+                        orderedLots.map((item) =>
                           item.contributions?.length ? (
                             <details
                               key={item.id}
@@ -1616,7 +2084,9 @@ export function TraceabilityPage() {
                         )
                       )}
                       {r.sourceContributionsVisible !== false &&
-                        !r.lots.some((item) => item.contributions?.length) && (
+                        !orderedLots.some(
+                          (item) => item.contributions?.length,
+                        ) && (
                           <p className="text-sm text-ink-secondary">
                             {text(
                               "Chưa có dữ liệu phân bổ nguồn.",
@@ -1646,17 +2116,7 @@ export function TraceabilityPage() {
                                   <p className="break-all font-mono font-semibold">
                                     {names.get(lotId) ?? lotId}
                                   </p>
-                                  {sourceRecordId &&
-                                    useAuthStore
-                                      .getState()
-                                      .user?.permissions.some((p) =>
-                                        [
-                                          "purchases.write",
-                                          "farms.read",
-                                          "lab.read",
-                                          "lab.write",
-                                        ].includes(p),
-                                      ) && (
+                                  {sourceRecordId && canReadSourceEvidence && (
                                     <button
                                       type="button"
                                       onClick={() =>
@@ -1777,6 +2237,8 @@ export function TraceabilityPage() {
                           })}
                         </ul>
                       </section>
+                    )}
+                      </>
                     )}
 
                     <PlaceHoldModal
