@@ -18,7 +18,12 @@ import {
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
-import { ledgerEndpoints, type CorrectionOperation, type PolicyDto, type SetupApiResponse } from "@/api/ledger";
+import {
+  ledgerEndpoints,
+  type CorrectionOperation,
+  type PolicyDto,
+  type SetupApiResponse,
+} from "@/api/ledger";
 import { pageItems, type ApiPage } from "@/api/query";
 import { toDecimal } from "@/shared/utils/decimalMass";
 import { useAuthStore } from "@/app/store/authStore";
@@ -36,7 +41,10 @@ function hasNonZeroVariance(varianceKg?: string | null): boolean {
   return varianceKg != null && !/^[+-]?0+(?:\.0+)?$/.test(varianceKg);
 }
 
-function evaluatePolicyTolerance(operation: CorrectionOperation, policies?: PolicyDto[]) {
+function evaluatePolicyTolerance(
+  operation: CorrectionOperation,
+  policies?: PolicyDto[],
+) {
   if (!policies) return { policyKnown: false as const };
   const occurredMs = Date.parse(operation.occurredAt);
   const activePolicy = policies
@@ -44,13 +52,25 @@ function evaluatePolicyTolerance(operation: CorrectionOperation, policies?: Poli
       (item) =>
         item.facilityId === operation.facilityId &&
         item.kind === operation.kind &&
-        (!Number.isFinite(occurredMs) || Date.parse(item.effectiveFrom) <= occurredMs),
+        (!Number.isFinite(occurredMs) ||
+          Date.parse(item.effectiveFrom) <= occurredMs),
     )
-    .sort((a, b) => Date.parse(b.effectiveFrom) - Date.parse(a.effectiveFrom))[0];
+    .sort(
+      (a, b) => Date.parse(b.effectiveFrom) - Date.parse(a.effectiveFrom),
+    )[0];
   if (!activePolicy) {
-    return { policyKnown: true as const, missingPolicy: true as const, exceedsTolerance: false as const, allowedKg: null, tolerancePercent: null };
+    return {
+      policyKnown: true as const,
+      missingPolicy: true as const,
+      exceedsTolerance: false as const,
+      allowedKg: null,
+      tolerancePercent: null,
+    };
   }
-  const totalInput = operation.inputs.reduce((sum, row) => sum.plus(toDecimal(row.quantityKg)), toDecimal(0));
+  const totalInput = operation.inputs.reduce(
+    (sum, row) => sum.plus(toDecimal(row.quantityKg)),
+    toDecimal(0),
+  );
   const allowedKg = totalInput
     .mul(toDecimal(activePolicy.tolerancePercent))
     .mul(10000)
@@ -71,8 +91,12 @@ export function VarianceReviewPage() {
   const text = useWorkflowText();
   const cache = useQueryClient();
   const user = useAuthStore((state) => state.user);
-  const confirm = user?.role === "MILL_MANAGER" && user.permissions.includes("conversions.confirm");
-  const commit = user?.role === "MILL_OPERATOR" && user.permissions.includes("conversions.write");
+  const confirm =
+    user?.role === "MILL_MANAGER" &&
+    user.permissions.includes("conversions.confirm");
+  const commit =
+    user?.role === "MILL_OPERATOR" &&
+    user.permissions.includes("conversions.write");
   const hasAccess = Boolean(user && (confirm || commit));
 
   return (
@@ -83,13 +107,23 @@ export function VarianceReviewPage() {
             data-ui-detail="secondary"
             className="text-xs font-semibold uppercase tracking-wider text-accent-primary"
           >
-            {text("ĐỐI SOÁT CHÊNH LỆCH & GHI NHẬN CÔNG ĐOẠN", "OPERATION VARIANCE & LEDGER COMMIT")}
+            {text(
+              "ĐỐI SOÁT CHÊNH LỆCH & GHI NHẬN CÔNG ĐOẠN",
+              "OPERATION VARIANCE & LEDGER COMMIT",
+            )}
           </span>
           <h1 className="mt-1 font-display text-2xl font-bold text-ink-primary">
             {t("workflows.variance.title")}
           </h1>
-          <p data-ui-detail="secondary" className="mt-0.5 text-xs text-ink-secondary">
-            {t(confirm ? "workflows.variance.managerIntro" : "workflows.variance.operatorIntro")}
+          <p
+            data-ui-detail="secondary"
+            className="mt-0.5 text-xs text-ink-secondary"
+          >
+            {t(
+              confirm
+                ? "workflows.variance.managerIntro"
+                : "workflows.variance.operatorIntro",
+            )}
           </p>
         </div>
 
@@ -111,7 +145,11 @@ export function VarianceReviewPage() {
           {hasAccess && user && (
             <button
               type="button"
-              onClick={() => void cache.invalidateQueries({ queryKey: ["operation-variance", user.id] })}
+              onClick={() =>
+                void cache.invalidateQueries({
+                  queryKey: ["operation-variance", user.id],
+                })
+              }
               aria-label={t("workflows.reload")}
               title={t("workflows.reload")}
               className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-ink-tertiary/20 bg-surface-base text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-primary dark:bg-surface-raised dark:hover:bg-surface-overlay"
@@ -123,7 +161,11 @@ export function VarianceReviewPage() {
       </header>
 
       {hasAccess && user ? (
-        <VarianceQueue key={user.id} userId={user.id} confirm={Boolean(confirm)} />
+        <VarianceQueue
+          key={user.id}
+          userId={user.id}
+          confirm={Boolean(confirm)}
+        />
       ) : (
         <section className="record-card p-6">
           <div className="flex items-start gap-3">
@@ -145,7 +187,13 @@ export function VarianceReviewPage() {
   );
 }
 
-function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }) {
+function VarianceQueue({
+  userId,
+  confirm,
+}: {
+  userId: string;
+  confirm: boolean;
+}) {
   const { t } = useTranslation();
   const text = useWorkflowText();
   const cache = useQueryClient();
@@ -165,20 +213,26 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
       });
       return {
         items: pageItems<CorrectionOperation>(data).filter(
-          (row) => !row.boundCorrectionId && !row.outputs.some((output) => output.originalLotId),
+          (row) =>
+            !row.boundCorrectionId &&
+            !row.outputs.some((output) => output.originalLotId),
         ),
-        hasMore: !Array.isArray(data) && Boolean((data as ApiPage<CorrectionOperation>).hasMore),
+        hasMore:
+          !Array.isArray(data) &&
+          Boolean((data as ApiPage<CorrectionOperation>).hasMore),
       };
     },
   });
   const detail = useQuery({
     queryKey: [...key, "detail", id],
-    queryFn: async () => (await ledgerEndpoints.getOperation(id)) as CorrectionOperation,
+    queryFn: async () =>
+      (await ledgerEndpoints.getOperation(id)) as CorrectionOperation,
     enabled: Boolean(id),
   });
   const lookup = useQuery({
     queryKey: [...key, "lookup"],
-    queryFn: async () => (await ledgerEndpoints.getLookups()) as SetupApiResponse,
+    queryFn: async () =>
+      (await ledgerEndpoints.getLookups()) as SetupApiResponse,
   });
   const policySetup = useQuery({
     queryKey: [...key, "setup-policies"],
@@ -192,27 +246,39 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
   });
   const effectivePolicies = policySetup.data?.policies ?? lookup.data?.policies;
   const facility = (facilityId: string) =>
-    lookup.data?.facilities?.find((row) => row.id === facilityId)?.name ?? facilityId;
+    lookup.data?.facilities?.find((row) => row.id === facilityId)?.name ??
+    facilityId;
 
   const items = queue.data?.items ?? [];
   const q = searchQuery.trim().toLowerCase();
   const filteredItems = q
     ? items.filter((row) => {
-        const outputLabel = row.outputs.map((line) => line.code || line.stage).join(" ");
+        const outputLabel = row.outputs
+          .map((line) => line.code || line.stage)
+          .join(" ");
         return `${outputLabel} ${row.kind} ${facility(row.facilityId)} ${row.varianceKg ?? "0"}`
           .toLowerCase()
           .includes(q);
       })
     : items;
 
-  const nonzeroCount = items.filter((row) => hasNonZeroVariance(row.varianceKg)).length;
-  const confirmedCount = items.filter((row) => row.confirmedVersion === row.version).length;
+  const nonzeroCount = items.filter((row) =>
+    hasNonZeroVariance(row.varianceKg),
+  ).length;
+  const confirmedCount = items.filter(
+    (row) => row.confirmedVersion === row.version,
+  ).length;
 
   return (
     <div className="space-y-6">
       {message && (
         <div role="status" className="record-success">
-          <CheckCircle size={18} weight="fill" className="shrink-0" aria-hidden="true" />
+          <CheckCircle
+            size={18}
+            weight="fill"
+            className="shrink-0"
+            aria-hidden="true"
+          />
           <span>{message}</span>
         </div>
       )}
@@ -224,13 +290,25 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
             <span className="text-xs font-medium">
               {text("Bản nháp trong trang", "Drafts on this page")}
             </span>
-            <Scales size={16} className="text-accent-primary" aria-hidden="true" />
+            <Scales
+              size={16}
+              className="text-accent-primary"
+              aria-hidden="true"
+            />
           </div>
-          <div className="font-display text-2xl font-bold text-ink-primary">{items.length}</div>
+          <div className="font-display text-2xl font-bold text-ink-primary">
+            {items.length}
+          </div>
           <p className="text-[11px] text-ink-tertiary">
             {confirm
-              ? text("Hàng đợi xác nhận chênh lệch", "Variance confirmation queue")
-              : text("Phiếu chế biến trạng thái nháp", "Draft processing operations")}
+              ? text(
+                  "Hàng đợi xác nhận chênh lệch",
+                  "Variance confirmation queue",
+                )
+              : text(
+                  "Phiếu chế biến trạng thái nháp",
+                  "Draft processing operations",
+                )}
           </p>
         </div>
 
@@ -239,11 +317,20 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
             <span className="text-xs font-medium">
               {text("Có chênh lệch khối lượng", "With mass variance")}
             </span>
-            <WarningCircle size={16} className="text-accent-warning" aria-hidden="true" />
+            <WarningCircle
+              size={16}
+              className="text-accent-warning"
+              aria-hidden="true"
+            />
           </div>
-          <div className="font-display text-2xl font-bold text-ink-primary">{nonzeroCount}</div>
+          <div className="font-display text-2xl font-bold text-ink-primary">
+            {nonzeroCount}
+          </div>
           <p className="text-[11px] text-ink-tertiary">
-            {text("Yêu cầu Quản lý xác minh & đính kèm chứng cứ", "Requires manager approval & evidence")}
+            {text(
+              "Yêu cầu Quản lý xác minh & đính kèm chứng cứ",
+              "Requires manager approval & evidence",
+            )}
           </p>
         </div>
 
@@ -252,11 +339,20 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
             <span className="text-xs font-medium">
               {text("Đã xác nhận chênh lệch", "Variance confirmed")}
             </span>
-            <CheckCircle size={16} className="text-accent-primary" aria-hidden="true" />
+            <CheckCircle
+              size={16}
+              className="text-accent-primary"
+              aria-hidden="true"
+            />
           </div>
-          <div className="font-display text-2xl font-bold text-ink-primary">{confirmedCount}</div>
+          <div className="font-display text-2xl font-bold text-ink-primary">
+            {confirmedCount}
+          </div>
           <p className="text-[11px] text-ink-tertiary">
-            {text("Sẵn sàng để kiểm tra điều kiện chốt sổ cái", "Ready for operator commit review")}
+            {text(
+              "Sẵn sàng để kiểm tra điều kiện chốt sổ cái",
+              "Ready for operator commit review",
+            )}
           </p>
         </div>
       </div>
@@ -272,12 +368,23 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-display text-base font-bold text-ink-primary">
-                    {t(confirm ? "workflows.variance.queue" : "workflows.variance.drafts")}
+                    {t(
+                      confirm
+                        ? "workflows.variance.queue"
+                        : "workflows.variance.drafts",
+                    )}
                   </h2>
-                  <StatusBadge status="ACTIVE" size="sm" label={`${filteredItems.length}`} />
+                  <StatusBadge
+                    status="ACTIVE"
+                    size="sm"
+                    label={`${filteredItems.length}`}
+                  />
                 </div>
                 <p className="mt-0.5 text-xs text-ink-secondary">
-                  {text("Chọn bản nháp để xem chi tiết đầu vào/ra.", "Select a draft to inspect inputs & outputs.")}
+                  {text(
+                    "Chọn bản nháp để xem chi tiết đầu vào/ra.",
+                    "Select a draft to inspect inputs & outputs.",
+                  )}
                 </p>
               </div>
             </div>
@@ -294,8 +401,14 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                aria-label={text("Tìm bản nháp chênh lệch", "Search variance drafts")}
-                placeholder={text("Tìm mã lô, công đoạn, cơ sở...", "Search lot code, kind, facility...")}
+                aria-label={text(
+                  "Tìm bản nháp chênh lệch",
+                  "Search variance drafts",
+                )}
+                placeholder={text(
+                  "Tìm mã lô, công đoạn, cơ sở...",
+                  "Search lot code, kind, facility...",
+                )}
                 className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-9 ps-10 text-xs text-ink-primary placeholder:text-ink-tertiary dark:bg-surface-raised"
               />
               {searchQuery && (
@@ -315,8 +428,13 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
                 role="alert"
                 className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3 text-xs text-accent-danger"
               >
-                <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
-                <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+                <WarningCircle
+                  size={18}
+                  weight="fill"
+                  className="mt-0.5 shrink-0"
+                  aria-hidden="true"
+                />
+                <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
                   <Feedback error={queue.error ?? lookup.error} />
                 </div>
               </div>
@@ -324,7 +442,12 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
 
             {queue.isPending ? (
               <div className="flex justify-center py-10">
-                <GrainLoader label={text("Đang tải hàng đợi chênh lệch...", "Loading variance queue...")} />
+                <GrainLoader
+                  label={text(
+                    "Đang tải hàng đợi chênh lệch...",
+                    "Loading variance queue...",
+                  )}
+                />
               </div>
             ) : filteredItems.length > 0 ? (
               <ul className="space-y-2.5">
@@ -349,16 +472,30 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2">
                           <span className="font-mono text-xs font-bold text-ink-primary [overflow-wrap:anywhere]">
-                            {row.outputs.map((line) => line.code || line.stage).join(", ") || row.kind}
+                            {row.outputs
+                              .map((line) => line.code || line.stage)
+                              .join(", ") || row.kind}
                           </span>
                           <StatusBadge
-                            status={isConfirmed ? "COMPLIANT" : nonzero ? "HOLD" : "STALE"}
+                            status={
+                              isConfirmed
+                                ? "COMPLIANT"
+                                : nonzero
+                                  ? "HOLD"
+                                  : "STALE"
+                            }
                             size="sm"
-                            label={t(isConfirmed ? "workflows.variance.confirmed" : "workflows.variance.draft")}
+                            label={t(
+                              isConfirmed
+                                ? "workflows.variance.confirmed"
+                                : "workflows.variance.draft",
+                            )}
                           />
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-secondary">
-                          <span className="truncate">{facility(row.facilityId)}</span>
+                          <span className="truncate">
+                            {facility(row.facilityId)}
+                          </span>
                           <span
                             className={`rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${
                               nonzero
@@ -376,13 +513,19 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
               </ul>
             ) : (
               <div className="record-empty py-8">
-                <span aria-hidden="true" className="text-ink-tertiary opacity-60">
+                <span
+                  aria-hidden="true"
+                  className="text-ink-tertiary opacity-60"
+                >
                   <Scales size={30} />
                 </span>
                 <p className="font-semibold text-ink-primary">
                   {items.length === 0
                     ? t("workflows.empty")
-                    : text("Không tìm thấy bản nháp phù hợp.", "No matching drafts.")}
+                    : text(
+                        "Không tìm thấy bản nháp phù hợp.",
+                        "No matching drafts.",
+                      )}
                 </p>
                 {items.length > 0 && searchQuery && (
                   <button
@@ -426,7 +569,11 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
               <ArrowsClockwise
                 size={13}
                 aria-hidden="true"
-                className={queue.isFetching ? "motion-safe:animate-spin text-accent-primary" : undefined}
+                className={
+                  queue.isFetching
+                    ? "motion-safe:animate-spin text-accent-primary"
+                    : undefined
+                }
               />
               <span>{t("workflows.reload")}</span>
             </button>
@@ -453,7 +600,11 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
             </div>
             {detail.data && (
               <StatusBadge
-                status={detail.data.confirmedVersion === detail.data.version ? "COMPLIANT" : "IN_PROGRESS"}
+                status={
+                  detail.data.confirmedVersion === detail.data.version
+                    ? "COMPLIANT"
+                    : "IN_PROGRESS"
+                }
                 size="sm"
                 label={detail.data.kind}
               />
@@ -463,7 +614,10 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
           <div className="p-4 sm:p-6">
             {!id ? (
               <div className="record-empty py-12">
-                <span aria-hidden="true" className="text-ink-tertiary opacity-60">
+                <span
+                  aria-hidden="true"
+                  className="text-ink-tertiary opacity-60"
+                >
                   <Scales size={34} />
                 </span>
                 <p className="font-semibold text-ink-primary">
@@ -483,8 +637,13 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
                     role="alert"
                     className="mb-4 flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
                   >
-                    <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
-                    <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+                    <WarningCircle
+                      size={18}
+                      weight="fill"
+                      className="mt-0.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
                       <Feedback error={detail.error} />
                     </div>
                   </div>
@@ -492,7 +651,12 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
 
                 {detail.isPending ? (
                   <div className="flex justify-center py-12">
-                    <GrainLoader label={text("Đang tải chi tiết công đoạn...", "Loading operation details...")} />
+                    <GrainLoader
+                      label={text(
+                        "Đang tải chi tiết công đoạn...",
+                        "Loading operation details...",
+                      )}
+                    />
                   </div>
                 ) : (
                   detail.data && (
@@ -503,7 +667,9 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
                       loading={detail.isFetching}
                       lookup={lookup.data}
                       policies={effectivePolicies}
-                      onRefresh={() => cache.invalidateQueries({ queryKey: key })}
+                      onRefresh={() =>
+                        cache.invalidateQueries({ queryKey: key })
+                      }
                       onSaved={async (toleranceBlocked) => {
                         setMessage(
                           confirm
@@ -516,7 +682,12 @@ function VarianceQueue({ userId, confirm }: { userId: string; confirm: boolean }
                             : t("workflows.variance.committed"),
                         );
                         setId("");
-                        await cache.invalidateQueries({ queryKey: key });
+                        await Promise.all([
+                          cache.invalidateQueries({ queryKey: key }),
+                          cache.invalidateQueries({
+                            queryKey: ["export-assessment"],
+                          }),
+                        ]);
                       }}
                     />
                   )
@@ -555,11 +726,15 @@ function VarianceDetail({
   const current = operation.confirmedVersion === operation.version;
   const nonzero = hasNonZeroVariance(operation.varianceKg);
   const toleranceCheck = evaluatePolicyTolerance(operation, policies);
-  const toleranceBlocked = toleranceCheck.policyKnown && (toleranceCheck.exceedsTolerance || toleranceCheck.missingPolicy);
+  const toleranceBlocked =
+    toleranceCheck.policyKnown &&
+    (toleranceCheck.exceedsTolerance || toleranceCheck.missingPolicy);
   const valid =
     operation.status === "DRAFT" &&
     !operation.boundCorrectionId &&
-    (confirm ? nonzero && !current : (!nonzero || current) && !toleranceBlocked);
+    (confirm
+      ? nonzero && !current
+      : (!nonzero || current) && !toleranceBlocked);
   const mutation = useMutation({
     mutationFn: () =>
       confirm
@@ -589,13 +764,16 @@ function VarianceDetail({
     }
   }
 
-  const location = (id: string) => lookup?.locations?.find((row) => row.id === id)?.name ?? id;
+  const location = (id: string) =>
+    lookup?.locations?.find((row) => row.id === id)?.name ?? id;
 
   return (
     <div className="space-y-5">
       <dl className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/50 p-3.5 dark:bg-surface-overlay/30">
-          <dt className="text-xs font-medium text-ink-secondary">{t("workflows.variance.mass")}</dt>
+          <dt className="text-xs font-medium text-ink-secondary">
+            {t("workflows.variance.mass")}
+          </dt>
           <dd className="mt-1 font-display text-xl font-bold text-ink-primary">
             <span className="font-mono">{operation.varianceKg ?? "—"}</span>{" "}
             <span className="text-xs font-semibold text-ink-secondary">kg</span>
@@ -603,19 +781,25 @@ function VarianceDetail({
           {toleranceCheck.policyKnown && !toleranceCheck.missingPolicy && (
             <p className="mt-1 text-[11px] text-ink-secondary">
               {text("Dung sai chính sách:", "Policy tolerance:")}{" "}
-              <span className="font-mono font-semibold">{toleranceCheck.allowedKg} kg</span>{" "}
+              <span className="font-mono font-semibold">
+                {toleranceCheck.allowedKg} kg
+              </span>{" "}
               ({toleranceCheck.tolerancePercent}%)
             </p>
           )}
         </div>
         <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/50 p-3.5 dark:bg-surface-overlay/30">
-          <dt className="text-xs font-medium text-ink-secondary">{t("workflows.variance.loss")}</dt>
+          <dt className="text-xs font-medium text-ink-secondary">
+            {t("workflows.variance.loss")}
+          </dt>
           <dd className="mt-1 font-mono text-base font-bold text-ink-primary">
             {operation.declaredLossKg} kg
           </dd>
         </div>
         <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/50 p-3.5 dark:bg-surface-overlay/30">
-          <dt className="text-xs font-medium text-ink-secondary">{t("receivingThreshold.revision")}</dt>
+          <dt className="text-xs font-medium text-ink-secondary">
+            {t("receivingThreshold.revision")}
+          </dt>
           <dd className="mt-1 break-all font-mono text-xs font-semibold text-ink-primary">
             {operation.version}
           </dd>
@@ -626,7 +810,11 @@ function VarianceDetail({
         <section className="space-y-2.5 rounded-xl border border-ink-tertiary/20 bg-surface-raised/35 p-4 dark:bg-surface-overlay/25">
           <div className="flex items-center justify-between gap-2">
             <h3 className="flex items-center gap-1.5 font-display text-sm font-bold text-ink-primary">
-              <ArrowDownLeft size={15} className="text-accent-primary" aria-hidden="true" />
+              <ArrowDownLeft
+                size={15}
+                className="text-accent-primary"
+                aria-hidden="true"
+              />
               <span>{t("workflows.variance.inputs")}</span>
             </h3>
             <span className="rounded-full bg-surface-base px-2 py-0.5 font-mono text-[11px] font-semibold text-ink-secondary dark:bg-surface-raised">
@@ -639,10 +827,13 @@ function VarianceDetail({
                 className="rounded-lg border border-ink-tertiary/15 bg-surface-base px-3 py-2 break-all dark:bg-surface-raised"
                 key={`${row.lotId}:${row.locationId}`}
               >
-                <span className="font-mono font-bold text-ink-primary">{row.quantityKg} kg</span>
+                <span className="font-mono font-bold text-ink-primary">
+                  {row.quantityKg} kg
+                </span>
                 <span className="text-ink-secondary">
                   {" "}
-                  · {location(row.locationId)} · <span className="font-mono">{row.lotId}</span>
+                  · {location(row.locationId)} ·{" "}
+                  <span className="font-mono">{row.lotId}</span>
                 </span>
               </li>
             ))}
@@ -652,7 +843,11 @@ function VarianceDetail({
         <section className="space-y-2.5 rounded-xl border border-ink-tertiary/20 bg-surface-raised/35 p-4 dark:bg-surface-overlay/25">
           <div className="flex items-center justify-between gap-2">
             <h3 className="flex items-center gap-1.5 font-display text-sm font-bold text-ink-primary">
-              <ArrowUpRight size={15} className="text-accent-primary" aria-hidden="true" />
+              <ArrowUpRight
+                size={15}
+                className="text-accent-primary"
+                aria-hidden="true"
+              />
               <span>{t("workflows.variance.outputs")}</span>
             </h3>
             <span className="rounded-full bg-surface-base px-2 py-0.5 font-mono text-[11px] font-semibold text-ink-secondary dark:bg-surface-raised">
@@ -665,11 +860,16 @@ function VarianceDetail({
                 className="rounded-lg border border-ink-tertiary/15 bg-surface-base px-3 py-2 break-all dark:bg-surface-raised"
                 key={row.id}
               >
-                <span className="font-mono font-bold text-accent-primary">{row.code ?? row.stage}</span>
+                <span className="font-mono font-bold text-accent-primary">
+                  {row.code ?? row.stage}
+                </span>
                 <span className="text-ink-secondary">
                   {" "}
-                  · <span className="font-mono font-semibold text-ink-primary">{row.quantityKg} kg</span> ·{" "}
-                  {location(row.locationId)}
+                  ·{" "}
+                  <span className="font-mono font-semibold text-ink-primary">
+                    {row.quantityKg} kg
+                  </span>{" "}
+                  · {location(row.locationId)}
                 </span>
               </li>
             ))}
@@ -678,8 +878,16 @@ function VarianceDetail({
       </div>
 
       {toleranceBlocked && (
-        <div role="alert" className="flex items-start gap-2.5 rounded-xl border border-accent-warning/30 bg-functional-stale-bg p-3.5 text-xs text-accent-warning">
-          <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-xl border border-accent-warning/30 bg-functional-stale-bg p-3.5 text-xs text-accent-warning"
+        >
+          <WarningCircle
+            size={18}
+            weight="fill"
+            className="mt-0.5 shrink-0"
+            aria-hidden="true"
+          />
           <span>
             {toleranceCheck.missingPolicy
               ? text(
@@ -701,7 +909,11 @@ function VarianceDetail({
                 "Bản nháp hiện chưa đạt điều kiện dung sai chính sách để chốt sổ cái.",
                 "This draft does not currently meet policy tolerance requirements for ledger posting.",
               )
-            : t(current ? "workflows.variance.confirmed" : "workflows.variance.wait")}
+            : t(
+                current
+                  ? "workflows.variance.confirmed"
+                  : "workflows.variance.wait",
+              )}
         </div>
       ) : (
         <form
@@ -748,7 +960,13 @@ function VarianceDetail({
               onChange={(event) => setReviewed(event.target.checked)}
               className="mt-0.5 size-4 shrink-0 accent-accent-primary"
             />
-            <span>{t(confirm ? "workflows.variance.reviewed" : "workflows.variance.commitCheck")}</span>
+            <span>
+              {t(
+                confirm
+                  ? "workflows.variance.reviewed"
+                  : "workflows.variance.commitCheck",
+              )}
+            </span>
           </label>
 
           <div className="record-form-footer items-center">
@@ -762,18 +980,29 @@ function VarianceDetail({
                   />
                 ) : (
                   <span className="text-xs text-ink-tertiary">
-                    {text("Tải lên tệp chứng cứ trước khi xác nhận", "Upload evidence before confirming")}
+                    {text(
+                      "Tải lên tệp chứng cứ trước khi xác nhận",
+                      "Upload evidence before confirming",
+                    )}
                   </span>
                 )}
               </div>
             )}
             <button
               type="submit"
-              disabled={loading || mutation.isPending || (confirm && !evidenceId)}
+              disabled={
+                loading || mutation.isPending || (confirm && !evidenceId)
+              }
               className="record-button record-primary rounded-full px-6"
             >
               <CheckCircle size={16} weight="bold" aria-hidden="true" />
-              <span>{t(confirm ? "workflows.variance.confirm" : "workflows.variance.commit")}</span>
+              <span>
+                {t(
+                  confirm
+                    ? "workflows.variance.confirm"
+                    : "workflows.variance.commit",
+                )}
+              </span>
             </button>
           </div>
         </form>
@@ -781,7 +1010,10 @@ function VarianceDetail({
 
       {mutation.isPending && (
         <div className="flex justify-center py-2">
-          <GrainLoader size="sm" label={text("Đang gửi xác nhận...", "Submitting confirmation...")} />
+          <GrainLoader
+            size="sm"
+            label={text("Đang gửi xác nhận...", "Submitting confirmation...")}
+          />
         </div>
       )}
 
@@ -790,8 +1022,13 @@ function VarianceDetail({
           role="alert"
           className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
         >
-          <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
-          <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+          <WarningCircle
+            size={18}
+            weight="fill"
+            className="mt-0.5 shrink-0"
+            aria-hidden="true"
+          />
+          <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
             <Feedback error={mutation.error} />
           </div>
         </div>

@@ -1,10 +1,12 @@
 import { ExportActionLink as Link } from "../components/ExportActionLink";
 import { ExportActionProvider } from "../components/ExportActionProvider";
-import { useState, type FormEvent } from "react";
+import { useId, useMemo, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  ArrowsClockwise,
   CheckCircle,
   Package,
   Scales,
@@ -14,6 +16,8 @@ import {
 import { z } from "zod";
 import { planningEndpoints, type BlendPlanDecision } from "@/api/planning";
 import { exportEndpoints } from "@/api/exports";
+import { catalogsEndpoints } from "@/api/catalogs";
+import { collectPages } from "@/api/query";
 import { Decimal } from "@/shared/utils/decimalMass";
 import { useAuthStore } from "@/app/store/authStore";
 import { Modal } from "@/shared/ui/Modal";
@@ -22,6 +26,27 @@ import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { useExportCommand } from "../hooks/useExportCommand";
 import { ContainerCommandFeedback } from "../components/ContainerCommandFeedback";
+import { useExportDialogHeaderSlot } from "../model/exportActions";
+import {
+  assessmentStatusLabel,
+  blendCodeLabel,
+  blendFindingHint,
+  findingBadgeStatus,
+  formatCatalogDisplay,
+  formatFindingActual,
+  formatFindingLimit,
+  formatFindingTitle,
+  formatResidueBound,
+  freshnessReasonLabel,
+  isQualityFindingCode,
+  isResidueFindingCode,
+  productIdentityLabel,
+  reservationStatusLabel,
+  selectionModeLabel,
+  trimDecimalText,
+  varietyStatusLabel,
+  type NamedCatalogEntry,
+} from "../model/blendCodeLabels";
 import { massLabel } from "../model/exportPresentation";
 import { blendPlanRequestPath, exportPaths } from "../paths";
 import {
@@ -35,18 +60,40 @@ import {
 
 const assessmentSchema = z.object({
   assessmentStatus: z.string(),
+  outcome: z.string().nullable().optional(),
+  predictedOutputKg: z.string().nullable().optional(),
+  quantityStepKg: z.string().nullable().optional(),
+  requiredRiceVarietyId: z.string().nullable().optional(),
+  requiredRiceVarietyName: z.string().nullable().optional(),
   selection: z
     .object({
+      mode: z.string().nullable().optional(),
+      outcome: z.string().nullable().optional(),
+      selectedMassKg: z.string().nullable().optional(),
+      remainingMassKg: z.string().nullable().optional(),
       allocations: z.array(
         z.object({
           lotId: z.string(),
           lotCode: z.string().optional(),
           locationId: z.string().nullable(),
+          locationName: z.string().nullable().optional(),
           quantityKg: z.string(),
         }),
       ),
     })
     .nullable()
+    .optional(),
+  varietyExclusions: z
+    .array(
+      z.object({
+        code: z.string(),
+        lotId: z.string(),
+        lotCode: z.string(),
+        riceVariety: z.string().nullable().optional(),
+        riceVarietyId: z.string().nullable().optional(),
+        varietyStatus: z.string().nullable().optional(),
+      }),
+    )
     .optional(),
   assessmentFindings: z
     .array(
@@ -56,8 +103,84 @@ const assessmentSchema = z.object({
         actual: z.string().nullable(),
         limit: z.string().nullable(),
         unit: z.string().nullable(),
+        reference: z.string().nullable().optional(),
+        substanceName: z.string().nullable().optional(),
+        substanceCode: z.string().nullable().optional(),
+        attributeName: z.string().nullable().optional(),
+        attributeCode: z.string().nullable().optional(),
       }),
     )
+    .optional(),
+  evidence: z
+    .object({
+      applicableMrl: z
+        .object({
+          status: z.string().nullable().optional(),
+          versionNo: z.number().nullable().optional(),
+          sourceRef: z.string().nullable().optional(),
+          limits: z
+            .array(
+              z.object({
+                substanceId: z.string(),
+                limitValue: z.union([z.number(), z.string()]),
+                unit: z.string().nullable().optional(),
+              }),
+            )
+            .optional(),
+        })
+        .nullable()
+        .optional(),
+      assessmentPolicy: z
+        .object({
+          versionNo: z.number().nullable().optional(),
+          mrlMarginFraction: z
+            .union([z.number(), z.string()])
+            .nullable()
+            .optional(),
+          residueBasis: z.string().nullable().optional(),
+          requiredSubstanceIds: z.array(z.string()).optional(),
+        })
+        .nullable()
+        .optional(),
+      residueBounds: z
+        .array(
+          z.object({
+            substanceId: z.string(),
+            status: z.string(),
+            lower: z.string().nullable().optional(),
+            upper: z.string().nullable().optional(),
+            unit: z.string().nullable().optional(),
+            profileCode: z.string().nullable().optional(),
+            productStage: z.string().nullable().optional(),
+            productIdentity: z.string().nullable().optional(),
+            reasons: z.array(z.string()).optional(),
+            provenance: z
+              .array(
+                z.object({
+                  kind: z.string().nullable().optional(),
+                  originalNumericValue: z.string().nullable().optional(),
+                  originalAbsoluteUncertainty: z.string().nullable().optional(),
+                  originalUnit: z.string().nullable().optional(),
+                }),
+              )
+              .optional(),
+          }),
+        )
+        .nullable()
+        .optional(),
+      qualityObservations: z
+        .array(
+          z.object({
+            lotId: z.string(),
+            attributeId: z.string(),
+            value: z.union([z.number(), z.string()]),
+            unit: z.string().nullable().optional(),
+          }),
+        )
+        .nullable()
+        .optional(),
+    })
+    .nullable()
     .optional(),
 });
 type DecisionCommand = {
@@ -84,6 +207,8 @@ export function BlendPlanReviewContent({
   embedded?: boolean;
 }) {
   const text = useWorkflowText();
+  const findingsId = useId();
+  const headerSlot = useExportDialogHeaderSlot();
   const locale = text("vi", "en");
   const cache = useQueryClient();
   const user = useAuthStore((s) => s.user);
@@ -112,6 +237,101 @@ export function BlendPlanReviewContent({
   });
   const parsed = assessmentSchema.safeParse(proposal.data?.assessment);
   const assessment = parsed.success ? parsed.data : undefined;
+
+  const {
+    findingSubstances,
+    findingAttributes,
+    needsSubstances,
+    needsAttributes,
+  } = useMemo(() => {
+    const sub: Record<string, NamedCatalogEntry> = {};
+    const attr: Record<string, NamedCatalogEntry> = {};
+    for (const f of assessment?.assessmentFindings ?? []) {
+      if (
+        f.reference &&
+        isResidueFindingCode(f.code) &&
+        (f.substanceName || f.substanceCode)
+      ) {
+        sub[f.reference] = { name: f.substanceName, code: f.substanceCode };
+      }
+      if (
+        f.reference &&
+        isQualityFindingCode(f.code) &&
+        (f.attributeName || f.attributeCode)
+      ) {
+        attr[f.reference] = { name: f.attributeName, code: f.attributeCode };
+      }
+    }
+    const missingSub =
+      (assessment?.evidence?.residueBounds?.some((b) => !sub[b.substanceId]) ??
+        false) ||
+      (assessment?.assessmentFindings?.some(
+        (f) => isResidueFindingCode(f.code) && f.reference && !sub[f.reference],
+      ) ??
+        false);
+    const missingAttr =
+      assessment?.assessmentFindings?.some(
+        (f) =>
+          isQualityFindingCode(f.code) && f.reference && !attr[f.reference],
+      ) ?? false;
+    return {
+      findingSubstances: sub,
+      findingAttributes: attr,
+      needsSubstances: missingSub,
+      needsAttributes: missingAttr,
+    };
+  }, [assessment]);
+
+  const substancesQuery = useQuery({
+    queryKey: ["catalog-active-substances"],
+    queryFn: () => collectPages(catalogsEndpoints.getActiveSubstances),
+    enabled: needsSubstances,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+
+  const attributesQuery = useQuery({
+    queryKey: ["catalog-quality-attributes"],
+    queryFn: () => collectPages(catalogsEndpoints.getQualityAttributes),
+    enabled: needsAttributes,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+
+  const substanceMap = useMemo(() => {
+    const map: Record<string, NamedCatalogEntry> = { ...findingSubstances };
+    for (const s of substancesQuery.data ?? []) {
+      map[s.id] = { name: s.name, code: s.code };
+    }
+    return map;
+  }, [findingSubstances, substancesQuery.data]);
+
+  const attributeMap = useMemo(() => {
+    const map: Record<string, NamedCatalogEntry> = { ...findingAttributes };
+    for (const a of attributesQuery.data ?? []) {
+      map[a.id] = { name: a.name, code: a.code };
+    }
+    return map;
+  }, [findingAttributes, attributesQuery.data]);
+
+  const allocationByLot = useMemo(() => {
+    const lots = new Map<
+      string,
+      { lotCode?: string; locationName?: string | null }
+    >();
+    const locations = new Map<string, string>();
+    for (const line of assessment?.selection?.allocations ?? []) {
+      lots.set(line.lotId, {
+        lotCode: line.lotCode,
+        locationName: line.locationName,
+      });
+      if (line.locationId && line.locationName) {
+        locations.set(line.locationId, line.locationName);
+      }
+    }
+    return { lots, locations };
+  }, [assessment?.selection?.allocations]);
+
   const [confirmation, setConfirmation] = useState<DecisionCommand | null>(
     null,
   );
@@ -121,7 +341,9 @@ export function BlendPlanReviewContent({
       plan.refetch(),
       proposal.isEnabled ? proposal.refetch() : Promise.resolve(),
       decision.isEnabled ? decision.refetch() : Promise.resolve(),
-      containerResource.isEnabled ? containerResource.refetch() : Promise.resolve(),
+      containerResource.isEnabled
+        ? containerResource.refetch()
+        : Promise.resolve(),
     ]);
   };
   const command = useExportCommand(
@@ -236,6 +458,21 @@ export function BlendPlanReviewContent({
         : current?.status === "REVOKED"
           ? text("Đã thu hồi", "Revoked")
           : text("Chờ quyết định", "Pending decision");
+  const recheckButton = (
+    <button
+      type="button"
+      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border py-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:min-h-12 border-ink-tertiary/25 bg-surface-base text-ink-secondary hover:bg-surface-raised hover:text-ink-primary px-4"
+      disabled={busy}
+      onClick={() => void refresh()}
+    >
+      <ArrowsClockwise
+        size={16}
+        aria-hidden="true"
+        className={busy ? "motion-safe:animate-spin" : ""}
+      />
+      <span>{text("Kiểm tra lại đề xuất", "Recheck proposal")}</span>
+    </button>
+  );
   return (
     <div
       className={`text-ink-primary [container:workspace/inline-size] space-y-6${embedded ? "" : " pb-12"}`}
@@ -248,9 +485,9 @@ export function BlendPlanReviewContent({
             "Đối chiếu đánh giá, quyết định hiện tại và khối lượng bảo lưu của đúng phiên bản đề xuất.",
             "Inspect the assessment, current decision and stock reservation for this proposal version.",
           )}
-          refresh={() => void refresh()}
-          refreshing={busy}
+          actions={!embedded ? recheckButton : undefined}
         />
+
         <ExportWorkspaceNav view="plans" params={context} />
         <Link
           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border py-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:min-h-12 border-ink-tertiary/25 bg-surface-base text-ink-secondary hover:bg-surface-raised hover:text-ink-primary px-4"
@@ -260,18 +497,12 @@ export function BlendPlanReviewContent({
           {text("Về danh sách phương án", "Back to plans")}
         </Link>
       </div>
-      {embedded && (
-        <div className="flex justify-end">
-          <button
-            type="button"
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border py-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:min-h-12 border-ink-tertiary/25 bg-surface-base text-ink-secondary hover:bg-surface-raised hover:text-ink-primary px-4"
-            disabled={busy}
-            onClick={() => void refresh()}
-          >
-            {text("Kiểm tra lại đề xuất", "Recheck proposal")}
-          </button>
-        </div>
-      )}
+      {embedded &&
+        (headerSlot ? (
+          createPortal(recheckButton, headerSlot)
+        ) : (
+          <div className="flex justify-end">{recheckButton}</div>
+        ))}
       <Feedback error={plan.error ?? proposal.error ?? decision.error} />
       {plan.isPending ? (
         <ExportEmpty
@@ -283,7 +514,11 @@ export function BlendPlanReviewContent({
           <>
             <ExportSection
               title={`${text("Phương án", "Plan")} v${plan.data.versionNo}`}
-              description={plan.data.targetProductIdentity ?? undefined}
+              description={
+                plan.data.targetProductIdentity
+                  ? productIdentityLabel(plan.data.targetProductIdentity, text)
+                  : undefined
+              }
               actions={
                 <Link
                   className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border py-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:min-h-12 border-ink-tertiary/25 bg-surface-base text-ink-secondary hover:bg-surface-raised hover:text-ink-primary px-4"
@@ -345,7 +580,9 @@ export function BlendPlanReviewContent({
                         "Chỉ phê duyệt sau khi nhu cầu, tồn kho và bằng chứng đã được kiểm tra còn hiệu lực.",
                         "Approval requires current demand, stock and evidence.",
                       )}{" "}
-                  {proposal.data.freshnessReasons.join(" · ")}
+                  {proposal.data.freshnessReasons
+                    .map((r) => freshnessReasonLabel(r, text))
+                    .join(" · ")}
                 </p>
               )}
             </ExportSection>
@@ -363,13 +600,45 @@ export function BlendPlanReviewContent({
                 )}
                 description={
                   assessment
-                    ? `${text("Kết quả đánh giá", "Assessment result")}: ${assessment.assessmentStatus}`
+                    ? `${text("Kết quả đánh giá", "Assessment result")}: ${assessmentStatusLabel(assessment.assessmentStatus, text)}`
                     : text(
                         "Chưa có dữ liệu đánh giá có thể hiển thị.",
                         "No displayable assessment data.",
                       )
                 }
               >
+                {assessment &&
+                  (assessment.selection?.mode ||
+                    assessment.requiredRiceVarietyName ||
+                    assessment.predictedOutputKg) && (
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      {assessment.selection?.mode && (
+                        <span className="rounded-full border border-ink-tertiary/20 bg-surface-raised px-3 py-1 font-medium text-ink-secondary">
+                          {text("Phương thức", "Method")}:{" "}
+                          <strong className="text-ink-primary">
+                            {selectionModeLabel(
+                              assessment.selection.mode,
+                              text,
+                            )}
+                          </strong>
+                        </span>
+                      )}
+                      {assessment.requiredRiceVarietyName && (
+                        <span className="rounded-full border border-accent-primary/30 bg-accent-primary/10 px-3 py-1 font-semibold text-accent-primary">
+                          {text("Giống yêu cầu", "Required variety")}:{" "}
+                          {assessment.requiredRiceVarietyName}
+                        </span>
+                      )}
+                      {assessment.predictedOutputKg && (
+                        <span className="rounded-full border border-ink-tertiary/20 bg-surface-raised px-3 py-1 font-mono text-ink-secondary">
+                          {text("Đầu ra dự kiến", "Predicted output")}:{" "}
+                          <strong className="text-ink-primary">
+                            {massLabel(assessment.predictedOutputKg, locale)} kg
+                          </strong>
+                        </span>
+                      )}
+                    </div>
+                  )}
                 {assessment?.selection?.allocations.length ? (
                   <ExportTable
                     caption={text(
@@ -387,8 +656,8 @@ export function BlendPlanReviewContent({
                         <th scope="row" className="font-mono">
                           {line.lotCode ?? line.lotId}
                         </th>
-                        <td className="break-all font-mono">
-                          {line.locationId ?? "—"}
+                        <td className="break-words">
+                          {line.locationName ?? line.locationId ?? "—"}
                         </td>
                         <td className="font-mono">
                           {massLabel(line.quantityKg, locale)}
@@ -405,22 +674,224 @@ export function BlendPlanReviewContent({
                   </p>
                 )}
                 {assessment?.assessmentFindings?.length ? (
-                  <ul className="space-y-2 text-xs">
-                    {assessment.assessmentFindings.map((finding, index) => (
-                      <li
-                        key={index}
-                        className="flex flex-wrap justify-between gap-2 rounded-lg border border-ink-tertiary/15 p-3"
-                      >
-                        <span>
-                          {finding.code} · {finding.status}
-                        </span>
-                        <span className="font-mono">
-                          {finding.actual ?? "—"} / {finding.limit ?? "—"}{" "}
-                          {finding.unit}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+                  <div className="space-y-2">
+                    <h3
+                      id={findingsId}
+                      className="text-xs font-semibold uppercase tracking-wider text-ink-secondary"
+                    >
+                      {text(
+                        "Kết quả kiểm tra tiêu chuẩn",
+                        "Compliance and quality checks",
+                      )}{" "}
+                      ({assessment.assessmentFindings.length})
+                    </h3>
+                    <div
+                      role="region"
+                      aria-labelledby={findingsId}
+                      tabIndex={0}
+                      className="max-h-80 overflow-y-auto overscroll-contain rounded-2xl border border-ink-tertiary/20 bg-surface-base p-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-primary/40 dark:bg-surface-raised/20"
+                    >
+                      <ul className="space-y-2 text-xs">
+                        {assessment.assessmentFindings.map((finding, index) => {
+                          const hint = blendFindingHint(
+                            finding.code,
+                            finding.status,
+                            text,
+                          );
+                          return (
+                            <li
+                              key={`${finding.code}-${finding.reference ?? index}`}
+                              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-tertiary/15 bg-surface-raised/30 p-3"
+                            >
+                              <div className="min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-semibold text-ink-primary">
+                                    {formatFindingTitle(finding, text, {
+                                      substances: substanceMap,
+                                      attributes: attributeMap,
+                                    })}
+                                  </span>
+                                  <StatusBadge
+                                    status={findingBadgeStatus(finding.status)}
+                                    label={assessmentStatusLabel(
+                                      finding.status,
+                                      text,
+                                    )}
+                                    size="sm"
+                                  />
+                                </div>
+                                {hint && (
+                                  <p className="text-[11px] text-ink-secondary">
+                                    {hint}
+                                  </p>
+                                )}
+                              </div>
+                              <span className="font-mono text-ink-primary">
+                                {formatFindingActual(finding.actual)} /{" "}
+                                {formatFindingLimit(finding.code, finding.limit)}{" "}
+                                {finding.unit ?? ""}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  </div>
+                ) : null}
+                {assessment?.evidence?.residueBounds?.length ? (
+                  <div className="space-y-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
+                      {text(
+                        "Chi tiết kết quả dư lượng theo hoạt chất",
+                        "Detailed residue results by active substance",
+                      )}
+                    </h3>
+                    <ExportTable
+                      caption={text(
+                        "Kết quả dư lượng theo hoạt chất",
+                        "Residue results by active substance",
+                      )}
+                      columns={[
+                        text("Hoạt chất", "Active substance"),
+                        text("Cận dư lượng ước tính", "Estimated residue"),
+                        text("Ngưỡng MRL thị trường", "Market MRL"),
+                        text("Hồ sơ & công đoạn", "Profile & stage"),
+                        text("Trạng thái", "Status"),
+                      ]}
+                    >
+                      {assessment.evidence.residueBounds.map((bound, index) => {
+                        const substance = substanceMap[bound.substanceId];
+                        const mrlLimit =
+                          assessment.evidence?.applicableMrl?.limits?.find(
+                            (l) => l.substanceId === bound.substanceId,
+                          );
+                        const marginRaw =
+                          assessment.evidence?.assessmentPolicy
+                            ?.mrlMarginFraction;
+                        const effectiveLimit = (() => {
+                          if (
+                            !mrlLimit ||
+                            marginRaw === null ||
+                            marginRaw === undefined
+                          )
+                            return null;
+                          try {
+                            return new Decimal(mrlLimit.limitValue)
+                              .times(new Decimal(1).minus(marginRaw))
+                              .toFixed();
+                          } catch {
+                            return null;
+                          }
+                        })();
+                        const labProv = bound.provenance?.[0];
+                        return (
+                          <tr key={`${bound.substanceId}-${index}`}>
+                            <th
+                              scope="row"
+                              className="font-semibold text-ink-primary"
+                            >
+                              {formatCatalogDisplay(
+                                substance?.name,
+                                substance?.code,
+                                bound.substanceId,
+                              )}
+                            </th>
+                            <td className="font-mono">
+                              <div>
+                                {formatResidueBound(
+                                  bound.lower,
+                                  bound.upper,
+                                  bound.unit,
+                                )}
+                              </div>
+                              {labProv?.originalNumericValue && (
+                                <div className="text-[11px] text-ink-secondary">
+                                  {text("Lab gốc", "Lab result")}:{" "}
+                                  {trimDecimalText(
+                                    labProv.originalNumericValue,
+                                  )}
+                                  {labProv.originalAbsoluteUncertainty
+                                    ? ` ± ${trimDecimalText(labProv.originalAbsoluteUncertainty)}`
+                                    : ""}{" "}
+                                  {labProv.originalUnit ?? bound.unit ?? ""}
+                                </div>
+                              )}
+                            </td>
+                            <td className="font-mono">
+                              {mrlLimit ? (
+                                <div>
+                                  <div>
+                                    {trimDecimalText(mrlLimit.limitValue)}{" "}
+                                    {mrlLimit.unit ?? bound.unit ?? ""}
+                                  </div>
+                                  {effectiveLimit && (
+                                    <div className="text-[11px] text-ink-secondary">
+                                      {text("Sau biên an toàn", "With margin")}:{" "}
+                                      ≤ {trimDecimalText(effectiveLimit)}{" "}
+                                      {mrlLimit.unit ?? bound.unit ?? ""}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                "—"
+                              )}
+                            </td>
+                            <td className="text-ink-secondary">
+                              <div>{bound.profileCode ?? "—"}</div>
+                              {bound.productStage && (
+                                <div className="text-[11px]">
+                                  {productIdentityLabel(
+                                    bound.productStage,
+                                    text,
+                                  )}
+                                </div>
+                              )}
+                            </td>
+                            <td>
+                              <StatusBadge
+                                status={findingBadgeStatus(bound.status)}
+                                label={assessmentStatusLabel(
+                                  bound.status,
+                                  text,
+                                )}
+                                size="sm"
+                              />
+                              {bound.reasons?.length ? (
+                                <p className="mt-1 text-[11px] text-ink-secondary">
+                                  {bound.reasons
+                                    .map((r) => blendCodeLabel(r, text))
+                                    .join(" · ")}
+                                </p>
+                              ) : null}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </ExportTable>
+                  </div>
+                ) : null}
+                {assessment?.varietyExclusions?.length ? (
+                  <details className="rounded-xl border border-functional-stale-border bg-functional-stale-bg/30 p-3 text-xs">
+                    <summary className="cursor-pointer font-semibold text-ink-primary">
+                      {text(
+                        `Lô tồn kho bị loại theo điều kiện giống lúa (${assessment.varietyExclusions.length})`,
+                        `Lots excluded by rice variety eligibility (${assessment.varietyExclusions.length})`,
+                      )}
+                    </summary>
+                    <ul className="mt-2 list-disc space-y-1 ps-5 text-[11px] text-ink-secondary">
+                      {assessment.varietyExclusions.map((ex, idx) => (
+                        <li key={`${ex.lotId}-${idx}`}>
+                          <span className="font-mono font-semibold text-ink-primary">
+                            {ex.lotCode}
+                          </span>{" "}
+                          ·{" "}
+                          {ex.riceVariety ??
+                            varietyStatusLabel(ex.varietyStatus, text)}{" "}
+                          · {blendCodeLabel(ex.code, text)}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                 ) : null}
               </ExportSection>
             )}
@@ -466,8 +937,11 @@ export function BlendPlanReviewContent({
                       <dt className="text-ink-secondary">
                         {text("Bảo lưu", "Reservation")}
                       </dt>
-                      <dd className="mt-1 font-mono">
-                        {current.reservation.status}
+                      <dd className="mt-1 font-medium">
+                        {reservationStatusLabel(
+                          current.reservation.status,
+                          text,
+                        )}
                       </dd>
                     </div>
                     {current.recordedAt && (
@@ -508,28 +982,37 @@ export function BlendPlanReviewContent({
                         text("Còn bảo lưu (kg)", "Remaining (kg)"),
                       ]}
                     >
-                      {current.reservation.lines.map((line, index) => (
-                        <tr key={`${line.lotId}-${line.locationId}-${index}`}>
-                          <th scope="row" className="break-all font-mono">
-                            {line.lotId}
-                          </th>
-                          <td className="break-all font-mono">
-                            {line.locationId ?? "—"}
-                          </td>
-                          <td className="font-mono">
-                            {massLabel(line.reservedKg, locale)}
-                          </td>
-                          <td className="font-mono">
-                            {massLabel(line.consumedKg, locale)}
-                          </td>
-                          <td className="font-mono">
-                            {massLabel(line.releasedKg, locale)}
-                          </td>
-                          <td className="font-mono">
-                            {massLabel(line.remainingKg, locale)}
-                          </td>
-                        </tr>
-                      ))}
+                      {current.reservation.lines.map((line, index) => {
+                        const lotInfo = allocationByLot.lots.get(line.lotId);
+                        const locLabel =
+                          line.locationName ??
+                          lotInfo?.locationName ??
+                          (line.locationId
+                            ? allocationByLot.locations.get(line.locationId)
+                            : undefined) ??
+                          line.locationId ??
+                          "—";
+                        return (
+                          <tr key={`${line.lotId}-${line.locationId}-${index}`}>
+                            <th scope="row" className="break-all font-mono">
+                              {lotInfo?.lotCode ?? line.lotId}
+                            </th>
+                            <td className="break-words">{locLabel}</td>
+                            <td className="font-mono">
+                              {massLabel(line.reservedKg, locale)}
+                            </td>
+                            <td className="font-mono">
+                              {massLabel(line.consumedKg, locale)}
+                            </td>
+                            <td className="font-mono">
+                              {massLabel(line.releasedKg, locale)}
+                            </td>
+                            <td className="font-mono">
+                              {massLabel(line.remainingKg, locale)}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </ExportTable>
                   )}
                   {canDecide && (
@@ -617,7 +1100,7 @@ export function BlendPlanReviewContent({
               <label className="block space-y-2">
                 <span>{text("Lý do", "Reason")}</span>
                 <textarea
-                  className="w-full pl-9 pr-3 py-3 text-sm rounded-lg bg-surface-raised dark:bg-surface-base border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg"
+                  className="w-full px-3 py-3 text-sm rounded-lg bg-surface-raised dark:bg-surface-base border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg"
                   required
                   maxLength={1000}
                   rows={3}

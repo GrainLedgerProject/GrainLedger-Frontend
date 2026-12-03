@@ -20,6 +20,7 @@ import {
   Plus,
   ShieldCheck,
   Trash,
+  Truck,
 } from "@phosphor-icons/react";
 
 const newLimit = (): ExportLimitInput => ({
@@ -27,6 +28,27 @@ const newLimit = (): ExportLimitInput => ({
   minValue: null,
   maxValue: null,
 });
+
+interface DraftContainerRow {
+  key: string;
+  targetMass: string;
+}
+
+const newContainerRow = (targetMass = ""): DraftContainerRow => ({
+  key: crypto.randomUUID(),
+  targetMass,
+});
+
+function parsePositiveDecimal(raw: string): Decimal | null {
+  const trimmed = raw.trim();
+  if (!trimmed || !/^\d+(\.\d+)?$/.test(trimmed)) return null;
+  try {
+    const val = new Decimal(trimmed);
+    return val.gt(0) ? val : null;
+  } catch {
+    return null;
+  }
+}
 
 const RICE_VARIETY_REQUIRED_CODES = new Set([
   "RICE",
@@ -37,13 +59,17 @@ const RICE_VARIETY_REQUIRED_CODES = new Set([
 const inputClass =
   "w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
 const labelClass = "block text-xs font-semibold text-ink-secondary mb-1.5";
+const wrappedLabelClass =
+  "flex min-w-0 flex-col gap-1.5 text-xs font-semibold text-ink-secondary";
 
 export function ExportOrderForm({
   saved,
   onBusyChange,
+  embedded = false,
 }: {
   saved: (id: string) => void | Promise<void>;
   onBusyChange?: (busy: boolean) => void;
+  embedded?: boolean;
 }) {
   const text = useWorkflowText();
   const inRouter = useInRouterContext();
@@ -56,10 +82,25 @@ export function ExportOrderForm({
   const uid = useId();
   const [selectedCommodityId, setSelectedCommodityId] = useState("");
   const [requiredRiceVarietyId, setRequiredRiceVarietyId] = useState("");
+  const [requiredMass, setRequiredMass] = useState("");
+  const [unit, setUnit] = useState("");
   const [shippingFrom, setShippingFrom] = useState("");
+  const [containers, setContainers] = useState<DraftContainerRow[]>(() => [
+    newContainerRow(),
+  ]);
   const [limits, setLimits] = useState([newLimit()]);
 
   const catalogs = useExportOrderCatalogs();
+  const activeUnit = (unit || catalogs.data?.units[0]?.code || "KG").toUpperCase();
+  const requiredDecimal = parsePositiveDecimal(requiredMass);
+  const totalAllocated = containers.reduce((sum, row) => {
+    const val = parsePositiveDecimal(row.targetMass);
+    return val ? sum.plus(val) : sum;
+  }, new Decimal(0));
+  const remainingMass = requiredDecimal
+    ? requiredDecimal.minus(totalAllocated)
+    : null;
+  const overAllocated = Boolean(remainingMass && remainingMass.lt(0));
   const selectedCommodity = catalogs.data?.commodities.find(
     (item) => item.id === selectedCommodityId,
   );
@@ -83,18 +124,27 @@ export function ExportOrderForm({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    event.currentTarget
+      .querySelectorAll("input, select")
+      .forEach((field) =>
+        (field as HTMLInputElement | HTMLSelectElement).setCustomValidity(""),
+      );
     if (!event.currentTarget.reportValidity()) return;
     const form = new FormData(event.currentTarget);
     const value = (name: string) => String(form.get(name) ?? "").trim();
     const required = new Decimal(value("requiredMass"));
-    const target = new Decimal(value("target"));
     const factor =
       value("unit") === "T" ? "1000" : value("unit") === "G" ? "0.001" : "1";
 
-    for (const name of ["requiredMass", "target"]) {
+    const massFieldNames = [
+      "requiredMass",
+      ...containers.map((_, i) => `containerTarget-${i}`),
+    ];
+    for (const name of massFieldNames) {
       const field = event.currentTarget.elements.namedItem(
         name,
-      ) as HTMLInputElement;
+      ) as HTMLInputElement | null;
+      if (!field) continue;
       const kg = new Decimal(value(name)).times(factor);
       field.setCustomValidity(
         kg.lte(0) ||
@@ -108,17 +158,29 @@ export function ExportOrderForm({
       );
     }
     if (!event.currentTarget.reportValidity()) return;
-    const field = event.currentTarget.elements.namedItem(
-      "target",
-    ) as HTMLInputElement;
-    field.setCustomValidity(
-      target.gt(required)
-        ? text(
-            "Mục tiêu container không được vượt khối lượng hợp đồng.",
-            "The container target cannot exceed the contract mass.",
-          )
-        : "",
+
+    const totalTarget = containers.reduce(
+      (sum, row) => sum.plus(new Decimal(row.targetMass.trim())),
+      new Decimal(0),
     );
+    const lastContainerField = event.currentTarget.elements.namedItem(
+      `containerTarget-${containers.length - 1}`,
+    ) as HTMLInputElement | null;
+    if (lastContainerField) {
+      lastContainerField.setCustomValidity(
+        totalTarget.gt(required)
+          ? containers.length === 1
+            ? text(
+                "Mục tiêu container không được vượt khối lượng hợp đồng.",
+                "The container target cannot exceed the contract mass.",
+              )
+            : text(
+                "Tổng khối lượng mục tiêu các container không được vượt khối lượng hợp đồng.",
+                "Total container target mass cannot exceed the contract mass.",
+              )
+          : "",
+      );
+    }
     if (!event.currentTarget.reportValidity()) return;
 
     const varietyField = event.currentTarget.elements.namedItem(
@@ -150,7 +212,10 @@ export function ExportOrderForm({
         minValue: row.minValue?.trim() || null,
         maxValue: row.maxValue?.trim() || null,
       })),
-      containers: [{ targetMass: value("target"), unit: value("unit") }],
+      containers: containers.map((row) => ({
+        targetMass: row.targetMass.trim(),
+        unit: value("unit"),
+      })),
     });
   }
 
@@ -160,27 +225,53 @@ export function ExportOrderForm({
     );
   }
 
+  function updateContainer(key: string, targetMass: string) {
+    setContainers((rows) =>
+      rows.map((row) => (row.key === key ? { ...row, targetMass } : row)),
+    );
+  }
+
+  function fillRemainingContainer() {
+    if (!remainingMass || remainingMass.lte(0)) return;
+    const nextMass = remainingMass.toString();
+    setContainers((rows) => {
+      const last = rows.at(-1);
+      if (last && !last.targetMass.trim()) {
+        return rows.map((row, index) =>
+          index === rows.length - 1 ? { ...row, targetMass: nextMass } : row,
+        );
+      }
+      return [...rows, newContainerRow(nextMass)];
+    });
+  }
+
   return (
     <section
       aria-label={text("Tạo đơn xuất khẩu", "Create export order")}
-      className="rounded-2xl border border-ink-tertiary/20 bg-surface-base dark:bg-surface-raised p-6 shadow-sm space-y-6"
+      className={
+        embedded
+          ? "space-y-6"
+          : "rounded-2xl border border-ink-tertiary/20 bg-surface-base dark:bg-surface-raised p-6 shadow-sm space-y-6"
+      }
     >
-      <div className="flex items-center gap-3 border-b border-ink-tertiary/15 pb-4">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-primary/10 text-accent-primary">
-          <Export size={22} weight="bold" />
+      {!embedded && (
+        <div className="flex items-center gap-3 border-b border-ink-tertiary/15 pb-4">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-primary/10 text-accent-primary">
+            <Export size={22} weight="bold" />
+          </div>
+          <div>
+            <h2 className="font-display text-base font-bold text-ink-primary">
+              {text("Tạo đơn xuất khẩu", "Create export order")}
+            </h2>
+            <p className="text-xs text-ink-secondary">
+              {text(
+                "Khai báo thông tin hợp đồng xuất khẩu, lịch trình và các chỉ tiêu kỹ thuật cam kết.",
+                "Define export contract specifications, delivery timeline and quality requirements.",
+              )}
+            </p>
+          </div>
         </div>
-        <div>
-          <h2 className="font-display text-base font-bold text-ink-primary">
-            {text("Tạo đơn xuất khẩu", "Create export order")}
-          </h2>
-          <p className="text-xs text-ink-secondary">
-            {text(
-              "Khai báo thông tin hợp đồng xuất khẩu, lịch trình và các chỉ tiêu kỹ thuật cam kết.",
-              "Define export contract specifications, delivery timeline and quality requirements.",
-            )}
-          </p>
-        </div>
-      </div>
+      )}
 
       <Feedback pending={catalogs.isPending} error={catalogs.error} />
 
@@ -254,10 +345,10 @@ export function ExportOrderForm({
                 <span>{text("Hợp đồng & Hàng hóa", "Contract & Commodity")}</span>
               </h3>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
                 <div>
-                  <label className={labelClass}>
-                    {text("Thị trường", "Market")}
+                  <label className={wrappedLabelClass}>
+                    <span>{text("Thị trường", "Market")}</span>
                     <select
                       required
                       name="market"
@@ -277,8 +368,8 @@ export function ExportOrderForm({
                 </div>
 
                 <div>
-                  <label className={labelClass}>
-                    {text("Hàng hóa", "Commodity")}
+                  <label className={wrappedLabelClass}>
+                    <span>{text("Hàng hóa", "Commodity")}</span>
                     <select
                       required
                       name="commodity"
@@ -299,11 +390,13 @@ export function ExportOrderForm({
                 </div>
 
                 <div className="sm:col-span-2">
-                  <label className={labelClass}>
-                    {text("Giống lúa yêu cầu", "Required rice variety")}
-                    {isRiceVarietyRequired && (
-                      <span className="ms-1 text-accent-danger">*</span>
-                    )}
+                  <label className={wrappedLabelClass}>
+                    <span>
+                      {text("Giống lúa yêu cầu", "Required rice variety")}
+                      {isRiceVarietyRequired && (
+                        <span className="ms-1 text-accent-danger">*</span>
+                      )}
+                    </span>
                     <select
                       required={isRiceVarietyRequired}
                       name="requiredRiceVarietyId"
@@ -342,14 +435,22 @@ export function ExportOrderForm({
                     inputMode="decimal"
                     pattern="[0-9]+([.][0-9]{1,6})?"
                     placeholder="24000"
+                    value={requiredMass}
+                    onChange={(e) => setRequiredMass(e.target.value)}
                     className={`${inputClass} font-mono`}
                   />
                 </div>
 
                 <div>
-                  <label className={labelClass}>
-                    {text("Đơn vị khối lượng", "Mass unit")}
-                    <select required name="unit" className={inputClass}>
+                  <label className={wrappedLabelClass}>
+                    <span>{text("Đơn vị khối lượng", "Mass unit")}</span>
+                    <select
+                      required
+                      name="unit"
+                      value={activeUnit}
+                      onChange={(e) => setUnit(e.target.value)}
+                      className={inputClass}
+                    >
                       {catalogs.data.units.map((x) => (
                         <option key={x.id} value={x.code.toUpperCase()}>
                           {x.code.toUpperCase()}
@@ -361,14 +462,14 @@ export function ExportOrderForm({
               </div>
             </div>
 
-            {/* Shipping & Initial Container */}
+            {/* Shipping Window */}
             <div className="space-y-4 pt-2 border-t border-ink-tertiary/10">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-accent-primary flex items-center gap-2">
                 <Calendar size={16} />
-                <span>{text("Thời gian & Container đầu tiên", "Timeline & First Container")}</span>
+                <span>{text("Thời gian giao hàng", "Shipping timeline")}</span>
               </h3>
 
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2 sm:items-end">
                 <div>
                   <label htmlFor={`${uid}-from`} className={labelClass}>
                     {text("Giao hàng từ ngày", "Shipping from")}
@@ -397,24 +498,134 @@ export function ExportOrderForm({
                     className={inputClass}
                   />
                 </div>
+              </div>
+            </div>
 
-                <div>
-                  <label htmlFor={`${uid}-target`} className={labelClass}>
-                    {text(
-                      "Khối lượng mục tiêu của container đầu tiên",
-                      "First container target mass",
+            {/* Container Allocations */}
+            <div className="space-y-4 pt-2 border-t border-ink-tertiary/10">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-accent-primary flex items-center gap-2">
+                  <Truck size={16} />
+                  <span>{text("Phân bổ container", "Container allocations")}</span>
+                </h3>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setContainers((rows) => [...rows, newContainerRow()])
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-raised dark:bg-surface-base hover:bg-accent-primary/10 text-accent-primary text-xs font-semibold border border-ink-tertiary/20 hover:border-accent-primary/30 transition-all"
+                >
+                  <Plus size={14} weight="bold" aria-hidden="true" />
+                  <span>{text("Thêm container", "Add container")}</span>
+                </button>
+              </div>
+
+              {requiredDecimal && remainingMass && (
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
+                    overAllocated
+                      ? "border-functional-rejected-border bg-functional-rejected-bg/40 text-accent-danger"
+                      : "border-ink-tertiary/15 bg-surface-raised/50 text-ink-secondary dark:bg-surface-overlay/30"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                    <span>
+                      {text("Tổng mục tiêu", "Total allocated")}:{" "}
+                      <strong className="font-mono text-ink-primary">
+                        {totalAllocated.toString()} / {requiredDecimal.toString()}{" "}
+                        {activeUnit}
+                      </strong>
+                    </span>
+                    {overAllocated ? (
+                      <span className="font-semibold text-accent-danger">
+                        {text("Vượt khối lượng hợp đồng", "Exceeds contract mass")}:{" "}
+                        <span className="font-mono">
+                          {remainingMass.abs().toString()} {activeUnit}
+                        </span>
+                      </span>
+                    ) : (
+                      <span>
+                        {text("Còn lại chưa chia", "Remaining unallocated")}:{" "}
+                        <strong className="font-mono text-ink-primary">
+                          {remainingMass.toString()} {activeUnit}
+                        </strong>
+                      </span>
                     )}
-                  </label>
-                  <input
-                    id={`${uid}-target`}
-                    required
-                    name="target"
-                    inputMode="decimal"
-                    pattern="[0-9]+([.][0-9]{1,6})?"
-                    placeholder="24000"
-                    className={`${inputClass} font-mono`}
-                  />
+                  </div>
+                  {remainingMass.gt(0) && (
+                    <button
+                      type="button"
+                      onClick={fillRemainingContainer}
+                      className="rounded-lg border border-accent-primary/30 bg-accent-primary/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-accent-primary transition-colors hover:bg-accent-primary/20"
+                    >
+                      {text(
+                        "Thêm container phần còn lại",
+                        "Add remaining container",
+                      )}
+                    </button>
+                  )}
                 </div>
+              )}
+
+              <div className="space-y-3">
+                {containers.map((row, i) => (
+                  <div
+                    key={row.key}
+                    className="rounded-xl border border-ink-tertiary/20 bg-surface-raised/40 p-3.5 dark:bg-surface-overlay/20"
+                  >
+                    <div className="flex flex-wrap items-end gap-3">
+                      <div className="min-w-0 flex-1">
+                        <label
+                          htmlFor={`${uid}-container-${row.key}`}
+                          className={labelClass}
+                        >
+                          {i === 0
+                            ? text(
+                                "Khối lượng mục tiêu của container đầu tiên",
+                                "First container target mass",
+                              )
+                            : text(
+                                `Khối lượng mục tiêu của container ${i + 1}`,
+                                `Container ${i + 1} target mass`,
+                              )}
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            id={`${uid}-container-${row.key}`}
+                            required
+                            name={`containerTarget-${i}`}
+                            inputMode="decimal"
+                            pattern="[0-9]+([.][0-9]{1,6})?"
+                            placeholder="24000"
+                            value={row.targetMass}
+                            onChange={(e) =>
+                              updateContainer(row.key, e.target.value)
+                            }
+                            className={`${inputClass} font-mono`}
+                          />
+                          <span className="shrink-0 rounded-lg border border-ink-tertiary/20 bg-surface-base px-2.5 py-2 font-mono text-xs font-semibold text-ink-secondary dark:bg-surface-raised">
+                            {activeUnit}
+                          </span>
+                        </div>
+                      </div>
+                      {containers.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setContainers((rows) =>
+                              rows.filter((item) => item.key !== row.key),
+                            )
+                          }
+                          className="inline-flex h-[34px] shrink-0 items-center gap-1 rounded-lg border border-functional-rejected-border px-2.5 text-xs font-semibold text-accent-danger transition-colors hover:bg-functional-rejected-bg"
+                        >
+                          <Trash size={13} aria-hidden="true" />
+                          <span>{text("Xóa container", "Remove container")}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -440,80 +651,92 @@ export function ExportOrderForm({
                 {limits.map((row, i) => (
                   <fieldset
                     key={i}
-                    className="p-4 rounded-xl bg-surface-raised/40 dark:bg-surface-overlay/20 border border-ink-tertiary/20 grid gap-3 sm:grid-cols-3 relative"
+                    className="rounded-xl border border-ink-tertiary/20 bg-surface-raised/40 p-4 space-y-3 dark:bg-surface-overlay/20"
                   >
-                    <legend className="text-xs font-semibold text-ink-primary px-1">
+                    <legend className="sr-only">
                       {text("Chỉ tiêu chất lượng", "Quality limit")} {i + 1}
                     </legend>
 
-                    <div>
-                      <label className={labelClass}>
-                        {text("Thuộc tính", "Attribute")}
-                        <select
-                          required
-                          value={row.attributeId}
-                          onChange={(e) =>
-                            updateLimit(i, { attributeId: e.target.value })
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="text-xs font-semibold text-ink-primary"
+                      >
+                        {text("Chỉ tiêu chất lượng", "Quality limit")} {i + 1}
+                      </span>
+                      {limits.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLimits(limits.filter((_, n) => n !== i))
                           }
-                          className={inputClass}
+                          className="inline-flex items-center gap-1 text-[11px] font-medium text-accent-danger hover:text-accent-danger/80"
                         >
-                          <option value="">
-                            {text("— Chọn chỉ tiêu —", "— Select attribute —")}
-                          </option>
-                          {catalogs.data.attributes.map((x) => (
-                            <option key={x.id} value={x.id}>
-                              {x.name} ({x.unit})
+                          <Trash size={12} aria-hidden="true" />
+                          <span>{text("Xóa chỉ tiêu", "Remove limit")}</span>
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-3 sm:items-end">
+                      <div>
+                        <label className={wrappedLabelClass}>
+                          <span>{text("Thuộc tính", "Attribute")}</span>
+                          <select
+                            required
+                            value={row.attributeId}
+                            onChange={(e) =>
+                              updateLimit(i, { attributeId: e.target.value })
+                            }
+                            className={inputClass}
+                          >
+                            <option value="">
+                              {text("— Chọn chỉ tiêu —", "— Select attribute —")}
                             </option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
+                            {catalogs.data.attributes.map((x) => (
+                              <option key={x.id} value={x.id}>
+                                {x.name} ({x.unit})
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      </div>
 
-                    <div>
-                      <label className={labelClass}>
-                        {text("Giới hạn dưới", "Minimum")}
-                        <input
-                          inputMode="decimal"
-                          required={!row.maxValue}
-                          value={row.minValue ?? ""}
-                          onChange={(e) =>
-                            updateLimit(i, { minValue: e.target.value || null })
-                          }
-                          placeholder="Min value"
-                          className={`${inputClass} font-mono`}
-                        />
-                      </label>
-                    </div>
+                      <div>
+                        <label className={wrappedLabelClass}>
+                          <span>{text("Giới hạn dưới", "Minimum")}</span>
+                          <input
+                            inputMode="decimal"
+                            required={!row.maxValue}
+                            value={row.minValue ?? ""}
+                            onChange={(e) =>
+                              updateLimit(i, {
+                                minValue: e.target.value || null,
+                              })
+                            }
+                            placeholder="Min value"
+                            className={`${inputClass} font-mono`}
+                          />
+                        </label>
+                      </div>
 
-                    <div>
-                      <label className={labelClass}>
-                        <div className="flex items-center justify-between mb-1.5">
+                      <div>
+                        <label className={wrappedLabelClass}>
                           <span>{text("Giới hạn trên", "Maximum")}</span>
-                          {limits.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                setLimits(limits.filter((_, n) => n !== i));
-                              }}
-                              className="text-accent-danger hover:text-accent-danger/80 text-[11px] font-medium inline-flex items-center gap-1"
-                            >
-                              <Trash size={12} />
-                              <span>{text("Xóa chỉ tiêu", "Remove limit")}</span>
-                            </button>
-                          )}
-                        </div>
-                        <input
-                          inputMode="decimal"
-                          required={!row.minValue}
-                          value={row.maxValue ?? ""}
-                          onChange={(e) =>
-                            updateLimit(i, { maxValue: e.target.value || null })
-                          }
-                          placeholder="Max value"
-                          className={`${inputClass} font-mono`}
-                        />
-                      </label>
+                          <input
+                            inputMode="decimal"
+                            required={!row.minValue}
+                            value={row.maxValue ?? ""}
+                            onChange={(e) =>
+                              updateLimit(i, {
+                                maxValue: e.target.value || null,
+                              })
+                            }
+                            placeholder="Max value"
+                            className={`${inputClass} font-mono`}
+                          />
+                        </label>
+                      </div>
                     </div>
                   </fieldset>
                 ))}
@@ -525,7 +748,7 @@ export function ExportOrderForm({
               <button
                 type="submit"
                 disabled={create.isPending || create.uncertain}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-accent-primary hover:bg-accent-primary/90 text-white text-xs font-semibold shadow-md shadow-accent-primary/20 transition-all disabled:opacity-50"
+                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-accent-primary px-4 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-accent-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Plus size={16} weight="bold" />
                 <span>

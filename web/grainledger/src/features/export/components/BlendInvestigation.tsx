@@ -14,6 +14,15 @@ import { sourceLotPath } from "@/features/field/paths";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+import {
+  assessmentStatusLabel,
+  blendCodeLabel,
+  formatCatalogDisplay,
+  optimizationMethodLabel,
+  optimizationObjectiveLabel,
+  productIdentityLabel,
+  varietyStatusLabel,
+} from "../model/blendCodeLabels";
 
 export function BlendCandidateList({
   data,
@@ -35,7 +44,9 @@ export function BlendCandidateList({
   const text = useWorkflowText();
   const user = useAuthStore((s) => s.user);
   const [filterText, setFilterText] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"ALL" | "ELIGIBLE" | "EXCLUDED">("ALL");
+  const [statusFilter, setStatusFilter] = useState<
+    "ALL" | "ELIGIBLE" | "EXCLUDED"
+  >("ALL");
 
   const trace = useQuery({
     queryKey: [
@@ -61,10 +72,10 @@ export function BlendCandidateList({
     return items.filter((row) => {
       const excluded = Boolean(
         !row.inventoryEligible ||
-          row.varietyCompatible === false ||
-          row.varietyExclusion ||
-          row.restrictions?.length ||
-          row.reasons?.length,
+        row.varietyCompatible === false ||
+        row.varietyExclusion ||
+        row.restrictions?.length ||
+        row.reasons?.length,
       );
       if (statusFilter === "ELIGIBLE" && excluded) return false;
       if (statusFilter === "EXCLUDED" && !excluded) return false;
@@ -89,7 +100,8 @@ export function BlendCandidateList({
           </h3>
           {data.requiredRiceVarietyName && (
             <span className="rounded-full border border-accent-primary/30 bg-accent-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-accent-primary">
-              {text("Giống yêu cầu", "Required variety")}: {data.requiredRiceVarietyName}
+              {text("Giống yêu cầu", "Required variety")}:{" "}
+              {data.requiredRiceVarietyName}
             </span>
           )}
         </div>
@@ -97,7 +109,8 @@ export function BlendCandidateList({
           <div className="flex flex-wrap items-center gap-2 text-[11px]">
             <span className="rounded-full border border-ink-tertiary/20 bg-surface-raised px-2.5 py-0.5 font-mono">
               {text("Đủ điều kiện", "Eligible")}:{" "}
-              <strong>{summary.inventoryEligibleCount}</strong> ({summary.inventoryEligibleMassKg} kg)
+              <strong>{summary.inventoryEligibleCount}</strong> (
+              {summary.inventoryEligibleMassKg} kg)
             </span>
             {summary.directProductAvailableMassKg != null && (
               <span className="rounded-full border border-ink-tertiary/20 bg-surface-raised px-2.5 py-0.5 font-mono">
@@ -117,7 +130,10 @@ export function BlendCandidateList({
           role="status"
           className="flex items-start gap-2 rounded-xl border border-functional-stale-border bg-functional-stale-bg/50 p-3 text-xs text-ink-primary"
         >
-          <WarningCircle size={16} className="mt-0.5 shrink-0 text-accent-warning" />
+          <WarningCircle
+            size={16}
+            className="mt-0.5 shrink-0 text-accent-warning"
+          />
           <span>
             {text(
               `Thiếu hụt tồn kho khả dụng: cần thêm ${summary.inventoryShortfallKg} kg cho container này.`,
@@ -147,16 +163,25 @@ export function BlendCandidateList({
           />
         </div>
         <select
-          aria-label={text("Trạng thái ứng viên", "Candidate eligibility filter")}
+          aria-label={text(
+            "Trạng thái ứng viên",
+            "Candidate eligibility filter",
+          )}
           value={statusFilter}
           onChange={(e) =>
             setStatusFilter(e.target.value as "ALL" | "ELIGIBLE" | "EXCLUDED")
           }
           className="min-w-0 w-full sm:w-auto rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
         >
-          <option value="ALL">{text("Tất cả ứng viên", "All candidates")}</option>
-          <option value="ELIGIBLE">{text("Khả dụng hợp lệ", "Eligible only")}</option>
-          <option value="EXCLUDED">{text("Có cảnh báo / bị loại", "With findings / excluded")}</option>
+          <option value="ALL">
+            {text("Tất cả ứng viên", "All candidates")}
+          </option>
+          <option value="ELIGIBLE">
+            {text("Khả dụng hợp lệ", "Eligible only")}
+          </option>
+          <option value="EXCLUDED">
+            {text("Có cảnh báo / bị loại", "With findings / excluded")}
+          </option>
         </select>
       </div>
 
@@ -171,7 +196,7 @@ export function BlendCandidateList({
                 <th scope="col" className="px-4 py-3">
                   {text("Vị trí", "Location")}
                 </th>
-                <th scope="col" className="px-4 py-3 text-right">
+                <th scope="col" className="px-4 py-3 text-left">
                   {text("Khả dụng (kg)", "Available (kg)")}
                 </th>
                 <th scope="col" className="px-4 py-3">
@@ -186,10 +211,10 @@ export function BlendCandidateList({
                   candidate?.locationId === row.locationId;
                 const excluded = Boolean(
                   !row.inventoryEligible ||
-                    row.varietyCompatible === false ||
-                    row.varietyExclusion ||
-                    row.restrictions?.length ||
-                    row.reasons?.length,
+                  row.varietyCompatible === false ||
+                  row.varietyExclusion ||
+                  row.restrictions?.length ||
+                  row.reasons?.length,
                 );
                 return (
                   <tr
@@ -209,7 +234,7 @@ export function BlendCandidateList({
                     <td className="px-4 py-3 text-ink-primary">
                       {row.locationName || row.locationId}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular-nums font-semibold">
+                    <td className="px-4 py-3 text-left font-mono tabular-nums font-semibold">
                       {row.availableKg}
                     </td>
                     <td className="px-4 py-3 space-y-1">
@@ -223,12 +248,23 @@ export function BlendCandidateList({
                         )}
                         <span className="text-ink-secondary">
                           {[
-                            row.productIdentity,
-                            row.riceVariety || row.varietyStatus,
-                            row.productCompatibility,
-                            row.varietyExclusion,
-                            ...(row.restrictions ?? []),
-                            ...(row.reasons ?? []),
+                            productIdentityLabel(row.productIdentity, text),
+                            row.riceVariety ||
+                              (row.varietyStatus
+                                ? varietyStatusLabel(row.varietyStatus, text)
+                                : null),
+                            row.productCompatibility
+                              ? blendCodeLabel(row.productCompatibility, text)
+                              : null,
+                            row.varietyExclusion
+                              ? blendCodeLabel(row.varietyExclusion, text)
+                              : null,
+                            ...(row.restrictions ?? []).map((r) =>
+                              blendCodeLabel(r, text),
+                            ),
+                            ...(row.reasons ?? []).map((r) =>
+                              blendCodeLabel(r, text),
+                            ),
                           ]
                             .filter(Boolean)
                             .join(" · ") || "—"}
@@ -296,9 +332,13 @@ export function BlendCandidateList({
           {trace.data && (
             <div className="space-y-2">
               <p className="font-medium text-ink-secondary">
-                {text("Trạng thái quy nguồn theo vị trí", "Position attribution")}:{" "}
+                {text(
+                  "Trạng thái quy nguồn theo vị trí",
+                  "Position attribution",
+                )}
+                :{" "}
                 <strong className="text-ink-primary">
-                  {trace.data.positionAttributionStatus}
+                  {blendCodeLabel(trace.data.positionAttributionStatus, text)}
                 </strong>
               </p>
               <ul className="list-disc space-y-1 ps-5">
@@ -323,7 +363,9 @@ export function BlendCandidateList({
               </ul>
               {trace.data.lineage.reasons.length > 0 && (
                 <p className="text-ink-secondary">
-                  {trace.data.lineage.reasons.join(" · ")}
+                  {trace.data.lineage.reasons
+                    .map((r) => blendCodeLabel(r, text))
+                    .join(" · ")}
                 </p>
               )}
               <ol className="list-decimal space-y-1 ps-5 font-mono">
@@ -346,7 +388,7 @@ export function BlendCandidateList({
                 <ul className="list-disc space-y-1 ps-5 text-ink-secondary">
                   {trace.data.lineage.operations.map((op) => (
                     <li key={op.id}>
-                      {op.kind} ·{" "}
+                      {blendCodeLabel(op.kind, text)} ·{" "}
                       {op.occurredAt
                         ? new Date(op.occurredAt).toLocaleString()
                         : op.id}
@@ -376,12 +418,15 @@ export function BlendRatioEditor({
   const text = useWorkflowText();
   const [edited, setEdited] = useState<string | null>(null);
   const { selection, ratioRange } = result;
-  if (!ratioRange || !selection || selection.allocations.length !== 2) return null;
+  if (!ratioRange || !selection || selection.allocations.length !== 2)
+    return null;
   const [first, second] = selection.allocations;
   const firstKg = edited ?? first.quantityKg;
   const remaining = (() => {
     try {
-      return new Decimal(selection.selectedMassKg).minus(firstKg || "0").toFixed();
+      return new Decimal(selection.selectedMassKg)
+        .minus(firstKg || "0")
+        .toFixed();
     } catch {
       return second.quantityKg;
     }
@@ -434,7 +479,10 @@ export function BlendRatioEditor({
       <div className="space-y-2">
         <input
           type="range"
-          aria-label={text("Thanh trượt tỷ lệ lô thứ nhất", "First lot mass slider")}
+          aria-label={text(
+            "Thanh trượt tỷ lệ lô thứ nhất",
+            "First lot mass slider",
+          )}
           min={hasIntegerRange ? sliderMin : minVal}
           max={hasIntegerRange ? sliderMax : maxVal}
           step={1}
@@ -446,7 +494,9 @@ export function BlendRatioEditor({
                 : minVal
           }
           disabled={disabled || !hasIntegerRange}
-          onChange={(e) => updateValue(String(Math.round(Number(e.target.value))))}
+          onChange={(e) =>
+            updateValue(String(Math.round(Number(e.target.value))))
+          }
           className="w-full accent-accent-primary cursor-pointer"
         />
 
@@ -454,7 +504,10 @@ export function BlendRatioEditor({
           <label className="space-y-1">
             <span className="font-semibold text-ink-secondary">
               {first.lotCode} (kg) · [
-              {hasIntegerRange ? `${sliderMin} – ${sliderMax}` : `${ratioRange.minimumKg} – ${ratioRange.maximumKg}`}]
+              {hasIntegerRange
+                ? `${sliderMin} – ${sliderMax}`
+                : `${ratioRange.minimumKg} – ${ratioRange.maximumKg}`}
+              ]
             </span>
             <input
               name="firstQuantityKg"
@@ -543,8 +596,11 @@ export function BlendDiagnostics({ result }: { result: BlendPreview }) {
             <dt className="text-[11px] text-ink-secondary">
               {text("Phương pháp", "Method")}
             </dt>
-            <dd className="font-mono font-semibold mt-0.5">
-              {optimization.method} · {optimization.objective ?? "—"}
+            <dd className="font-semibold mt-0.5">
+              {optimizationMethodLabel(optimization.method, text)}
+              {optimization.objective
+                ? ` · ${optimizationObjectiveLabel(optimization.objective, text)}`
+                : ""}
             </dd>
           </div>
           <div className="rounded-lg bg-surface-base p-2.5 border border-ink-tertiary/10">
@@ -552,7 +608,8 @@ export function BlendDiagnostics({ result }: { result: BlendPreview }) {
               {text("Số vị trí / số lô", "Positions / lots")}
             </dt>
             <dd className="font-mono font-semibold mt-0.5">
-              {optimization.positionsUsed ?? "—"} / {optimization.lotsUsed ?? "—"}
+              {optimization.positionsUsed ?? "—"} /{" "}
+              {optimization.lotsUsed ?? "—"}
             </dd>
           </div>
           <div className="rounded-lg bg-surface-base p-2.5 border border-ink-tertiary/10">
@@ -612,12 +669,19 @@ export function BlendDiagnostics({ result }: { result: BlendPreview }) {
           <h4 className="font-semibold">
             {text("Đầu vào bị loại theo dư lượng", "Residue-screened inputs")}
           </h4>
-          <ul className="list-disc ps-5 space-y-0.5 font-mono">
+          <ul className="list-disc ps-5 space-y-0.5">
             {inputResidueExclusions.map((row, index) => (
               <li key={index}>
-                {row.lotCode} ·{" "}
-                {result.substanceNames?.[row.substanceId] ?? row.substanceId} ·{" "}
-                {row.code} · {row.upper ?? "—"} / {row.mrl ?? "—"} {row.unit}
+                <span className="font-mono">{row.lotCode}</span> ·{" "}
+                {formatCatalogDisplay(
+                  result.substanceNames?.[row.substanceId],
+                  null,
+                  row.substanceId,
+                )}{" "}
+                · {blendCodeLabel(row.code, text)} ·{" "}
+                <span className="font-mono">
+                  {row.upper ?? "—"} / {row.mrl ?? "—"} {row.unit}
+                </span>
               </li>
             ))}
           </ul>
@@ -628,11 +692,12 @@ export function BlendDiagnostics({ result }: { result: BlendPreview }) {
           <h4 className="font-semibold">
             {text("Lô bị loại theo giống lúa", "Variety-excluded lots")}
           </h4>
-          <ul className="list-disc ps-5 space-y-0.5 font-mono">
+          <ul className="list-disc ps-5 space-y-0.5">
             {varietyExclusions.map((row, index) => (
               <li key={`${row.lotId}:${index}`}>
-                {row.lotCode} · {row.riceVariety ?? row.varietyStatus} ·{" "}
-                {row.code}
+                <span className="font-mono">{row.lotCode}</span> ·{" "}
+                {row.riceVariety ?? varietyStatusLabel(row.varietyStatus, text)}{" "}
+                · {blendCodeLabel(row.code, text)}
               </li>
             ))}
           </ul>
@@ -642,12 +707,12 @@ export function BlendDiagnostics({ result }: { result: BlendPreview }) {
         <div className="space-y-1">
           <h4 className="font-semibold">
             {text("Các lần chạy bộ giải", "Solver attempts")} ·{" "}
-            {calculationSteps.method}
+            {optimizationMethodLabel(calculationSteps.method, text)}
           </h4>
           <ol className="list-decimal ps-5 space-y-0.5 font-mono">
             {calculationSteps.attempts.map((attempt, index) => (
               <li key={index}>
-                {attempt.mode} · {attempt.candidateCount}{" "}
+                {blendCodeLabel(attempt.mode, text)} · {attempt.candidateCount}{" "}
                 {text("ứng viên", "candidates")} · {attempt.inputKg} kg ·{" "}
                 {attempt.status} · {attempt.elapsedMs} ms · {attempt.variables}{" "}
                 {text("biến", "variables")} · {attempt.constraints}{" "}
@@ -659,7 +724,7 @@ export function BlendDiagnostics({ result }: { result: BlendPreview }) {
                   ? ` · ${text("Cận", "Bound")} ${attempt.bestBound}`
                   : ""}
                 {attempt.assessmentStatus
-                  ? ` · ${attempt.assessmentStatus}`
+                  ? ` · ${assessmentStatusLabel(attempt.assessmentStatus, text)}`
                   : ""}
               </li>
             ))}
@@ -727,7 +792,11 @@ export function BlendPlanAdjustmentEditor({
       next.length !== initialRows.length ||
       next.some((row, idx) => {
         const base = initialRows[idx];
-        if (!base || row.lotId !== base.lotId || row.locationId !== base.locationId)
+        if (
+          !base ||
+          row.lotId !== base.lotId ||
+          row.locationId !== base.locationId
+        )
           return true;
         try {
           return !new Decimal(row.quantityKg || "0").eq(base.quantityKg);
@@ -813,7 +882,8 @@ export function BlendPlanAdjustmentEditor({
                 </div>
                 <div className="text-[11px] text-ink-secondary truncate">
                   {candidates.find(
-                    (c) => c.lotId === row.lotId && c.locationId === row.locationId,
+                    (c) =>
+                      c.lotId === row.lotId && c.locationId === row.locationId,
                   )?.locationName ?? row.locationId}
                 </div>
               </div>
@@ -831,7 +901,9 @@ export function BlendPlanAdjustmentEditor({
                 onChange={(e) =>
                   commitRows(
                     rows.map((item, i) =>
-                      i === index ? { ...item, quantityKg: e.target.value } : item,
+                      i === index
+                        ? { ...item, quantityKg: e.target.value }
+                        : item,
                     ),
                   )
                 }
@@ -841,9 +913,7 @@ export function BlendPlanAdjustmentEditor({
                 <button
                   type="button"
                   disabled={disabled}
-                  onClick={() =>
-                    commitRows(rows.filter((_, i) => i !== index))
-                  }
+                  onClick={() => commitRows(rows.filter((_, i) => i !== index))}
                   className="rounded-lg border border-ink-tertiary/20 px-2.5 py-1.5 text-[11px] font-semibold text-accent-danger hover:bg-functional-rejected-bg disabled:opacity-45"
                 >
                   {text("Xóa", "Remove")}
@@ -856,7 +926,10 @@ export function BlendPlanAdjustmentEditor({
         {addableCandidates.length > 0 && rows.length < 100 && (
           <div className="flex flex-wrap items-center gap-2">
             <select
-              aria-label={text("Thêm vị trí lô ứng viên", "Add candidate position")}
+              aria-label={text(
+                "Thêm vị trí lô ứng viên",
+                "Add candidate position",
+              )}
               value={addPositionKey}
               disabled={disabled}
               onChange={(e) => setAddPositionKey(e.target.value)}
@@ -909,7 +982,8 @@ export function BlendPlanAdjustmentEditor({
             }`}
           >
             {text("Tổng hiện tại", "Current total")}:{" "}
-            {parsedTotal ? parsedTotal.toFixed() : "—"} / {selection.selectedMassKg} kg
+            {parsedTotal ? parsedTotal.toFixed() : "—"} /{" "}
+            {selection.selectedMassKg} kg
             {!allPositiveWholeKg
               ? ` · ${text(`Mỗi lô phải là bội số nguyên dương ≥ ${stepKg} kg`, `Each row must be a positive whole-kg ≥ ${stepKg} kg`)}`
               : ""}

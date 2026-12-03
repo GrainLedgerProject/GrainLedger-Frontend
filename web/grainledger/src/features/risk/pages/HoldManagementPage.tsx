@@ -104,7 +104,14 @@ function readFileAsBase64(file: File): Promise<string> {
 }
 
 export const HoldManagementPage: React.FC = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isEn = i18n.language.startsWith("en");
+  const formatHoldDate = (iso: string) =>
+    new Intl.DateTimeFormat(isEn ? "en-GB" : "vi-VN", {
+      day: "2-digit",
+      month: isEn ? "short" : "2-digit",
+      year: "numeric",
+    }).format(new Date(iso));
   const text = useWorkflowText();
   const location = useLocation();
   const [params] = useSearchParams();
@@ -441,7 +448,7 @@ export const HoldManagementPage: React.FC = () => {
                   <th className="py-3 px-4">
                     {t("risk.hold.thStatus", "Trạng thái")}
                   </th>
-                  <th className="py-3 px-4 text-right">
+                  <th className="py-3 px-4 text-left">
                     {t("risk.hold.thActions", "Thao tác xử lý")}
                   </th>
                 </tr>
@@ -485,9 +492,7 @@ export const HoldManagementPage: React.FC = () => {
                     <td className="py-3 px-4 font-mono text-ink-secondary whitespace-nowrap">
                       <span className="inline-flex items-center gap-1">
                         <CalendarIcon size={13} />
-                        <span>
-                          {new Date(h.createdAt).toLocaleDateString("vi-VN")}
-                        </span>
+                        <span>{formatHoldDate(h.createdAt)}</span>
                       </span>
                     </td>
                     <td className="py-3 px-4 text-ink-secondary max-w-xs truncate">
@@ -496,18 +501,41 @@ export const HoldManagementPage: React.FC = () => {
                     <td className="py-3 px-4">
                       <StatusBadge
                         status={
-                          h.status === "ISOLATED" || h.status === "RELEASED"
+                          h.status === "RELEASED"
                             ? "COMPLIANT"
                             : h.status === "ACTIVE"
                               ? "HOLD"
-                              : "PENDING"
+                              : h.status === "ISOLATED"
+                                ? "IN_PROGRESS"
+                                : "PENDING"
                         }
-                        label={h.status}
+                        label={
+                          h.status === "ACTIVE"
+                            ? text("ACTIVE · Đang khóa", "ACTIVE · Locked")
+                            : h.status === "ACKNOWLEDGED"
+                              ? text(
+                                  "ACKNOWLEDGED · Đã tiếp nhận",
+                                  "ACKNOWLEDGED · Received",
+                                )
+                              : h.status === "ISOLATED"
+                                ? text(
+                                    "ISOLATED · Đã cách ly kho",
+                                    "ISOLATED · Quarantined",
+                                  )
+                                : h.status === "RESPONDED"
+                                  ? text(
+                                      "RESPONDED · Đã gửi phản hồi",
+                                      "RESPONDED · Replied",
+                                    )
+                                  : h.status === "RELEASED"
+                                    ? text("RELEASED · Đã giải tỏa", "RELEASED")
+                                    : h.status
+                        }
                         size="sm"
                       />
                     </td>
-                    <td className="py-3 px-4 text-right">
-                      {canRespond && (
+                    <td className="py-3 px-4 text-left">
+                      {canRespond ? (
                         <div className="flex flex-wrap justify-end gap-1.5">
                           <Link
                             to={`${millPaths.stockTransfer}?lotId=${encodeURIComponent(h.lotId)}&holdId=${encodeURIComponent(h.id)}`}
@@ -526,6 +554,13 @@ export const HoldManagementPage: React.FC = () => {
                             {text("Xử lý & phản hồi", "Respond HOLD")}
                           </button>
                         </div>
+                      ) : (
+                        <span className="text-[11px] text-ink-tertiary">
+                          {text(
+                            "Quản lý nhà máy xử lý cách ly/phản hồi (không tự gỡ HOLD)",
+                            "Mill Manager handles isolation/responses (does not release HOLD)",
+                          )}
+                        </span>
                       )}
                     </td>
                   </tr>
@@ -837,12 +872,28 @@ function RespondHoldModal({
             />
           </label>
 
+          <div className="rounded-xl border border-functional-stale-border/40 bg-functional-stale-bg/60 p-3 text-[11px] text-ink-secondary">
+            {text(
+              "Lưu ý: Phản hồi HOLD (ACKNOWLEDGED / ISOLATED / RESPONDED) chỉ ghi nhận trạng thái tiếp nhận hoặc chuyển toàn bộ vào kho cách ly, không tự giải tỏa lệnh HOLD.",
+              "Note: Submitting a HOLD response (ACKNOWLEDGED / ISOLATED / RESPONDED) records handling or isolation of the entire target and does not release the HOLD.",
+            )}
+          </div>
+
           <div className="rounded-xl border border-dashed border-ink-tertiary/30 bg-surface-raised/40 p-3 space-y-2">
             <p className="font-semibold text-ink-secondary flex items-center gap-1.5">
               <UploadSimpleIcon size={15} className="text-accent-primary" />
               <span>
-                {text("Tài liệu chứng cứ xử lý HOLD", "HOLD response evidence")}
+                {text(
+                  "Tài liệu chứng cứ xử lý HOLD *",
+                  "HOLD response evidence *",
+                )}
               </span>
+            </p>
+            <p className="text-[11px] text-ink-tertiary">
+              {text(
+                "Bắt buộc tải lên tệp chứng cứ hoặc nhập mã chứng cứ UUID hợp lệ trước khi gửi.",
+                "Uploading an evidence file or entering a valid evidence UUID is required before submitting.",
+              )}
             </p>
             <input
               type="file"
@@ -856,8 +907,8 @@ function RespondHoldModal({
             <label htmlFor={`${uid}-evid`} className="block space-y-1">
               <span className="text-[11px] text-ink-secondary">
                 {text(
-                  "Mã chứng cứ UUID (tự điền khi tải tệp)",
-                  "Evidence UUID (auto-filled on upload)",
+                  "Hoặc mã chứng cứ UUID * (tự điền khi tải tệp)",
+                  "Or evidence UUID * (auto-filled on upload)",
                 )}
               </span>
               <input
@@ -881,6 +932,15 @@ function RespondHoldModal({
             restoredPending={command.restoredPending}
             discardPending={command.discardPending}
           />
+
+          {(!responseText.trim() || (!evidenceFile && !evidenceId.trim())) && (
+            <p className="text-[11px] text-accent-warning">
+              {text(
+                "Vui lòng nhập nội dung phản hồi và đính kèm tệp hoặc mã UUID chứng cứ để bật nút gửi.",
+                "Enter response notes and attach a file or evidence UUID to enable submission.",
+              )}
+            </p>
+          )}
 
           <div className="flex justify-end gap-2 border-t border-ink-tertiary/15 pt-3">
             <button

@@ -11,7 +11,11 @@ import { useSearchParams } from "react-router-dom";
 import { ArrowLeft, ClipboardText, FileText, Package, Plus, Scales, SealCheck, Truck } from "@phosphor-icons/react";
 import { Modal } from "@/shared/ui/Modal";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
-import { ExportActionContext, type ExportAction } from "../model/exportActions";
+import {
+  ExportActionContext,
+  ExportDialogHeaderSlotContext,
+  type ExportAction,
+} from "../model/exportActions";
 import { ExportOrderDetails as Order } from "./ExportOrdersWorkspace";
 import { ExportEmpty } from "./ExportWorkspaceUI";
 import { Feedback } from "@/shared/ui/Workflow";
@@ -77,6 +81,7 @@ export function ExportActionProvider({ children }: { children: ReactNode }) {
   const cache = useQueryClient();
   const [, setParams] = useSearchParams();
   const [frames, setFrames] = useState<Frame[]>([]);
+  const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null);
   const [discard, setDiscard] = useState<"back" | "close" | null>(null);
   const busy = useIsMutating() > 0;
   const [dirtyForms, setDirtyForms] = useState(
@@ -203,9 +208,27 @@ export function ExportActionProvider({ children }: { children: ReactNode }) {
         <ExportDialogFrame
           kind={current?.action.kind}
           title={current ? titles[current.action.kind] : ""}
+          subtitle={
+            current?.action.kind === "create-order" ? (
+              <p className="mt-0.5 text-xs text-ink-secondary">
+                {text(
+                  "Khai báo thông tin hợp đồng xuất khẩu, lịch trình và các chỉ tiêu kỹ thuật cam kết.",
+                  "Define export contract specifications, delivery timeline and quality requirements.",
+                )}
+              </p>
+            ) : current?.action.kind === "order" ? (
+              <p className="mt-0.5 text-xs text-ink-secondary">
+                {text(
+                  "Quy cách hợp đồng và kế hoạch phân bổ theo container.",
+                  "Contract specifications and planned container allocations.",
+                )}
+              </p>
+            ) : undefined
+          }
           icon={<ActionIcon size={20} weight="duotone" />}
           headingRef={heading}
           bodyRef={body}
+          headerActionsRef={setHeaderSlot}
           closeLabel={text("Đóng thao tác", "Close action")}
           closeDisabled={busy}
           onClose={() => requestClose("close")}
@@ -258,32 +281,36 @@ export function ExportActionProvider({ children }: { children: ReactNode }) {
                 });
               }}
             >
-              <Suspense
-                fallback={
-                  <ExportEmpty
-                    pending
-                    title={text("Đang mở thao tác…", "Opening action…")}
-                  />
-                }
+              <ExportDialogHeaderSlotContext.Provider
+                value={frame.id === current?.id ? headerSlot : null}
               >
-                {frame.action.kind === "create-order" ? (
-                  <CreateOrder saved={created} />
-                ) : frame.action.kind === "order" ? (
-                  <Order orderId={frame.action.orderId} />
-                ) : frame.action.kind === "containers" ? (
-                  <OrderContainers orderId={frame.action.orderId} />
-                ) : frame.action.kind === "plan" ? (
-                  <Plan {...frame.action} />
-                ) : frame.action.kind === "review" ? (
-                  <Review planId={frame.action.planId} embedded />
-                ) : (
-                  <Container
-                    id={frame.action.containerId}
-                    step={frame.action.kind}
-                    embedded
-                  />
-                )}
-              </Suspense>
+                <Suspense
+                  fallback={
+                    <ExportEmpty
+                      pending
+                      title={text("Đang mở thao tác…", "Opening action…")}
+                    />
+                  }
+                >
+                  {frame.action.kind === "create-order" ? (
+                    <CreateOrder saved={created} embedded />
+                  ) : frame.action.kind === "order" ? (
+                    <Order orderId={frame.action.orderId} embedded />
+                  ) : frame.action.kind === "containers" ? (
+                    <OrderContainers orderId={frame.action.orderId} />
+                  ) : frame.action.kind === "plan" ? (
+                    <Plan {...frame.action} />
+                  ) : frame.action.kind === "review" ? (
+                    <Review planId={frame.action.planId} embedded />
+                  ) : (
+                    <Container
+                      id={frame.action.containerId}
+                      step={frame.action.kind}
+                      embedded
+                    />
+                  )}
+                </Suspense>
+              </ExportDialogHeaderSlotContext.Provider>
             </div>
           ))}
         </ExportDialogFrame>

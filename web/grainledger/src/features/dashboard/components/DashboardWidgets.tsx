@@ -356,7 +356,7 @@ export function RecentList({
             <th className="px-4 py-3 font-medium">
               {text(["Chi tiết", "Details"], locale)}
             </th>
-            <th className="px-5 py-3 text-right font-medium">
+            <th className="px-5 py-3 text-left font-medium">
               {text(["Trạng thái / thời điểm", "Status / date"], locale)}
             </th>
           </tr>
@@ -391,7 +391,7 @@ export function RecentList({
               <td className="px-4 py-4 text-xs font-medium tabular-nums text-ink-secondary">
                 {item.value || "—"}
               </td>
-              <td className="px-5 py-4 text-right">
+              <td className="px-5 py-4 text-left">
                 {item.status && (
                   <span
                     className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ${tones[item.tone].icon}`}

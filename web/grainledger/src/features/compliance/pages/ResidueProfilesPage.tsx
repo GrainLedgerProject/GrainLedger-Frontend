@@ -2,6 +2,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { catalogsEndpoints } from "@/api/catalogs";
+import { collectPages } from "@/api/query";
 import { residueEndpoints, type ResidueProfileVersion } from "@/api/residue";
 import { compliancePaths } from "../paths";
 import { useAuthStore } from "@/app/store/authStore";
@@ -77,6 +79,35 @@ export function ResidueProfilesPage() {
     refetchOnWindowFocus: true,
     retry: false,
   });
+  const profileCatalogs = useQuery({
+    queryKey: ["residue-profile-catalogs"],
+    staleTime: 0,
+    retry: false,
+    queryFn: async () => {
+      const [substances, commodities] = await Promise.all([
+        collectPages(catalogsEndpoints.getActiveSubstances).catch(() => []),
+        collectPages(catalogsEndpoints.getCommodities).catch(() => []),
+      ]);
+      return { substances, commodities };
+    },
+  });
+  const substanceById = new Map(
+    (profileCatalogs.data?.substances ?? []).map((s) => [s.id, s] as const),
+  );
+  const commodityById = new Map(
+    (profileCatalogs.data?.commodities ?? []).map((c) => [c.id, c] as const),
+  );
+  const formatSubstanceLabel = (substanceId: string) => {
+    const matched = substanceById.get(substanceId);
+    return matched ? `${matched.name} (${matched.code})` : substanceId || "—";
+  };
+  const formatCommodityLabel = (commodityId: string | null) => {
+    if (!commodityId) {
+      return text("Tất cả hàng hóa", "All commodities");
+    }
+    const matched = commodityById.get(commodityId);
+    return matched ? `${matched.name} (${matched.code})` : commodityId;
+  };
   const selected = detail.data;
   const mayPublish =
     user?.permissions.includes("residue.policy.manage") ||
@@ -189,7 +220,7 @@ export function ResidueProfilesPage() {
   const query = search.trim().toLowerCase();
   const visible = allProfiles.filter(
     (profile) =>
-      `${profile.code} ${profile.residueDefinition}`
+      `${profile.code} ${profile.residueDefinition} ${formatSubstanceLabel(profile.substanceId)} ${formatCommodityLabel(profile.commodityId)}`
         .toLowerCase()
         .includes(query) &&
       (status === "all" ||
@@ -315,7 +346,7 @@ export function ResidueProfilesPage() {
       {profiles.error && (
         <div role="alert" className={alert}>
           <WarningCircle
-            size={18}
+            size={20}
             weight="fill"
             aria-hidden="true"
             className="shrink-0"
@@ -618,7 +649,23 @@ export function ResidueProfilesPage() {
             <p className="mt-2 break-words text-sm font-medium text-ink-primary">
               {profile.residueDefinition}
             </p>
-            <div className="mt-3 space-y-2 text-xs text-ink-secondary">
+            <div className="mt-3 space-y-1.5 text-xs text-ink-secondary">
+              <p className="truncate">
+                <span className="font-medium text-ink-tertiary">
+                  {text("Hoạt chất:", "Substance:")}{" "}
+                </span>
+                <span className="font-semibold text-ink-primary">
+                  {formatSubstanceLabel(profile.substanceId)}
+                </span>
+              </p>
+              <p className="truncate">
+                <span className="font-medium text-ink-tertiary">
+                  {text("Hàng hóa:", "Commodity:")}{" "}
+                </span>
+                <span className="text-ink-primary">
+                  {formatCommodityLabel(profile.commodityId)}
+                </span>
+              </p>
               <p className="flex items-center gap-2">
                 {profile.companyId ? (
                   <Buildings size={15} aria-hidden="true" />
@@ -761,6 +808,22 @@ export function ResidueProfilesPage() {
                   </span>
                 </div>
                 <dl className="grid gap-4 rounded-xl border border-ink-tertiary/15 bg-surface-raised/50 p-4 text-sm sm:grid-cols-2">
+                  <div>
+                    <dt className="text-xs text-ink-secondary">
+                      {text("Hoạt chất", "Active substance")}
+                    </dt>
+                    <dd className="mt-1 break-words font-semibold text-ink-primary">
+                      {formatSubstanceLabel(selected.substanceId)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-ink-secondary">
+                      {text("Hàng hóa", "Commodity")}
+                    </dt>
+                    <dd className="mt-1 break-words text-ink-primary">
+                      {formatCommodityLabel(selected.commodityId)}
+                    </dd>
+                  </div>
                   <div>
                     <dt className="text-xs text-ink-secondary">
                       {t("residueProfiles.definition", "Định nghĩa dư lượng")}
@@ -927,7 +990,7 @@ export function ResidueProfilesPage() {
                             </th>
                             <th
                               scope="col"
-                              className="px-4 py-3 text-right font-semibold"
+                              className="px-4 py-3 text-left font-semibold"
                             >
                               {t(
                                 "residueProfiles.factors",
@@ -945,7 +1008,7 @@ export function ResidueProfilesPage() {
                               <td className="px-4 py-3">
                                 {step.inputStage} → {step.outputStage}
                               </td>
-                              <td className="px-4 py-3 text-right font-mono">
+                              <td className="px-4 py-3 text-left font-mono">
                                 {step.factorLower} / {step.factorUpper}
                               </td>
                             </tr>

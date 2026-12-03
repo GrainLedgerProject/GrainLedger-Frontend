@@ -159,7 +159,9 @@ function ByproductVarietyPolicyWorkspace({ scope }: { scope: string }) {
       delete next[stage];
       return next;
     });
-    setConflictMessage(t("byproductPolicy.conflictReloaded", { stage: stageLabel }));
+    setConflictMessage(
+      t("byproductPolicy.conflictReloaded", { stage: stageLabel }),
+    );
     setReloadGeneration((current) => current + 1);
     void policyQuery.refetch();
   };
@@ -177,7 +179,10 @@ function ByproductVarietyPolicyWorkspace({ scope }: { scope: string }) {
           <h1 className="mt-1 font-display text-2xl font-bold text-ink-primary">
             {t("byproductPolicy.title")}
           </h1>
-          <p data-ui-detail="secondary" className="mt-1 text-xs text-ink-secondary">
+          <p
+            data-ui-detail="secondary"
+            className="mt-1 text-xs text-ink-secondary"
+          >
             {t("byproductPolicy.subtitle")}
           </p>
         </div>
@@ -226,7 +231,7 @@ function ByproductVarietyPolicyWorkspace({ scope }: { scope: string }) {
           className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-4 text-xs font-medium text-accent-danger"
         >
           <WarningCircle
-            size={18}
+            size={20}
             weight="fill"
             className="mt-0.5 shrink-0"
             aria-hidden="true"
@@ -323,7 +328,8 @@ function PolicyStageCard({
   const [submitError, setSubmitError] = useState("");
 
   const trimmedReason = reason.trim();
-  const reasonMissing = trimmedReason.length === 0 || trimmedReason.length > 500;
+  const reasonMissing =
+    trimmedReason.length === 0 || trimmedReason.length > 500;
   const reasonInvalid =
     ((reasonEdited && reasonBlurred) || submitAttempted) && reasonMissing;
 

@@ -39,7 +39,12 @@ import {
   Users,
 } from "@phosphor-icons/react";
 
-export type NavGroup = "overview" | "operations" | "compliance" | "risk" | "config";
+export type NavGroup =
+  | "overview"
+  | "operations"
+  | "compliance"
+  | "risk"
+  | "config";
 
 export interface NavItem {
   label: string;
@@ -68,8 +73,10 @@ const NAV_GROUP_ORDER: Record<NavGroup, number> = {
 };
 
 export function inferNavGroup(path: string): NavGroup {
-  if (path === dashboardPaths.home || path === authPaths.profile) return "overview";
-  if (path.startsWith("/admin") || path.startsWith("/catalogs")) return "config";
+  if (path === dashboardPaths.home || path === authPaths.profile)
+    return "overview";
+  if (path.startsWith("/admin") || path.startsWith("/catalogs"))
+    return "config";
   if (path.startsWith("/compliance")) return "compliance";
   if (path.startsWith("/risk") || path.startsWith("/events")) return "risk";
   return "operations";
@@ -93,7 +100,8 @@ const isExportPlansPath = (pathname: string) =>
 const isExportOrdersWorkspacePath = (pathname: string, includePlans: boolean) =>
   pathname.startsWith(exportPaths.orders) ||
   (includePlans && isExportPlansPath(pathname)) ||
-  (pathname.startsWith(exportPaths.containers) && !pathname.includes("/dossier"));
+  (pathname.startsWith(exportPaths.containers) &&
+    !pathname.includes("/dossier"));
 
 function hasItemPermissions(item: NavItem, permissions: string[]): boolean {
   if (item.permission && !permissions.includes(item.permission)) {
@@ -228,7 +236,11 @@ function roleNavigation(
         {
           label: t("nav.mill.reconciliations", "Đối soát & Xác nhận"),
           path: millPaths.reconciliations,
-          anyPermissions: ["conversions.write", "corrections.reconcile", "reconciliation.read"],
+          anyPermissions: [
+            "conversions.write",
+            "corrections.reconcile",
+            "reconciliation.read",
+          ],
           icon: CheckSquare,
         },
         {
@@ -242,6 +254,15 @@ function roleNavigation(
           path: auditPaths.events,
           anyPermissions: ["history.read", "identity.manage"],
           icon: MagnifyingGlass,
+        },
+        {
+          label: t("nav.compliance.safetyMargin", "Biên an toàn MRL"),
+          path: compliancePaths.safetyMargin,
+          anyPermissions: [
+            "blend.assessment-policy.manage",
+            "blend.quality-evidence.manage",
+          ],
+          icon: ShieldCheck,
         },
       ];
 
@@ -358,7 +379,12 @@ function roleNavigation(
         {
           label: t("nav.field.samples", "Lấy mẫu niêm phong"),
           path: fieldPaths.samples,
-          anyPermissions: ["purchases.write", "farms.read", "lab.read", "lab.write"],
+          anyPermissions: [
+            "purchases.write",
+            "farms.read",
+            "lab.read",
+            "lab.write",
+          ],
           icon: TestTube,
         },
         {
@@ -372,10 +398,13 @@ function roleNavigation(
     case "CUSTOMER_MANAGER":
       return [
         {
-          label: t(
-            "nav.customerManager.home",
-            "Điều phối Chất lượng & Rủi ro",
-          ),
+          label: t("nav.compliance.safetyMargin", "Biên an toàn MRL"),
+          path: compliancePaths.safetyMargin,
+          permission: "blend.assessment-policy.manage",
+          icon: ShieldCheck,
+        },
+        {
+          label: t("nav.customerManager.home", "Điều phối Chất lượng & Rủi ro"),
           path: dashboardPaths.home,
           icon: House,
         },
@@ -435,13 +464,10 @@ function roleNavigation(
           icon: TestTube,
         },
         {
-          label: t("nav.compliance.safetyMargin", "Biên an toàn MRL"),
-          path: compliancePaths.safetyMargin,
-          anyPermissions: ["blend.assessment-policy.manage", "blend.quality-evidence.manage"],
-          icon: ShieldCheck,
-        },
-        {
-          label: t("nav.compliance.byproductMixing", "Trộn phụ phẩm theo giống"),
+          label: t(
+            "nav.compliance.byproductMixing",
+            "Trộn phụ phẩm theo giống",
+          ),
           path: compliancePaths.byproductMixing,
           permission: "byproduct.variety-policy.manage",
           icon: Scales,
@@ -482,10 +508,7 @@ function roleNavigation(
     case "CUSTOMER_EXPORT_OFFICER":
       return [
         {
-          label: t(
-            "nav.exportOfficer.home",
-            "Điều phối Đơn hàng & Xuất khẩu",
-          ),
+          label: t("nav.exportOfficer.home", "Điều phối Đơn hàng & Xuất khẩu"),
           path: dashboardPaths.home,
           icon: House,
         },
@@ -553,7 +576,11 @@ function roleNavigation(
         {
           label: t("nav.stock.overview", "Tồn kho theo vị trí"),
           path: millPaths.stock,
-          anyPermissions: ["lots.read.all", "lots.read.facility", "lots.read.tenant"],
+          anyPermissions: [
+            "lots.read.all",
+            "lots.read.facility",
+            "lots.read.tenant",
+          ],
           icon: Package,
           isPrimary: true,
           activeMatch: isStockOverviewPath,
@@ -562,7 +589,11 @@ function roleNavigation(
 
     default:
       return [
-        { label: t("nav.home", "Tổng quan"), path: dashboardPaths.home, icon: House },
+        {
+          label: t("nav.home", "Tổng quan"),
+          path: dashboardPaths.home,
+          icon: House,
+        },
         {
           label: t("nav.events", "Tìm sự kiện"),
           path: auditPaths.events,
@@ -618,9 +649,11 @@ export function getSidebarItems(
     });
   }
   if (
-    ["CUSTOMER_MANAGER", "CUSTOMER_EXPORT_OFFICER", "CUSTOMER_PROCUREMENT_OFFICER"].includes(
-      role,
-    )
+    [
+      "CUSTOMER_MANAGER",
+      "CUSTOMER_EXPORT_OFFICER",
+      "CUSTOMER_PROCUREMENT_OFFICER",
+    ].includes(role)
   ) {
     navItems.push({
       label: t("receivingThreshold.own"),
@@ -628,7 +661,10 @@ export function getSidebarItems(
       icon: Scales,
     });
   }
-  if (role === "CUSTOMER_MANAGER" && permissions.includes("residue.evidence.manage")) {
+  if (
+    role === "CUSTOMER_MANAGER" &&
+    permissions.includes("residue.evidence.manage")
+  ) {
     navItems.push({
       label: t("workflows.residue.title"),
       path: compliancePaths.residueEvidence,
@@ -693,7 +729,11 @@ export function getSidebarItems(
         "Sự kiện đánh giá lại & Rủi ro dư lượng",
       ),
       path: compliancePaths.residueRisk,
-      allPermissions: ["residue.evaluate", "trace.read.tenant", "export-orders.read"],
+      allPermissions: [
+        "residue.evaluate",
+        "trace.read.tenant",
+        "export-orders.read",
+      ],
       icon: ShieldWarning,
     });
   }
@@ -701,7 +741,11 @@ export function getSidebarItems(
     navItems.push({
       label: t("nav.stock.ledger", "Tồn kho sổ cái"),
       path: millPaths.stock,
-      anyPermissions: ["lots.read.all", "lots.read.facility", "lots.read.tenant"],
+      anyPermissions: [
+        "lots.read.all",
+        "lots.read.facility",
+        "lots.read.tenant",
+      ],
       icon: Package,
       activeMatch: isStockOverviewPath,
     });

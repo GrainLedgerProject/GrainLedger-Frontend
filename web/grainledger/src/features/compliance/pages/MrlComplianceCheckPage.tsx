@@ -661,7 +661,7 @@ export const MrlComplianceCheckPage: React.FC = () => {
                   <th className="py-3.5 px-4">Quy chuẩn đối chiếu</th>
                   <th className="py-3.5 px-4">Kết luận đánh giá</th>
                   <th className="py-3.5 px-4">Xác nhận doanh nghiệp</th>
-                  <th className="py-3.5 px-4 text-right">Thao tác</th>
+                  <th className="py-3.5 px-4 text-left">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink-tertiary/10">
@@ -710,7 +710,7 @@ export const MrlComplianceCheckPage: React.FC = () => {
                         </span>
                       )}
                     </td>
-                    <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                    <td className="py-3.5 px-4 text-left whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
                         {report.fileName && (
                           <button
@@ -848,9 +848,14 @@ export const MrlComplianceCheckPage: React.FC = () => {
 
               {/* Assessment Reasons / Conclusions */}
               {selectedReport.assessmentReasons &&
-                selectedReport.assessmentReasons.length > 0 && (() => {
-                  const compliant = isCompliantStatus(selectedReport.assessmentStatus);
-                  const nonCompliant = isNonCompliantStatus(selectedReport.assessmentStatus);
+                selectedReport.assessmentReasons.length > 0 &&
+                (() => {
+                  const compliant = isCompliantStatus(
+                    selectedReport.assessmentStatus,
+                  );
+                  const nonCompliant = isNonCompliantStatus(
+                    selectedReport.assessmentStatus,
+                  );
                   const toneBox = compliant
                     ? "bg-functional-balanced-bg/40 border-functional-balanced-border/40"
                     : nonCompliant
@@ -862,14 +867,21 @@ export const MrlComplianceCheckPage: React.FC = () => {
                       ? "text-accent-danger"
                       : "text-accent-warning";
                   return (
-                    <div className={`rounded-xl border p-3.5 text-xs space-y-1.5 ${toneBox}`}>
-                      <span className={`flex items-center gap-1.5 font-bold uppercase tracking-wider ${toneTitle}`}>
+                    <div
+                      className={`rounded-xl border p-3.5 text-xs space-y-1.5 ${toneBox}`}
+                    >
+                      <span
+                        className={`flex items-center gap-1.5 font-bold uppercase tracking-wider ${toneTitle}`}
+                      >
                         <ShieldCheck size={16} aria-hidden="true" />
                         <span>Kết luận đánh giá từ hệ thống GrainLedger</span>
                       </span>
                       <ul className="list-inside list-disc space-y-1 text-ink-secondary">
                         {selectedReport.assessmentReasons.map((reason, idx) => (
-                          <li key={idx} className="font-mono text-[11px] font-medium text-ink-primary">
+                          <li
+                            key={idx}
+                            className="font-mono text-[11px] font-medium text-ink-primary"
+                          >
                             {reason}
                           </li>
                         ))}
@@ -999,7 +1011,7 @@ export const MrlComplianceCheckPage: React.FC = () => {
                                     Phương pháp thử
                                   </th>
                                   {canTrace && (
-                                    <th className="py-2.5 px-3 text-right">
+                                    <th className="py-2.5 px-3 text-left">
                                       Truy vết
                                     </th>
                                   )}
@@ -1027,7 +1039,7 @@ export const MrlComplianceCheckPage: React.FC = () => {
                                       {res.method || "Chưa có dữ liệu"}
                                     </td>
                                     {canTrace && (
-                                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                                      <td className="py-2.5 px-3 text-left whitespace-nowrap">
                                         {isConfirmed(selectedReport) &&
                                         rs.confirmedSampleId ? (
                                           <Link

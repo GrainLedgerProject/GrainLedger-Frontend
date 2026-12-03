@@ -17,6 +17,7 @@ import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { blendPlanRequestPath, exportPaths, planReviewPath } from "../paths";
 import { massLabel, planStatus } from "../model/exportPresentation";
+import { productIdentityLabel } from "../model/blendCodeLabels";
 import { ExportEmpty, ExportSection } from "./ExportWorkspaceUI";
 
 export function ExportPlansWorkspace({
@@ -271,11 +272,12 @@ export function ExportPlansWorkspace({
                           </span>
                           <div>
                             <h3 className="text-sm font-semibold">
-                              {p.targetProductIdentity ??
-                                text(
-                                  "Chưa chọn sản phẩm",
-                                  "Product not selected",
-                                )}
+                              {p.targetProductIdentity
+                                ? productIdentityLabel(p.targetProductIdentity, text)
+                                : text(
+                                    "Chưa chọn sản phẩm",
+                                    "Product not selected",
+                                  )}
                             </h3>
                             <p className="mt-1 text-[11px] text-ink-secondary">
                               {new Date(p.createdAt).toLocaleString(

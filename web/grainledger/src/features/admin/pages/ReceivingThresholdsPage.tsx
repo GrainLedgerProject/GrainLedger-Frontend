@@ -4,6 +4,7 @@ import { toast } from "@/app/store/feedbackStore";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { Modal } from "@/shared/ui/Modal";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
+import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import {
   ArrowsClockwise,
   Buildings,
@@ -50,6 +51,7 @@ function parseSettings(value: unknown): ThresholdSettings {
 
 export const ReceivingThresholdsPage = () => {
   const { t } = useTranslation();
+  const text = useWorkflowText();
   const [settings, setSettings] = useState<ThresholdSettings | null>(null);
   const [organizations, setOrganizations] = useState<OrganizationDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,7 +63,9 @@ export const ReceivingThresholdsPage = () => {
   const [companyId, setCompanyId] = useState("");
   const [percentage, setPercentage] = useState("");
   const [reason, setReason] = useState("");
-  const [deleteTarget, setDeleteTarget] = useState<CompanyThreshold | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<CompanyThreshold | null>(
+    null,
+  );
   const [deleteReason, setDeleteReason] = useState("");
 
   const loadData = useCallback(async () => {
@@ -84,13 +88,16 @@ export const ReceivingThresholdsPage = () => {
       setError(
         cause instanceof Error
           ? cause.message
-          : "Không thể tải ngưỡng tiếp nhận.",
+          : text(
+              "Không thể tải ngưỡng tiếp nhận.",
+              "Could not load receiving thresholds.",
+            ),
       );
       setSettings(null);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [text]);
 
   useEffect(() => {
     let active = true;
@@ -115,7 +122,10 @@ export const ReceivingThresholdsPage = () => {
         setError(
           cause instanceof Error
             ? cause.message
-            : "Không thể tải ngưỡng tiếp nhận.",
+            : typeof document !== "undefined" &&
+                document.documentElement.lang?.toLowerCase().startsWith("en")
+              ? "Could not load receiving thresholds."
+              : "Không thể tải ngưỡng tiếp nhận.",
         );
         setSettings(null);
       } finally {
@@ -164,7 +174,10 @@ export const ReceivingThresholdsPage = () => {
       !reason.trim()
     ) {
       setError(
-        "Nhập tỷ lệ từ 0 đến dưới 100% (tối đa 6 chữ số thập phân) và lý do.",
+        text(
+          "Nhập tỷ lệ từ 0 đến dưới 100% (tối đa 6 chữ số thập phân) và lý do.",
+          "Enter a percentage from 0 to under 100% (max 6 decimal places) and a reason.",
+        ),
       );
       return;
     }
@@ -178,7 +191,10 @@ export const ReceivingThresholdsPage = () => {
           version: settings.systemDefault.version,
         });
       } else if (editing === "new") {
-        if (!companyId) throw new Error("Cần chọn doanh nghiệp.");
+        if (!companyId)
+          throw new Error(
+            text("Cần chọn doanh nghiệp.", "Please select a company."),
+          );
         await ledgerEndpoints.createCompanyReceivingThreshold(
           companyId,
           payload,
@@ -190,13 +206,18 @@ export const ReceivingThresholdsPage = () => {
         );
       }
       setEditing(null);
-      toast.success("Đã lưu ngưỡng tiếp nhận.");
+      toast.success(
+        text("Đã lưu ngưỡng tiếp nhận.", "Receiving threshold saved."),
+      );
       await loadData();
     } catch (cause) {
       setError(
         cause instanceof Error
           ? cause.message
-          : "Không thể lưu ngưỡng tiếp nhận.",
+          : text(
+              "Không thể lưu ngưỡng tiếp nhận.",
+              "Could not save receiving threshold.",
+            ),
       );
     } finally {
       setSaving(false);
@@ -213,7 +234,12 @@ export const ReceivingThresholdsPage = () => {
     event.preventDefault();
     if (!deleteTarget) return;
     if (!deleteReason.trim()) {
-      setError("Vui lòng nhập lý do xóa ngưỡng riêng.");
+      setError(
+        text(
+          "Vui lòng nhập lý do xóa ngưỡng riêng.",
+          "Please enter a reason to delete the company override.",
+        ),
+      );
       return;
     }
     setSaving(true);
@@ -226,13 +252,18 @@ export const ReceivingThresholdsPage = () => {
           reason: deleteReason.trim(),
         },
       );
-      toast.success("Đã xóa ngưỡng riêng.");
+      toast.success(text("Đã xóa ngưỡng riêng.", "Company override deleted."));
       setDeleteTarget(null);
       setDeleteReason("");
       await loadData();
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : "Không thể xóa ngưỡng riêng.",
+        cause instanceof Error
+          ? cause.message
+          : text(
+              "Không thể xóa ngưỡng riêng.",
+              "Could not delete company override.",
+            ),
       );
     } finally {
       setSaving(false);
@@ -247,16 +278,22 @@ export const ReceivingThresholdsPage = () => {
             data-ui-detail="secondary"
             className="text-xs font-semibold uppercase tracking-wider text-accent-primary"
           >
-            CHÍNH SÁCH TIẾP NHẬN NGUYÊN LIỆU
+            {text(
+              "CHÍNH SÁCH TIẾP NHẬN NGUYÊN LIỆU",
+              "RAW MATERIAL RECEIVING POLICY",
+            )}
           </span>
           <h2 className="text-2xl font-display font-bold text-ink-primary">
-            Ngưỡng hao hụt khi tiếp nhận
+            {text("Ngưỡng hao hụt khi tiếp nhận", "Receiving Loss Thresholds")}
           </h2>
           <p
             data-ui-detail="secondary"
             className="text-xs text-ink-secondary mt-0.5"
           >
-            Tỷ lệ hao hụt vận chuyển mặc định và ngưỡng riêng theo doanh nghiệp.
+            {text(
+              "Tỷ lệ hao hụt vận chuyển mặc định và ngưỡng riêng theo doanh nghiệp.",
+              "System default transport loss allowance and company-specific overrides.",
+            )}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -264,8 +301,8 @@ export const ReceivingThresholdsPage = () => {
             type="button"
             onClick={() => void loadData()}
             disabled={loading}
-            aria-label="Tải lại danh sách"
-            title="Tải lại danh sách"
+            aria-label={text("Tải lại danh sách", "Reload list")}
+            title={text("Tải lại danh sách", "Reload list")}
             className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-ink-tertiary/20 bg-surface-base hover:bg-surface-raised text-ink-secondary hover:text-ink-primary transition-colors disabled:opacity-50"
           >
             <ArrowsClockwise
@@ -283,7 +320,7 @@ export const ReceivingThresholdsPage = () => {
             className="inline-flex min-h-11 items-center gap-2 px-4 py-2.5 rounded-full bg-accent-primary text-white font-semibold text-xs hover:bg-accent-primary-dim transition-colors shadow-xs disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Plus size={16} weight="bold" aria-hidden="true" />
-            <span>Thêm ngưỡng riêng</span>
+            <span>{text("Thêm ngưỡng riêng", "Add company override")}</span>
           </button>
         </div>
       </header>
@@ -293,7 +330,7 @@ export const ReceivingThresholdsPage = () => {
           className="p-3.5 rounded-lg bg-functional-rejected-bg border border-functional-rejected-border text-accent-danger text-xs flex items-center gap-2"
         >
           <WarningCircle
-            size={18}
+            size={20}
             weight="fill"
             className="shrink-0"
             aria-hidden="true"
@@ -303,7 +340,12 @@ export const ReceivingThresholdsPage = () => {
       )}
       {loading && (
         <div className="py-16 flex justify-center">
-          <GrainLoader label="Đang tải ngưỡng tiếp nhận" />
+          <GrainLoader
+            label={text(
+              "Đang tải ngưỡng tiếp nhận",
+              "Loading receiving thresholds",
+            )}
+          />
         </div>
       )}
       {settings && !loading && (
@@ -316,19 +358,28 @@ export const ReceivingThresholdsPage = () => {
                 </div>
                 <div>
                   <h3 className="font-display font-bold text-base text-ink-primary">
-                    Ngưỡng mặc định toàn hệ thống
+                    {text(
+                      "Ngưỡng mặc định toàn hệ thống",
+                      "System default threshold",
+                    )}
                   </h3>
                   <p className="text-xs text-ink-secondary mt-0.5">
-                    Áp dụng cho doanh nghiệp chưa có ngưỡng riêng.
+                    {text(
+                      "Áp dụng cho doanh nghiệp chưa có ngưỡng riêng.",
+                      "Applied to companies without an override.",
+                    )}
                   </p>
                 </div>
               </div>
-              <StatusBadge status="ACTIVE" label="Mặc định hệ thống" />
+              <StatusBadge
+                status="ACTIVE"
+                label={text("Mặc định hệ thống", "System default")}
+              />
             </div>
             <div className="flex flex-wrap items-end justify-between gap-4 pt-4 border-t border-ink-tertiary/15">
               <div>
                 <p className="text-xs text-ink-secondary">
-                  Tỷ lệ hao hụt cho phép
+                  {text("Tỷ lệ hao hụt cho phép", "Allowed loss percentage")}
                 </p>
                 <p className="mt-1 text-3xl font-mono font-bold text-accent-primary">
                   {settings.systemDefault.percentage}
@@ -340,7 +391,8 @@ export const ReceivingThresholdsPage = () => {
                 onClick={() => openEditor("default")}
                 className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 rounded-lg border border-ink-tertiary/20 bg-surface-base hover:bg-surface-raised text-ink-primary font-semibold text-xs transition-colors shadow-xs"
               >
-                <PencilSimple size={16} aria-hidden="true" /> Chỉnh sửa mặc định
+                <PencilSimple size={16} aria-hidden="true" />{" "}
+                {text("Chỉnh sửa mặc định", "Edit default")}
               </button>
             </div>
           </section>
@@ -352,7 +404,7 @@ export const ReceivingThresholdsPage = () => {
                 aria-hidden="true"
               />
               <h3 className="text-sm font-display font-bold text-ink-primary">
-                Ngưỡng riêng theo doanh nghiệp
+                {text("Ngưỡng riêng theo doanh nghiệp", "Company overrides")}
               </h3>
               <span className="px-2 py-0.5 rounded-full text-xs bg-accent-primary/10 text-accent-primary font-mono font-bold">
                 {settings.companyOverrides.length}
@@ -364,10 +416,13 @@ export const ReceivingThresholdsPage = () => {
                   <Buildings size={24} aria-hidden="true" />
                 </div>
                 <p className="font-display font-bold text-sm text-ink-primary">
-                  Chưa có ngưỡng riêng
+                  {text("Chưa có ngưỡng riêng", "No company overrides")}
                 </p>
                 <p className="mt-1 text-xs text-ink-secondary">
-                  Mọi doanh nghiệp hiện dùng ngưỡng mặc định của hệ thống.
+                  {text(
+                    "Mọi doanh nghiệp hiện dùng ngưỡng mặc định của hệ thống.",
+                    "All companies currently use the system default threshold.",
+                  )}
                 </p>
               </div>
             )}
@@ -381,14 +436,20 @@ export const ReceivingThresholdsPage = () => {
                     <div className="w-10 h-10 rounded-xl bg-accent-primary/10 text-accent-primary flex items-center justify-center shrink-0">
                       <Buildings size={22} weight="bold" aria-hidden="true" />
                     </div>
-                    <StatusBadge status="ACTIVE" label="Ngưỡng riêng" />
+                    <StatusBadge
+                      status="ACTIVE"
+                      label={text("Ngưỡng riêng", "Override")}
+                    />
                   </div>
                   <h4 className="font-display font-bold text-base text-ink-primary break-words">
                     {item.companyName}
                   </h4>
                   <div>
                     <p className="text-xs text-ink-secondary">
-                      Tỷ lệ hao hụt cho phép
+                      {text(
+                        "Tỷ lệ hao hụt cho phép",
+                        "Allowed loss percentage",
+                      )}
                     </p>
                     <p className="mt-1 text-2xl font-mono font-bold text-accent-primary">
                       {item.percentage}
@@ -401,14 +462,16 @@ export const ReceivingThresholdsPage = () => {
                       onClick={() => openEditor(item)}
                       className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 rounded-lg border border-ink-tertiary/20 hover:bg-surface-raised text-xs font-semibold text-ink-primary transition-colors"
                     >
-                      <PencilSimple size={14} aria-hidden="true" /> Chỉnh sửa
+                      <PencilSimple size={14} aria-hidden="true" />{" "}
+                      {text("Chỉnh sửa", "Edit")}
                     </button>
                     <button
                       type="button"
                       onClick={() => void removeCompany(item)}
                       className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 rounded-lg border border-accent-danger/30 hover:bg-accent-danger/10 text-xs font-semibold text-accent-danger transition-colors"
                     >
-                      <Trash size={14} aria-hidden="true" /> Xóa
+                      <Trash size={14} aria-hidden="true" />{" "}
+                      {text("Xóa", "Delete")}
                     </button>
                   </div>
                 </article>
@@ -417,7 +480,10 @@ export const ReceivingThresholdsPage = () => {
           </section>
         </>
       )}
-      <Link className="inline-flex rounded-lg border border-ink-tertiary/25 px-4 py-2 text-sm font-semibold text-accent-primary hover:bg-surface-overlay" to={adminPaths.receivingThresholdHistory}>
+      <Link
+        className="inline-flex rounded-lg border border-ink-tertiary/25 px-4 py-2 text-sm font-semibold text-accent-primary hover:bg-surface-overlay"
+        to={adminPaths.receivingThresholdHistory}
+      >
         {t("receivingThreshold.history")}
       </Link>
       <Modal
@@ -425,7 +491,10 @@ export const ReceivingThresholdsPage = () => {
         onClose={() => {
           if (!saving) setEditing(null);
         }}
-        ariaLabel="Cấu hình ngưỡng tiếp nhận"
+        ariaLabel={text(
+          "Cấu hình ngưỡng tiếp nhận",
+          "Configure receiving threshold",
+        )}
         closeOnBackdrop={!saving}
       >
         <div className="w-full max-w-md bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 rounded-2xl shadow-xl overflow-hidden animate-ledger-in focus:rounded-lg">
@@ -437,13 +506,16 @@ export const ReceivingThresholdsPage = () => {
               <div>
                 <h2 className="font-display font-bold text-base text-ink-primary">
                   {editing === "default"
-                    ? "Sửa ngưỡng mặc định"
+                    ? text("Sửa ngưỡng mặc định", "Edit default threshold")
                     : editing === "new"
-                      ? "Thêm ngưỡng riêng"
-                      : "Sửa ngưỡng riêng"}
+                      ? text("Thêm ngưỡng riêng", "Add company override")
+                      : text("Sửa ngưỡng riêng", "Edit company override")}
                 </h2>
                 <p className="text-[11px] text-ink-secondary">
-                  Cấu hình sai số hao hụt tiếp nhận nguyên liệu tại trạm
+                  {text(
+                    "Cấu hình sai số hao hụt tiếp nhận nguyên liệu tại trạm",
+                    "Configure transport loss tolerance for receiving raw material",
+                  )}
                 </p>
               </div>
             </div>
@@ -451,7 +523,7 @@ export const ReceivingThresholdsPage = () => {
               type="button"
               onClick={() => setEditing(null)}
               disabled={saving}
-              aria-label="Đóng hộp thoại"
+              aria-label={text("Đóng hộp thoại", "Close dialog")}
               className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-ink-tertiary hover:text-ink-primary hover:bg-surface-overlay/50 transition-colors disabled:opacity-50"
             >
               <X size={18} aria-hidden="true" />
@@ -482,7 +554,7 @@ export const ReceivingThresholdsPage = () => {
                   htmlFor="threshold-company"
                   className="block font-semibold text-ink-secondary mb-1"
                 >
-                  Doanh nghiệp *
+                  {text("Doanh nghiệp *", "Company *")}
                 </label>
                 <select
                   id="threshold-company"
@@ -492,7 +564,9 @@ export const ReceivingThresholdsPage = () => {
                   onChange={(event) => setCompanyId(event.target.value)}
                   className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
                 >
-                  <option value="">Chọn doanh nghiệp</option>
+                  <option value="">
+                    {text("Chọn doanh nghiệp", "Select company")}
+                  </option>
                   {availableOrganizations.map((org) => (
                     <option key={org.id} value={org.id}>
                       {org.name}
@@ -506,7 +580,7 @@ export const ReceivingThresholdsPage = () => {
                 htmlFor="threshold-percentage"
                 className="block font-semibold text-ink-secondary mb-1"
               >
-                Tỷ lệ hao hụt (%) *
+                {text("Tỷ lệ hao hụt (%) *", "Loss allowance (%) *")}
               </label>
               <input
                 id="threshold-percentage"
@@ -525,7 +599,10 @@ export const ReceivingThresholdsPage = () => {
                 id="threshold-percentage-hint"
                 className="mt-1.5 text-xs text-ink-tertiary"
               >
-                Từ 0 đến dưới 100%, tối đa 6 chữ số thập phân.
+                {text(
+                  "Từ 0 đến dưới 100%, tối đa 6 chữ số thập phân.",
+                  "From 0 to under 100%, up to 6 decimal places.",
+                )}
               </p>
             </div>
             <div>
@@ -533,7 +610,7 @@ export const ReceivingThresholdsPage = () => {
                 htmlFor="threshold-reason"
                 className="block font-semibold text-ink-secondary mb-1"
               >
-                Lý do thay đổi *
+                {text("Lý do thay đổi *", "Change reason *")}
               </label>
               <textarea
                 id="threshold-reason"
@@ -553,7 +630,7 @@ export const ReceivingThresholdsPage = () => {
                 disabled={saving}
                 className="min-h-11 px-4 py-2 rounded-lg border border-ink-tertiary/20 hover:bg-surface-raised font-semibold text-ink-secondary text-xs transition-colors disabled:opacity-60"
               >
-                Hủy
+                {text("Hủy", "Cancel")}
               </button>
               <button
                 type="submit"
@@ -569,7 +646,9 @@ export const ReceivingThresholdsPage = () => {
                 ) : (
                   <FloppyDisk size={16} aria-hidden="true" />
                 )}
-                {saving ? "Đang lưu..." : "Lưu ngưỡng"}
+                {saving
+                  ? text("Đang lưu...", "Saving...")
+                  : text("Lưu ngưỡng", "Save threshold")}
               </button>
             </div>
           </form>
@@ -579,17 +658,20 @@ export const ReceivingThresholdsPage = () => {
       <Modal
         isOpen={Boolean(deleteTarget)}
         onClose={() => !saving && setDeleteTarget(null)}
-        ariaLabel="Xóa ngưỡng riêng"
+        ariaLabel={text("Xóa ngưỡng riêng", "Delete company override")}
       >
         <div className="w-full max-w-md bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 rounded-2xl shadow-xl overflow-hidden animate-ledger-in">
           <header className="p-5 border-b border-ink-tertiary/15 flex items-center justify-between bg-surface-raised">
             <div>
               <h2 className="font-display font-bold text-base text-ink-primary">
-                Xóa ngưỡng riêng
+                {text("Xóa ngưỡng riêng", "Delete company override")}
               </h2>
               <p className="text-xs text-ink-secondary mt-0.5">
                 {deleteTarget
-                  ? `Áp dụng ngưỡng mặc định trở lại cho ${deleteTarget.companyName}`
+                  ? text(
+                      `Áp dụng ngưỡng mặc định trở lại cho ${deleteTarget.companyName}`,
+                      `Revert ${deleteTarget.companyName} to the system default threshold`,
+                    )
                   : ""}
               </p>
             </div>
@@ -597,14 +679,17 @@ export const ReceivingThresholdsPage = () => {
               type="button"
               onClick={() => setDeleteTarget(null)}
               disabled={saving}
-              aria-label="Đóng"
+              aria-label={text("Đóng", "Close")}
               className="p-2 rounded-md text-ink-tertiary hover:text-ink-primary transition-colors disabled:opacity-50"
             >
               <X size={18} aria-hidden="true" />
             </button>
           </header>
 
-          <form onSubmit={handleConfirmDelete} className="p-5 space-y-4 text-xs">
+          <form
+            onSubmit={handleConfirmDelete}
+            className="p-5 space-y-4 text-xs"
+          >
             {error && (
               <div
                 role="alert"
@@ -620,7 +705,7 @@ export const ReceivingThresholdsPage = () => {
                 htmlFor="threshold-delete-reason"
                 className="block font-semibold text-ink-secondary mb-1"
               >
-                Lý do xóa ngưỡng riêng *
+                {text("Lý do xóa ngưỡng riêng *", "Deletion reason *")}
               </label>
               <textarea
                 id="threshold-delete-reason"
@@ -630,7 +715,10 @@ export const ReceivingThresholdsPage = () => {
                 rows={3}
                 value={deleteReason}
                 onChange={(event) => setDeleteReason(event.target.value)}
-                placeholder="Nhập lý do áp dụng lại ngưỡng mặc định..."
+                placeholder={text(
+                  "Nhập lý do áp dụng lại ngưỡng mặc định...",
+                  "Enter reason for reverting to default threshold...",
+                )}
                 className="w-full px-3 py-2 rounded-xl bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none disabled:opacity-60"
               />
             </div>
@@ -642,7 +730,7 @@ export const ReceivingThresholdsPage = () => {
                 disabled={saving}
                 className="min-h-11 px-4 py-2 rounded-lg border border-ink-tertiary/20 hover:bg-surface-raised font-semibold text-ink-secondary text-xs transition-colors disabled:opacity-60"
               >
-                Hủy
+                {text("Hủy", "Cancel")}
               </button>
               <button
                 type="submit"
@@ -650,7 +738,11 @@ export const ReceivingThresholdsPage = () => {
                 className="inline-flex min-h-11 items-center justify-center gap-2 px-5 py-2 rounded-full bg-accent-danger text-white font-semibold hover:bg-accent-danger/90 transition-colors disabled:opacity-60 text-xs shadow-xs"
               >
                 <Trash size={15} aria-hidden="true" />
-                <span>{saving ? "Đang xóa..." : "Xóa ngưỡng"}</span>
+                <span>
+                  {saving
+                    ? text("Đang xóa...", "Deleting...")
+                    : text("Xóa ngưỡng", "Delete override")}
+                </span>
               </button>
             </div>
           </form>

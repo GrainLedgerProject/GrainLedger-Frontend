@@ -166,7 +166,7 @@ export function MrlVersionList(props: MrlWorkspaceModel["list"]) {
       {catalogs.error && (
         <div role="alert" className={alert}>
           <WarningCircle
-            size={18}
+            size={20}
             weight="fill"
             aria-hidden="true"
             className="shrink-0"
@@ -308,7 +308,9 @@ export function MrlVersionList(props: MrlWorkspaceModel["list"]) {
               value={commodityFilter}
               onChange={(event) => setCommodityFilter(event.target.value)}
             >
-              <option value="">{t("apiAudit.mrl.allCommodities", "Tất cả hàng hóa")}</option>
+              <option value="">
+                {t("apiAudit.mrl.allCommodities", "Tất cả hàng hóa")}
+              </option>
               {data?.commodities.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.name}

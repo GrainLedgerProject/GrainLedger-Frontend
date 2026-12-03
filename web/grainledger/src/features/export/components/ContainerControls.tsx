@@ -34,9 +34,20 @@ import { ContainerCommandFeedback } from "./ContainerCommandFeedback";
 type Command =
   | { action: "scope"; body: Omit<ContainerScopeReviewRequest, "operationId"> }
   | { action: "draft"; body: Omit<ContainerHandoffDraftRequest, "operationId"> }
-  | { action: "approve"; body: Omit<ContainerHandoffCommitRequest, "operationId"> & { reason: string } }
-  | { action: "commit"; body: Omit<ContainerHandoffCommitRequest, "operationId"> }
-  | { action: "respond"; body: Omit<ContainerHoldResponseRequest, "operationId"> };
+  | {
+      action: "approve";
+      body: Omit<ContainerHandoffCommitRequest, "operationId"> & {
+        reason: string;
+      };
+    }
+  | {
+      action: "commit";
+      body: Omit<ContainerHandoffCommitRequest, "operationId">;
+    }
+  | {
+      action: "respond";
+      body: Omit<ContainerHoldResponseRequest, "operationId">;
+    };
 
 function readFileAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -85,15 +96,30 @@ export function ContainerControls({
       const id = workflow.containerId;
       switch (input.action) {
         case "scope":
-          return containerExecutionEndpoints.reviewScope(id, { operationId, ...input.body });
+          return containerExecutionEndpoints.reviewScope(id, {
+            operationId,
+            ...input.body,
+          });
         case "draft":
-          return containerExecutionEndpoints.draftHandoff(id, { operationId, ...input.body });
+          return containerExecutionEndpoints.draftHandoff(id, {
+            operationId,
+            ...input.body,
+          });
         case "approve":
-          return containerExecutionEndpoints.approveHandoff(id, { operationId, ...input.body });
+          return containerExecutionEndpoints.approveHandoff(id, {
+            operationId,
+            ...input.body,
+          });
         case "commit":
-          return containerExecutionEndpoints.commitHandoff(id, { operationId, ...input.body });
+          return containerExecutionEndpoints.commitHandoff(id, {
+            operationId,
+            ...input.body,
+          });
         case "respond":
-          return containerExecutionEndpoints.respondToHold(id, { operationId, ...input.body });
+          return containerExecutionEndpoints.respondToHold(id, {
+            operationId,
+            ...input.body,
+          });
       }
     },
     refresh,
@@ -111,7 +137,10 @@ export function ContainerControls({
           </span>
           <div className="min-w-0">
             <h2 className="font-display text-base font-bold text-ink-primary">
-              {text("Bàn giao, duyệt phạm vi và HOLD", "Handoffs, scope reviews and HOLD")}
+              {text(
+                "Bàn giao, duyệt phạm vi và HOLD",
+                "Handoffs, scope reviews and HOLD",
+              )}
             </h2>
             <p className="mt-0.5 text-xs text-ink-secondary">
               {text(
@@ -185,15 +214,18 @@ function ContainerControlForms({
   const user = useAuthStore((s) => s.user);
   const lookups = useQuery({
     queryKey: ["production-lookups"],
-    queryFn: async () => (await ledgerEndpoints.getLookups()) as SetupApiResponse,
+    queryFn: async () =>
+      (await ledgerEndpoints.getLookups()) as SetupApiResponse,
     enabled: canOperate || canRespond,
   });
   const [proposalId, setProposalId] = useState("");
-  const [scope, setScope] = useState<ContainerScopeReviewRequest["scope"]>("OUTPUT_ONLY");
+  const [scope, setScope] =
+    useState<ContainerScopeReviewRequest["scope"]>("OUTPUT_ONLY");
   const [scopeReason, setScopeReason] = useState("");
   const [handoffReason, setHandoffReason] = useState("");
   const [sourceId, setSourceId] = useState("");
-  const [kind, setKind] = useState<ContainerHandoffDraftRequest["kind"]>("TRANSFER");
+  const [kind, setKind] =
+    useState<ContainerHandoffDraftRequest["kind"]>("TRANSFER");
   const [destination, setDestination] = useState("");
   const [quantity, setQuantity] = useState("");
   const [occurredAt, setOccurredAt] = useState("");
@@ -338,7 +370,8 @@ function ContainerControlForms({
     }
   }
 
-  const affectedLotId = positions[0]?.lotId ?? workflow.proposals?.[0]?.context.outputs?.[0]?.lotId;
+  const affectedLotId =
+    positions[0]?.lotId ?? workflow.proposals?.[0]?.context.outputs?.[0]?.lotId;
   const loadError = lookups.error ?? uploadError ?? downloadEvidence.error;
 
   return (
@@ -348,8 +381,13 @@ function ContainerControlForms({
           role="alert"
           className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
         >
-          <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
-          <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+          <WarningCircle
+            size={18}
+            weight="fill"
+            className="mt-0.5 shrink-0"
+            aria-hidden="true"
+          />
+          <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
             <Feedback error={loadError} />
           </div>
         </div>
@@ -365,8 +403,14 @@ function ContainerControlForms({
         >
           <fieldset disabled={blocked} className="grid gap-4 sm:grid-cols-2">
             <legend className="mb-2 flex items-center gap-2 font-display text-sm font-bold text-ink-primary">
-              <ShieldCheck size={16} className="text-accent-primary" aria-hidden="true" />
-              <span>{text("Duyệt phạm vi còn lại", "Review remaining scope")}</span>
+              <ShieldCheck
+                size={16}
+                className="text-accent-primary"
+                aria-hidden="true"
+              />
+              <span>
+                {text("Duyệt phạm vi còn lại", "Review remaining scope")}
+              </span>
             </legend>
             <label>
               {text("Đề xuất", "Proposal")}
@@ -375,7 +419,9 @@ function ContainerControlForms({
                 value={proposalId}
                 onChange={(event) => setProposalId(event.target.value)}
               >
-                <option value="">{text("Chọn đề xuất", "Select proposal")}</option>
+                <option value="">
+                  {text("Chọn đề xuất", "Select proposal")}
+                </option>
                 {workflow.proposals?.map((proposal) => (
                   <option key={proposal.id} value={proposal.id}>
                     {proposal.context.mode} · {proposal.id}
@@ -445,8 +491,17 @@ function ContainerControlForms({
         >
           <fieldset disabled={blocked} className="grid gap-4 sm:grid-cols-2">
             <legend className="mb-2 flex items-center gap-2 font-display text-sm font-bold text-ink-primary">
-              <Package size={16} className="text-accent-primary" aria-hidden="true" />
-              <span>{text("Nháp bàn giao từ đầu ra đã sản xuất", "Draft handoff from produced outputs")}</span>
+              <Package
+                size={16}
+                className="text-accent-primary"
+                aria-hidden="true"
+              />
+              <span>
+                {text(
+                  "Nháp bàn giao từ đầu ra đã sản xuất",
+                  "Draft handoff from produced outputs",
+                )}
+              </span>
             </legend>
             <label>
               {text("Lô và vị trí nguồn", "Source lot and location")}
@@ -477,7 +532,9 @@ function ContainerControlForms({
                   )
                 }
               >
-                <option value="TRANSFER">{text("Điều chuyển", "Transfer")}</option>
+                <option value="TRANSFER">
+                  {text("Điều chuyển", "Transfer")}
+                </option>
                 <option value="BAGGING">{text("Đóng bao", "Bagging")}</option>
               </select>
             </label>
@@ -488,7 +545,9 @@ function ContainerControlForms({
                 value={destination}
                 onChange={(event) => setDestination(event.target.value)}
               >
-                <option value="">{text("Chọn vị trí", "Select location")}</option>
+                <option value="">
+                  {text("Chọn vị trí", "Select location")}
+                </option>
                 {lookups.data?.locations
                   ?.filter(
                     (location) =>
@@ -499,7 +558,8 @@ function ContainerControlForms({
                         location.ownerId === workflow.ownerId ||
                         (!location.ownerId && location.cleared)) &&
                       (kind !== "BAGGING" || !location.mixedBulk) &&
-                      (!location.ownerId || location.ownerId === workflow.ownerId),
+                      (!location.ownerId ||
+                        location.ownerId === workflow.ownerId),
                   )
                   .map((location) => (
                     <option key={location.id} value={location.id}>
@@ -537,9 +597,14 @@ function ContainerControlForms({
                     value={equipmentId}
                     onChange={(event) => setEquipmentId(event.target.value)}
                   >
-                    <option value="">{text("Chọn thiết bị", "Select equipment")}</option>
+                    <option value="">
+                      {text("Chọn thiết bị", "Select equipment")}
+                    </option>
                     {lookups.data?.equipment
-                      ?.filter((equipment) => equipment.facilityId === position?.facilityId)
+                      ?.filter(
+                        (equipment) =>
+                          equipment.facilityId === position?.facilityId,
+                      )
                       .map((equipment) => (
                         <option key={equipment.id} value={equipment.id}>
                           {equipment.name}
@@ -570,7 +635,11 @@ function ContainerControlForms({
           </fieldset>
 
           <div className="record-form-footer">
-            <button type="submit" disabled={blocked} className="record-button record-primary rounded-full px-5">
+            <button
+              type="submit"
+              disabled={blocked}
+              className="record-button record-primary rounded-full px-5"
+            >
               {text("Lưu nháp bàn giao", "Save handoff draft")}
             </button>
           </div>
@@ -597,7 +666,8 @@ function ContainerControlForms({
       {workflow.handoffs.length > 0 && (
         <div className="space-y-2.5">
           <h3 className="font-display text-xs font-bold uppercase tracking-wider text-ink-secondary">
-            {text("Danh sách phiếu bàn giao", "Handoff drafts & records")} ({workflow.handoffs.length})
+            {text("Danh sách phiếu bàn giao", "Handoff drafts & records")} (
+            {workflow.handoffs.length})
           </h3>
           <ul className="space-y-2">
             {workflow.handoffs.map((handoff) => (
@@ -606,8 +676,14 @@ function ContainerControlForms({
                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-tertiary/20 bg-surface-raised/35 p-3.5 text-xs dark:bg-surface-overlay/25"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono font-bold text-ink-primary">{handoff.kind}</span>
-                  <StatusBadge status={handoffStateBadge(handoff.state)} size="sm" label={handoff.state} />
+                  <span className="font-mono font-bold text-ink-primary">
+                    {handoff.kind}
+                  </span>
+                  <StatusBadge
+                    status={handoffStateBadge(handoff.state)}
+                    size="sm"
+                    label={handoff.state}
+                  />
                   {handoff.content && (
                     <span className="font-mono text-ink-secondary">
                       · {handoff.content.quantityKg} kg
@@ -657,7 +733,10 @@ function ContainerControlForms({
       {Boolean(workflow.holdResponses?.length) && (
         <section className="space-y-2.5 rounded-xl border border-ink-tertiary/20 bg-surface-raised/40 p-4 text-xs dark:bg-surface-overlay/25">
           <h3 className="font-display text-sm font-bold text-ink-primary">
-            {text("Lịch sử phản hồi & xử lý HOLD container", "Container HOLD response history")}
+            {text(
+              "Lịch sử phản hồi & xử lý HOLD container",
+              "Container HOLD response history",
+            )}
           </h3>
           <ul className="divide-y divide-ink-tertiary/15">
             {workflow.holdResponses!.map((entry) => (
@@ -670,7 +749,8 @@ function ContainerControlForms({
                     {entry.action} · {entry.reason}
                   </p>
                   <p className="font-mono text-[11px] text-ink-secondary">
-                    HOLD: {entry.holdId} · {new Date(entry.recordedAt).toLocaleString()}
+                    HOLD: {entry.holdId} ·{" "}
+                    {new Date(entry.recordedAt).toLocaleString()}
                   </p>
                 </div>
                 {entry.evidenceId && (
@@ -695,7 +775,12 @@ function ContainerControlForms({
           className="record-form space-y-4 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg/20 p-4 text-xs"
           onSubmit={(event) => {
             event.preventDefault();
-            if (holdId && effectiveFacilityId && evidenceId.trim() && holdReason.trim()) {
+            if (
+              holdId &&
+              effectiveFacilityId &&
+              evidenceId.trim() &&
+              holdReason.trim()
+            ) {
               submit({
                 action: "respond",
                 body: {
@@ -729,14 +814,21 @@ function ContainerControlForms({
                 "Open stock transfer — select the matching lot HOLD order to isolate",
               )}
             >
-              <span>{text("Chuyển kho cách ly (ISOLATION) lô bị HOLD →", "Transfer HOLD lot to ISOLATION →")}</span>
+              <span>
+                {text(
+                  "Chuyển kho cách ly (ISOLATION) lô bị HOLD →",
+                  "Transfer HOLD lot to ISOLATION →",
+                )}
+              </span>
             </Link>
           </div>
           <fieldset
             disabled={blocked || uploadingEvidence}
             className="grid gap-4 sm:grid-cols-2"
           >
-            <legend className="sr-only">{text("Phản hồi HOLD", "Respond to HOLD")}</legend>
+            <legend className="sr-only">
+              {text("Phản hồi HOLD", "Respond to HOLD")}
+            </legend>
             <label>
               {text("Lệnh HOLD", "HOLD order")}
               <select
@@ -744,7 +836,9 @@ function ContainerControlForms({
                 value={holdId}
                 onChange={(event) => setHoldId(event.target.value)}
               >
-                <option value="">{text("Chọn lệnh HOLD", "Select HOLD order")}</option>
+                <option value="">
+                  {text("Chọn lệnh HOLD", "Select HOLD order")}
+                </option>
                 {workflow.holds?.map((hold) => (
                   <option key={hold.id} value={hold.id}>
                     {hold.reason}
@@ -779,7 +873,11 @@ function ContainerControlForms({
 
             <label className="sm:col-span-2">
               <span className="flex items-center gap-1.5">
-                <UploadSimple size={14} className="text-accent-primary" aria-hidden="true" />
+                <UploadSimple
+                  size={14}
+                  className="text-accent-primary"
+                  aria-hidden="true"
+                />
                 {text(
                   "Tải tệp chứng cứ từ máy (tự tạo mã bằng chứng)",
                   "Upload evidence file (auto-fills evidence ID)",
@@ -787,7 +885,9 @@ function ContainerControlForms({
               </span>
               <input
                 type="file"
-                onChange={(e) => void handleEvidenceUpload(e.target.files?.[0] ?? null)}
+                onChange={(e) =>
+                  void handleEvidenceUpload(e.target.files?.[0] ?? null)
+                }
                 className="p-2 text-sm file:mr-3 file:rounded-full file:border-0 file:bg-accent-primary/10 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-accent-primary"
               />
             </label>

@@ -65,8 +65,17 @@ const decisions: Record<ReceivingReviewAction, [string, string]> = {
 const units: ReceivingUnit[] = ["KG", "G", "T"];
 const Exact = Decimal.clone({ precision: 40 });
 
+const fieldLabelClass =
+  "flex min-w-0 flex-col gap-1.5 text-xs font-semibold text-ink-secondary";
+
+const controlClass =
+  "min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs font-normal text-ink-primary placeholder:text-ink-tertiary transition-colors focus:border-accent-primary focus:outline-none dark:bg-surface-raised";
+
+const searchInputClass =
+  "min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 text-xs font-normal text-ink-primary placeholder:text-ink-tertiary transition-colors focus:border-accent-primary focus:outline-none dark:bg-surface-raised";
+
 const evidenceWrapperClass =
-  "rounded-xl border border-ink-tertiary/20 bg-surface-raised/50 p-4 dark:bg-surface-overlay/30 [&_button]:mt-1 [&_button]:inline-flex [&_button]:min-h-10 [&_button]:items-center [&_button]:justify-center [&_button]:gap-2 [&_button]:rounded-full [&_button]:border [&_button]:border-ink-tertiary/20 [&_button]:bg-surface-base [&_button]:px-4 [&_button]:py-2 [&_button]:text-xs [&_button]:font-semibold [&_button]:text-ink-primary [&_button]:transition-colors [&_button]:hover:bg-surface-raised [&_button]:disabled:cursor-not-allowed [&_button]:disabled:opacity-50 dark:[&_button]:bg-surface-overlay dark:[&_button]:hover:bg-surface-raised [&_input[type=file]]:p-2 [&_input[type=file]]:text-sm [&_input[type=file]::file-selector-button]:mr-3 [&_input[type=file]::file-selector-button]:rounded-full [&_input[type=file]::file-selector-button]:border-0 [&_input[type=file]::file-selector-button]:bg-accent-primary/10 [&_input[type=file]::file-selector-button]:px-3 [&_input[type=file]::file-selector-button]:py-1.5 [&_input[type=file]::file-selector-button]:text-xs [&_input[type=file]::file-selector-button]:font-semibold [&_input[type=file]::file-selector-button]:text-accent-primary [&_legend]:font-display [&_legend]:text-sm [&_legend]:font-bold [&_legend]:text-ink-primary [&_p[role=status]]:mt-1 [&_p[role=status]]:inline-flex [&_p[role=status]]:items-center [&_p[role=status]]:gap-1.5 [&_p[role=status]]:rounded-lg [&_p[role=status]]:bg-functional-balanced-bg [&_p[role=status]]:px-3 [&_p[role=status]]:py-2 [&_p[role=status]]:text-xs [&_p[role=status]]:font-semibold [&_p[role=status]]:text-accent-primary";
+  "rounded-xl border border-ink-tertiary/20 bg-surface-raised/50 p-4 dark:bg-surface-overlay/30 [&_label]:text-xs [&_button]:mt-1 [&_button]:inline-flex [&_button]:min-h-10 [&_button]:items-center [&_button]:justify-center [&_button]:gap-2 [&_button]:rounded-full [&_button]:border [&_button]:border-ink-tertiary/20 [&_button]:bg-surface-base [&_button]:px-4 [&_button]:py-2 [&_button]:text-xs [&_button]:font-semibold [&_button]:text-ink-primary [&_button]:transition-colors [&_button]:hover:bg-surface-raised [&_button]:disabled:cursor-not-allowed [&_button]:disabled:opacity-50 dark:[&_button]:bg-surface-overlay dark:[&_button]:hover:bg-surface-raised [&_input[type=file]]:w-full [&_input[type=file]]:rounded-lg [&_input[type=file]]:border [&_input[type=file]]:border-ink-tertiary/25 [&_input[type=file]]:bg-surface-base [&_input[type=file]]:px-3 [&_input[type=file]]:py-2 [&_input[type=file]]:text-xs [&_input[type=file]]:font-normal [&_input[type=file]]:text-ink-primary dark:[&_input[type=file]]:bg-surface-raised [&_input[type=file]::file-selector-button]:mr-3 [&_input[type=file]::file-selector-button]:rounded-full [&_input[type=file]::file-selector-button]:border-0 [&_input[type=file]::file-selector-button]:bg-accent-primary/10 [&_input[type=file]::file-selector-button]:px-3 [&_input[type=file]::file-selector-button]:py-1.5 [&_input[type=file]::file-selector-button]:text-xs [&_input[type=file]::file-selector-button]:font-semibold [&_input[type=file]::file-selector-button]:text-accent-primary [&_legend]:font-display [&_legend]:text-sm [&_legend]:font-bold [&_legend]:text-ink-primary [&_p[role=status]]:mt-1 [&_p[role=status]]:inline-flex [&_p[role=status]]:items-center [&_p[role=status]]:gap-1.5 [&_p[role=status]]:rounded-lg [&_p[role=status]]:bg-functional-balanced-bg [&_p[role=status]]:px-3 [&_p[role=status]]:py-2 [&_p[role=status]]:text-xs [&_p[role=status]]:font-semibold [&_p[role=status]]:text-accent-primary";
 
 function mapReceivingBadge(status: ReceivingStatus): StatusType {
   switch (status) {
@@ -237,7 +246,9 @@ export function ReceivingTasksPage() {
                 size={16}
                 aria-hidden="true"
                 className={
-                  refreshing ? "motion-safe:animate-spin text-accent-primary" : undefined
+                  refreshing
+                    ? "motion-safe:animate-spin text-accent-primary"
+                    : undefined
                 }
               />
             </button>
@@ -253,7 +264,10 @@ export function ReceivingTasksPage() {
             </span>
             <div className="space-y-1">
               <h2 className="font-display text-base font-bold text-ink-primary">
-                {text("Giới hạn quyền tiếp nhận", "Receiving access restricted")}
+                {text(
+                  "Giới hạn quyền tiếp nhận",
+                  "Receiving access restricted",
+                )}
               </h2>
               <p role="alert" className="text-sm text-ink-secondary">
                 {text(
@@ -312,7 +326,7 @@ export function ReceivingTasksPage() {
               )}
 
               <search className="record-filter grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                <label>
+                <label className={fieldLabelClass}>
                   <span>
                     {text("Cơ sở được phân công", "Assigned facility")}
                   </span>
@@ -324,8 +338,11 @@ export function ReceivingTasksPage() {
                         ownerId: undefined,
                       })
                     }
+                    className={controlClass}
                   >
-                    <option value="">{text("Chọn cơ sở", "Choose a facility")}</option>
+                    <option value="">
+                      {text("Chọn cơ sở", "Choose a facility")}
+                    </option>
                     {facilities.map((row) => (
                       <option key={row.id} value={row.id}>
                         {row.name}
@@ -345,13 +362,13 @@ export function ReceivingTasksPage() {
                     });
                   }}
                 >
-                  <label className="min-w-0 flex-1">
+                  <label className={`${fieldLabelClass} flex-1`}>
                     <span>
                       {text("Tìm phiếu tiếp nhận", "Search receiving tasks")}
                     </span>
                     <div className="relative">
                       <MagnifyingGlass
-                        size={15}
+                        size={16}
                         aria-hidden="true"
                         className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
                       />
@@ -360,26 +377,31 @@ export function ReceivingTasksPage() {
                         name="search"
                         defaultValue={filters.search}
                         placeholder={text("Nhập mã phiếu...", "Enter code...")}
-                        className="ps-9"
+                        className={searchInputClass}
                       />
                     </div>
                   </label>
                   <button
                     type="submit"
-                    className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-accent-primary px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-accent-primary/90"
+                    className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-accent-primary bg-accent-primary px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-accent-primary-dim dark:text-ink-inverse"
                   >
-                    <MagnifyingGlass size={14} weight="bold" aria-hidden="true" />
+                    <MagnifyingGlass
+                      size={14}
+                      weight="bold"
+                      aria-hidden="true"
+                    />
                     <span>{text("Tìm kiếm", "Search")}</span>
                   </button>
                 </form>
 
-                <label>
+                <label className={fieldLabelClass}>
                   <span>{text("Chủ hàng", "Stock owner")}</span>
                   <select
                     value={filters.ownerId ?? ""}
                     onChange={(e) =>
                       filter({ ownerId: e.target.value || undefined })
                     }
+                    className={controlClass}
                   >
                     <option value="">{text("Tất cả", "All")}</option>
                     {[...owners].map(([id, name]) => (
@@ -390,7 +412,7 @@ export function ReceivingTasksPage() {
                   </select>
                 </label>
 
-                <label>
+                <label className={fieldLabelClass}>
                   <span>{text("Trạng thái", "Status")}</span>
                   <select
                     value={filters.status ?? ""}
@@ -401,6 +423,7 @@ export function ReceivingTasksPage() {
                           | undefined,
                       })
                     }
+                    className={controlClass}
                   >
                     <option value="">{text("Tất cả", "All")}</option>
                     {Object.entries(statuses).map(([value, label]) => (
@@ -411,7 +434,7 @@ export function ReceivingTasksPage() {
                   </select>
                 </label>
 
-                <label>
+                <label className={fieldLabelClass}>
                   <span>{text("Sắp xếp theo", "Sort by")}</span>
                   <select
                     value={filters.sortBy}
@@ -420,6 +443,7 @@ export function ReceivingTasksPage() {
                         sortBy: e.target.value as ReceivingQuery["sortBy"],
                       })
                     }
+                    className={controlClass}
                   >
                     <option value="receivedAt">
                       {text("Ngày thu mua", "Procurement date")}
@@ -433,7 +457,7 @@ export function ReceivingTasksPage() {
                   </select>
                 </label>
 
-                <label>
+                <label className={fieldLabelClass}>
                   <span>{text("Thứ tự", "Direction")}</span>
                   <select
                     value={filters.sortDirection}
@@ -443,13 +467,12 @@ export function ReceivingTasksPage() {
                           .value as ReceivingQuery["sortDirection"],
                       })
                     }
+                    className={controlClass}
                   >
                     <option value="desc">
                       {text("Giảm dần", "Descending")}
                     </option>
-                    <option value="asc">
-                      {text("Tăng dần", "Ascending")}
-                    </option>
+                    <option value="asc">{text("Tăng dần", "Ascending")}</option>
                   </select>
                 </label>
               </search>
@@ -469,7 +492,8 @@ export function ReceivingTasksPage() {
                 </div>
               )}
 
-              {(lookups.isPending || (Boolean(facilityId) && queue.isPending)) && (
+              {(lookups.isPending ||
+                (Boolean(facilityId) && queue.isPending)) && (
                 <div className="flex justify-center py-6">
                   <GrainLoader
                     size="sm"
@@ -494,10 +518,10 @@ export function ReceivingTasksPage() {
                             <th scope="col" className="px-4 py-3 text-left">
                               {text("Chủ hàng", "Stock owner")}
                             </th>
-                            <th scope="col" className="px-4 py-3 text-right">
+                            <th scope="col" className="px-4 py-3 text-left">
                               {text("Dự kiến (kg)", "Expected (kg)")}
                             </th>
-                            <th scope="col" className="px-4 py-3 text-right">
+                            <th scope="col" className="px-4 py-3 text-left">
                               {text("Thực tế (kg)", "Actual (kg)")}
                             </th>
                             <th scope="col" className="px-4 py-3 text-left">
@@ -512,7 +536,9 @@ export function ReceivingTasksPage() {
                               <tr
                                 key={row.id}
                                 className={`transition-colors hover:bg-surface-raised/60 dark:hover:bg-surface-overlay/40 ${
-                                  isSelected ? "bg-accent-primary/5 dark:bg-accent-primary/10" : ""
+                                  isSelected
+                                    ? "bg-accent-primary/5 dark:bg-accent-primary/10"
+                                    : ""
                                 }`}
                               >
                                 <th
@@ -531,10 +557,10 @@ export function ReceivingTasksPage() {
                                 <td className="px-4 py-3 text-ink-primary">
                                   {row.ownerCompanyName}
                                 </td>
-                                <td className="px-4 py-3 text-right font-mono tabular-nums text-ink-secondary">
+                                <td className="px-4 py-3 text-left font-mono tabular-nums text-ink-secondary">
                                   {row.expectedTotalKg}
                                 </td>
-                                <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-ink-primary">
+                                <td className="px-4 py-3 text-left font-mono font-semibold tabular-nums text-ink-primary">
                                   {row.actualTotalKg ?? "—"}
                                 </td>
                                 <td className="px-4 py-3">
@@ -677,9 +703,7 @@ function ReceivingDetail({
 }) {
   const text = useWorkflowText();
   const [values, setValues] = useState<Record<string, string>>({});
-  const [selectedUnits, setUnits] = useState<Record<string, ReceivingUnit>>(
-    {},
-  );
+  const [selectedUnits, setUnits] = useState<Record<string, ReceivingUnit>>({});
   const [observations, setObservations] = useState("");
   const [reason, setReason] = useState("");
   const [action, setAction] = useState<ReceivingReviewAction | "">("");
@@ -697,10 +721,12 @@ function ReceivingDetail({
     (row) => row.id === task.latestMeasurementSetId,
   );
   const shortage = task.items.some(
-    (row) => row.actualKg !== null && new Exact(row.actualKg).lt(row.expectedKg),
+    (row) =>
+      row.actualKg !== null && new Exact(row.actualKg).lt(row.expectedKg),
   );
   const surplus = task.items.some(
-    (row) => row.actualKg !== null && new Exact(row.actualKg).gt(row.expectedKg),
+    (row) =>
+      row.actualKg !== null && new Exact(row.actualKg).gt(row.expectedKg),
   );
   const threshold = task.effectiveThreshold;
   const thresholdLabel = (value: ReceivingTask["effectiveThreshold"]) =>
@@ -837,10 +863,10 @@ function ReceivingDetail({
               <th scope="col" className="px-4 py-3 text-left">
                 {text("Giống lúa", "Rice variety")}
               </th>
-              <th scope="col" className="px-4 py-3 text-right">
+              <th scope="col" className="px-4 py-3 text-left">
                 {text("Dự kiến (kg)", "Expected (kg)")}
               </th>
-              <th scope="col" className="px-4 py-3 text-right">
+              <th scope="col" className="px-4 py-3 text-left">
                 {text("Thực tế (kg)", "Actual (kg)")}
               </th>
             </tr>
@@ -857,21 +883,25 @@ function ReceivingDetail({
                 <td className="px-4 py-3 text-left text-ink-secondary">
                   {row.riceVariety || "—"}
                 </td>
-                <td className="px-4 py-3 text-right font-mono tabular-nums text-ink-secondary">
+                <td className="px-4 py-3 text-left font-mono tabular-nums text-ink-secondary">
                   <div>{row.expectedKg}</div>
-                  {row.expectedValue && row.expectedUnit && row.expectedUnit !== "KG" && (
-                    <div className="text-[10px] text-ink-tertiary">
-                      ({row.expectedValue} {row.expectedUnit})
-                    </div>
-                  )}
+                  {row.expectedValue &&
+                    row.expectedUnit &&
+                    row.expectedUnit !== "KG" && (
+                      <div className="text-xs text-ink-tertiary">
+                        ({row.expectedValue} {row.expectedUnit})
+                      </div>
+                    )}
                 </td>
-                <td className="px-4 py-3 text-right font-mono font-semibold tabular-nums text-ink-primary">
+                <td className="px-4 py-3 text-left font-mono font-semibold tabular-nums text-ink-primary">
                   <div>{row.actualKg ?? "—"}</div>
-                  {row.actualValue && row.actualUnit && row.actualUnit !== "KG" && (
-                    <div className="text-[10px] font-normal text-ink-tertiary">
-                      ({row.actualValue} {row.actualUnit})
-                    </div>
-                  )}
+                  {row.actualValue &&
+                    row.actualUnit &&
+                    row.actualUnit !== "KG" && (
+                      <div className="text-xs font-normal text-ink-tertiary">
+                        ({row.actualValue} {row.actualUnit})
+                      </div>
+                    )}
                 </td>
               </tr>
             ))}
@@ -916,7 +946,10 @@ function ReceivingDetail({
                       <StatusBadge
                         status="ACTIVE"
                         size="sm"
-                        label={text("Bộ số cân gần nhất", "Latest measurement set")}
+                        label={text(
+                          "Bộ số cân gần nhất",
+                          "Latest measurement set",
+                        )}
                       />
                     ) : (
                       <span className="font-mono text-[11px] text-ink-tertiary">
@@ -1032,7 +1065,9 @@ function ReceivingDetail({
 
       {/* Operator Measure Form */}
       {measure &&
-        ["PENDING_ARRIVAL", "REMEASUREMENT_REQUESTED"].includes(task.status) && (
+        ["PENDING_ARRIVAL", "REMEASUREMENT_REQUESTED"].includes(
+          task.status,
+        ) && (
           <form
             method="post"
             onSubmit={submitMeasurements}
@@ -1070,9 +1105,12 @@ function ReceivingDetail({
                         {row.lineNo} · {row.lotCode} · {row.expectedKg} kg
                       </legend>
                       <div className="grid gap-3 sm:grid-cols-2">
-                        <label>
+                        <label className={fieldLabelClass}>
                           <span>
-                            {text("Khối lượng cân thực tế", "Measured quantity")}{" "}
+                            {text(
+                              "Khối lượng cân thực tế",
+                              "Measured quantity",
+                            )}{" "}
                             *
                           </span>
                           <input
@@ -1080,13 +1118,15 @@ function ReceivingDetail({
                             required
                             inputMode="decimal"
                             pattern="[0-9]{1,12}([.][0-9]{1,12})?"
+                            placeholder="0.00"
                             value={values[row.id] ?? ""}
                             onChange={(e) =>
                               setValues({ ...values, [row.id]: e.target.value })
                             }
+                            className={`${controlClass} font-mono`}
                           />
                         </label>
-                        <label>
+                        <label className={fieldLabelClass}>
                           <span>{text("Đơn vị", "Unit")}</span>
                           <select
                             name={`unit-${row.lineNo}`}
@@ -1097,6 +1137,7 @@ function ReceivingDetail({
                                 [row.id]: e.target.value as ReceivingUnit,
                               })
                             }
+                            className={controlClass}
                           >
                             {units.map((unit) => (
                               <option key={unit} value={unit}>
@@ -1129,7 +1170,7 @@ function ReceivingDetail({
                 })}
               </div>
 
-              <label>
+              <label className={fieldLabelClass}>
                 <span>
                   {text("Ghi chú lần cân", "Measurement observations")}
                 </span>
@@ -1137,24 +1178,38 @@ function ReceivingDetail({
                   name="observations"
                   rows={2}
                   maxLength={4000}
+                  placeholder={text(
+                    "Ghi chú tình trạng bao bì, độ ẩm, sai lệch nếu có...",
+                    "Notes on condition, moisture, or variance...",
+                  )}
                   value={observations}
                   onChange={(e) => setObservations(e.target.value)}
+                  className={controlClass}
                 />
               </label>
 
-              <label className="!flex-row items-center gap-2 text-xs font-semibold text-ink-primary">
-                <input name="confirmed" type="checkbox" required />
-                {text(
-                  "Tôi xác nhận số cân của từng dòng.",
-                  "I confirm the measurement for each line.",
-                )}
+              <label className="!flex-row cursor-pointer items-start gap-2.5 rounded-lg border border-ink-tertiary/20 bg-surface-base p-3 text-xs font-medium text-ink-primary dark:bg-surface-raised">
+                <input
+                  name="confirmed"
+                  type="checkbox"
+                  required
+                  className="mt-0.5 size-4 shrink-0 accent-accent-primary"
+                />
+                <span>
+                  {text(
+                    "Tôi xác nhận số cân của từng dòng.",
+                    "I confirm the measurement for each line.",
+                  )}
+                </span>
               </label>
             </fieldset>
 
             <div className="record-form-footer">
               <button
                 type="submit"
-                disabled={mutation.isPending || !threshold || !task.items.length}
+                disabled={
+                  mutation.isPending || !threshold || !task.items.length
+                }
                 className="record-button record-primary rounded-full px-5"
               >
                 <CheckCircle size={15} weight="bold" aria-hidden="true" />
@@ -1188,7 +1243,7 @@ function ReceivingDetail({
                 </span>
               </div>
 
-              <label>
+              <label className={fieldLabelClass}>
                 <span>{text("Quyết định", "Decision")} *</span>
                 <select
                   name="decision"
@@ -1197,6 +1252,7 @@ function ReceivingDetail({
                   onChange={(e) =>
                     setAction(e.target.value as ReceivingReviewAction)
                   }
+                  className={controlClass}
                 >
                   <option value="" disabled>
                     {text("Chọn quyết định", "Choose a decision")}
@@ -1215,15 +1271,20 @@ function ReceivingDetail({
                 </select>
               </label>
 
-              <label>
+              <label className={fieldLabelClass}>
                 <span>{text("Lý do", "Reason")} *</span>
                 <textarea
                   name="reason"
                   rows={3}
                   required
                   maxLength={4000}
+                  placeholder={text(
+                    "Nhập lý do đối soát hoặc yêu cầu cân lại...",
+                    "Enter reconciliation or remeasurement reason...",
+                  )}
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
+                  className={controlClass}
                 />
               </label>
 

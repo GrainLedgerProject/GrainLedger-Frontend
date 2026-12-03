@@ -587,7 +587,7 @@ export const FarmerRegistrationPage: React.FC = () => {
                   <th className="py-3 px-4">
                     {t("field.farmer.thStatus", "Trạng thái")}
                   </th>
-                  <th className="py-3 px-4 text-right">
+                  <th className="py-3 px-4 text-left">
                     {t("field.farmer.thActions", "Thao tác")}
                   </th>
                 </tr>
@@ -656,7 +656,7 @@ export const FarmerRegistrationPage: React.FC = () => {
                         label={t("field.farmer.statusVerified", "Đã xác thực")}
                       />
                     </td>
-                    <td className="py-3 px-4 text-right space-x-1">
+                    <td className="py-3 px-4 text-left space-x-1">
                       <button
                         type="button"
                         onClick={() => void openFarmerDetail(farmer, 1)}

@@ -95,54 +95,72 @@ export function FacilityOverview(props: FacilityConfigModel["overview"]) {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="p-4 rounded-2xl bg-surface-base border border-ink-tertiary/15 shadow-xs space-y-1">
           <div className="flex items-center justify-between text-ink-secondary">
-            <span className="text-xs font-medium">Cơ sở Nhà máy</span>
+            <span className="text-xs font-medium">
+              {text("Cơ sở Nhà máy", "Mill facilities")}
+            </span>
             <Buildings size={16} className="text-accent-primary" />
           </div>
           <div className="text-2xl font-display font-bold text-ink-primary">
             {stats.totalFacilities}
           </div>
           <p className="text-[11px] text-ink-tertiary">
-            Đang được kích hoạt trên hệ thống
+            {text("Đang được kích hoạt trên hệ thống", "Active on the platform")}
           </p>
         </div>
 
         <div className="p-4 rounded-2xl bg-surface-base border border-ink-tertiary/15 shadow-xs space-y-1">
           <div className="flex items-center justify-between text-ink-secondary">
-            <span className="text-xs font-medium">Vị trí & Silo kho</span>
+            <span className="text-xs font-medium">
+              {text("Vị trí & Silo kho", "Locations & Silos")}
+            </span>
             <Warehouse size={16} className="text-accent-primary" />
           </div>
           <div className="text-2xl font-display font-bold text-ink-primary">
             {stats.totalLocations}
           </div>
           <p className="text-[11px] text-ink-tertiary">
-            {stats.storeCount} Kho/Silo · {stats.isolationCount} Khu cách ly
+            {stats.storeCount} {text("Kho", "Stores")} · {stats.siloCount}{" "}
+            Silo · {stats.compartmentCount} {text("Ngăn", "Compartments")} ·{" "}
+            {stats.isolationCount} {text("Cách ly", "Isolation")}
           </p>
         </div>
 
         <div className="p-4 rounded-2xl bg-surface-base border border-ink-tertiary/15 shadow-xs space-y-1">
           <div className="flex items-center justify-between text-ink-secondary">
-            <span className="text-xs font-medium">Mặt bằng sẵn sàng</span>
+            <span className="text-xs font-medium">
+              {text("Mặt bằng sẵn sàng", "Cleared locations")}
+            </span>
             <CheckCircle size={16} className="text-functional-balanced" />
           </div>
           <div className="text-2xl font-display font-bold text-functional-balanced font-mono">
             {stats.clearanceRate}%
           </div>
           <p className="text-[11px] text-ink-tertiary">
-            {stats.clearedLocations}/{stats.totalLocations} vị trí đã vệ sinh
-            sạch
+            {stats.clearedLocations}/{stats.totalLocations}{" "}
+            {text("vị trí đã vệ sinh sạch", "locations cleared")}
           </p>
         </div>
 
         <div className="p-4 rounded-2xl bg-surface-base border border-ink-tertiary/15 shadow-xs space-y-1">
           <div className="flex items-center justify-between text-ink-secondary">
-            <span className="text-xs font-medium">Máy móc & Thiết bị</span>
+            <span className="text-xs font-medium">
+              {text("Máy móc & Thiết bị", "Machinery & Equipment")}
+            </span>
             <Wrench size={16} className="text-accent-primary" />
           </div>
           <div className="text-2xl font-display font-bold text-ink-primary">
             {stats.totalEquipment}
           </div>
           <p className="text-[11px] text-ink-tertiary">
-            {stats.activeEquipment} thiết bị đang vận hành
+            {stats.inUseEquipmentCount > 0
+              ? text(
+                  `${stats.inUseEquipmentCount} đang gắn bản nháp/hiệu chỉnh · ${stats.totalEquipment} đã đăng ký`,
+                  `${stats.inUseEquipmentCount} in active drafts · ${stats.totalEquipment} registered`,
+                )
+              : text(
+                  `${stats.totalEquipment} thiết bị đã đăng ký`,
+                  `${stats.totalEquipment} registered equipment`,
+                )}
           </p>
         </div>
       </div>
@@ -151,7 +169,7 @@ export function FacilityOverview(props: FacilityConfigModel["overview"]) {
       <div className="p-3.5 rounded-2xl bg-surface-base border border-ink-tertiary/15 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
           <span className="text-xs font-semibold text-ink-secondary shrink-0">
-            Xem theo cơ sở:
+            {text("Xem theo cơ sở:", "Facility:")}
           </span>
           <button
             type="button"
@@ -162,7 +180,7 @@ export function FacilityOverview(props: FacilityConfigModel["overview"]) {
                 : "bg-surface-raised text-ink-secondary hover:text-ink-primary border border-ink-tertiary/15"
             }`}
           >
-            Tất cả ({facilities.length})
+            {text("Tất cả", "All")} ({facilities.length})
           </button>
           {facilities.map((fac) => (
             <button
@@ -188,9 +206,10 @@ export function FacilityOverview(props: FacilityConfigModel["overview"]) {
           />
           <input
             type="text"
+            aria-label={text("Tìm tên Silo, kho hoặc thiết bị", "Search silos, stores or equipment")}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm tên Silo, kho hoặc thiết bị..."
+            placeholder={text("Tìm tên Silo, kho hoặc thiết bị...", "Search silos, stores or equipment...")}
             className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 text-xs text-ink-primary placeholder:text-ink-tertiary dark:bg-surface-raised"
           />
         </div>

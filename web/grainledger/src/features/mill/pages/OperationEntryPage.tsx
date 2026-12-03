@@ -6,7 +6,11 @@
  * Validates mass balance conservation and double-spending prevention.
  */
 import { ApiError } from "@/api/client";
-import { ledgerEndpoints, type CorrectionOperation, type PolicyDto } from "@/api/ledger";
+import {
+  ledgerEndpoints,
+  type CorrectionOperation,
+  type PolicyDto,
+} from "@/api/ledger";
 import { collectPages, pageItems, type ApiPage } from "@/api/query";
 import { useAuthStore } from "@/app/store/authStore";
 import { useDraftStore } from "@/app/store/draftStore";
@@ -27,7 +31,15 @@ import {
   Warning,
 } from "@phosphor-icons/react";
 import { logger } from "@/shared/utils/logger";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { millPaths } from "../paths";
@@ -112,7 +124,12 @@ interface LookupData {
   commodities?: LookupItem[];
   equipment?: LookupItem[];
   policies?: PolicyDto[];
-  compatibilities?: { facilityId: string; inputProducts: string[]; outputCommodityId: string; effectiveFrom: string }[];
+  compatibilities?: {
+    facilityId: string;
+    inputProducts: string[];
+    outputCommodityId: string;
+    effectiveFrom: string;
+  }[];
 }
 
 interface CreateOperationResponse {
@@ -126,14 +143,21 @@ interface CommitOperationResponse {
   code?: string;
 }
 
+type OutputSlotKey = "PRIMARY" | "BROKEN_RICE" | "BRAN" | "HUSK";
+
 interface DraftData {
   processType: "DRYING" | "MILLING" | "BLENDING" | "BAGGING";
   selectedInputLot: string;
+  selectedPositionLocId?: string;
   inputMassKg: string;
   headRiceKg: string;
   brokenRiceKg: string;
   branKg: string;
   huskKg: string;
+  equipmentId?: string;
+  outputLocationId?: string;
+  stageLocationIds?: Partial<Record<OutputSlotKey, string>>;
+  blendCommodityId?: string;
   declaredLossKg: string;
   lossReason: string;
 }
@@ -142,8 +166,11 @@ const DRAFT_KEY = "SC15_OPERATION_ENTRY";
 
 export const OperationEntryPage: React.FC = () => {
   const { t, i18n } = useTranslation();
+  const queryClient = useContext(QueryClientContext);
   const { setHasUnsavedDrafts, user } = useAuthStore();
-  const canWrite = user?.role === "MILL_OPERATOR" && user.permissions.includes("conversions.write");
+  const canWrite =
+    user?.role === "MILL_OPERATOR" &&
+    user.permissions.includes("conversions.write");
   const { saveDraft, getDraft, clearDraft } = useDraftStore();
 
   const initialDraft = useMemo(() => {
@@ -195,9 +222,18 @@ export const OperationEntryPage: React.FC = () => {
   const [apiErrorMessage, setApiErrorMessage] = useState<string | null>(null);
   const [reference, setReference] = useState<LookupData>({});
   const [referenceTime, setReferenceTime] = useState(0);
-  const [equipmentId, setEquipmentId] = useState("");
-  const [outputLocationId, setOutputLocationId] = useState("");
-  const [blendCommodityId, setBlendCommodityId] = useState("");
+  const [equipmentId, setEquipmentId] = useState<string>(
+    () => initialDraft?.equipmentId || "",
+  );
+  const [outputLocationId, setOutputLocationId] = useState<string>(
+    () => initialDraft?.outputLocationId || "",
+  );
+  const [stageLocationIds, setStageLocationIds] = useState<
+    Partial<Record<OutputSlotKey, string>>
+  >(() => initialDraft?.stageLocationIds || {});
+  const [blendCommodityId, setBlendCommodityId] = useState<string>(
+    () => initialDraft?.blendCommodityId || "",
+  );
   const attempt = useRef<{
     fingerprint: string;
     body: object;
@@ -206,14 +242,24 @@ export const OperationEntryPage: React.FC = () => {
     version?: string;
   } | null>(null);
 
-  const [selectedPositionLocId, setSelectedPositionLocId] = useState<string>("");
+  const [selectedPositionLocId, setSelectedPositionLocId] = useState<string>(
+    () => initialDraft?.selectedPositionLocId || "",
+  );
+  const [draftRestoreWarnings, setDraftRestoreWarnings] = useState<string[]>(
+    [],
+  );
+  const pendingRestoredLotRef = useRef<string>(
+    initialDraft?.selectedInputLot || "",
+  );
+  const pendingRestoredEquipmentRef = useRef<string>(
+    initialDraft?.equipmentId || "",
+  );
 
   // Active chosen lot from fetched lots
   const rawActiveLot = useMemo(() => {
-    return (
-      lots.find(
-        (l) => l.id === selectedInputLot || l.code === selectedInputLot,
-      ) || lots[0]
+    if (!selectedInputLot) return undefined;
+    return lots.find(
+      (l) => l.id === selectedInputLot || l.code === selectedInputLot,
     );
   }, [lots, selectedInputLot]);
   const activePosition = useMemo(() => {
@@ -236,32 +282,77 @@ export const OperationEntryPage: React.FC = () => {
       poolRevision: activePosition.poolRevision,
     };
   }, [rawActiveLot, activePosition]);
-  const equipment = reference.equipment?.filter(item => item.facilityId === activeLot?.facilityId) ?? [];
-  const outputLocations = reference.locations?.filter(item => item.facilityId === activeLot?.facilityId &&
-    item.kind !== "ISOLATION" &&
-    (item.kind !== "COMPARTMENT" || item.ownerId === activeLot?.ownerId || (!item.ownerId && item.cleared)) &&
-    (!item.ownerId || item.ownerId === activeLot?.ownerId)) ?? [];
-  const compatibleCommodities = new Set(reference.compatibilities?.filter(item => item.facilityId === activeLot?.facilityId &&
-    Date.parse(item.effectiveFrom) <= referenceTime && activeLot?.commodityId && activeLot?.productIdentity &&
-    item.inputProducts.includes(`${activeLot.commodityId}:${activeLot.productIdentity}`))
-    .map(item => item.outputCommodityId));
-  const blendCommodities = reference.commodities?.filter(item => compatibleCommodities.has(item.id)) ?? [];
-  const policy = reference.policies?.filter(item => item.facilityId === activeLot?.facilityId &&
-    item.kind === processType && Date.parse(item.effectiveFrom) <= referenceTime)
-    .sort((a, b) => Date.parse(b.effectiveFrom) - Date.parse(a.effectiveFrom))[0];
+  const equipment =
+    reference.equipment?.filter(
+      (item) => item.facilityId === activeLot?.facilityId,
+    ) ?? [];
+  const outputLocations =
+    reference.locations?.filter(
+      (item) =>
+        item.facilityId === activeLot?.facilityId &&
+        item.kind !== "ISOLATION" &&
+        (item.kind !== "COMPARTMENT" ||
+          item.ownerId === activeLot?.ownerId ||
+          (!item.ownerId && item.cleared)) &&
+        (!item.ownerId || item.ownerId === activeLot?.ownerId),
+    ) ?? [];
+  const compatibleCommodities = new Set(
+    reference.compatibilities
+      ?.filter(
+        (item) =>
+          item.facilityId === activeLot?.facilityId &&
+          Date.parse(item.effectiveFrom) <= referenceTime &&
+          activeLot?.commodityId &&
+          activeLot?.productIdentity &&
+          item.inputProducts.includes(
+            `${activeLot.commodityId}:${activeLot.productIdentity}`,
+          ),
+      )
+      .map((item) => item.outputCommodityId),
+  );
+  const blendCommodities =
+    reference.commodities?.filter((item) =>
+      compatibleCommodities.has(item.id),
+    ) ?? [];
+  const policy = reference.policies
+    ?.filter(
+      (item) =>
+        item.facilityId === activeLot?.facilityId &&
+        item.kind === processType &&
+        Date.parse(item.effectiveFrom) <= referenceTime,
+    )
+    .sort(
+      (a, b) => Date.parse(b.effectiveFrom) - Date.parse(a.effectiveFrom),
+    )[0];
   const tolerancePercent = Number(policy?.tolerancePercent ?? 0);
+  const missingPolicy =
+    referenceTime > 0 && Boolean(activeLot?.facilityId) && !policy;
+  const FRESH_PADDY_STAGES = new Set([
+    "FRESH_PADDY",
+    "RAW_PADDY",
+    "PADDY_FRESH",
+  ]);
+  const isFreshPaddyLot = (lot?: LotOption) =>
+    Boolean(
+      lot &&
+      FRESH_PADDY_STAGES.has(
+        (lot.productIdentity || lot.stage || "").toUpperCase(),
+      ),
+    );
+  const isFreshPaddyForMilling =
+    processType === "MILLING" && isFreshPaddyLot(activeLot);
 
   // Check if chosen lot is under HOLD
   const isInputLotOnHold = Boolean(activeLot?.isHold);
 
   // Calculate live mass balance using the exact same positive output rows that will be submitted
-  const stageEntries: Array<[string, string]> =
+  const stageEntries: Array<[string, string, OutputSlotKey]> =
     processType === "MILLING"
       ? [
-          ["HEAD_RICE", headRiceKg],
-          ["BROKEN_RICE", brokenRiceKg],
-          ["BRAN", branKg],
-          ["HUSK", huskKg],
+          ["HEAD_RICE", headRiceKg, "PRIMARY"],
+          ["BROKEN_RICE", brokenRiceKg, "BROKEN_RICE"],
+          ["BRAN", branKg, "BRAN"],
+          ["HUSK", huskKg, "HUSK"],
         ]
       : [
           [
@@ -271,24 +362,73 @@ export const OperationEntryPage: React.FC = () => {
                 ? "BLENDED_RICE"
                 : "BAGGED_RICE",
             headRiceKg,
+            "PRIMARY",
           ],
         ];
+
+  const validOutputLocationMap = new Map(
+    outputLocations.map((loc) => [loc.id, loc] as const),
+  );
+  const effectiveDefaultLocationId = validOutputLocationMap.has(
+    outputLocationId,
+  )
+    ? outputLocationId
+    : "";
+  const resolveStageLocationId = (slotKey: OutputSlotKey): string => {
+    const own = stageLocationIds[slotKey];
+    if (own && validOutputLocationMap.has(own)) return own;
+    return effectiveDefaultLocationId;
+  };
+  const formatOutputLocationOption = (loc: LookupItem): string => {
+    const baseName = loc.name || loc.code || loc.id;
+    const parts: string[] = [];
+    if (loc.kind) parts.push(loc.kind);
+    if (loc.mixedBulk === true) {
+      parts.push("Mixed-bulk");
+    } else if (loc.kind === "SILO" || loc.kind === "COMPARTMENT") {
+      parts.push(i18n.language === "en" ? "Separate" : "Tách lô");
+    }
+    return parts.length > 0 ? `${baseName} · ${parts.join(" · ")}` : baseName;
+  };
 
   const hasNegativeOutput = stageEntries.some(([, quantityKg]) =>
     toDecimal(quantityKg).lessThan(0),
   );
   const hasNegativeInput = toDecimal(inputMassKg).lessThan(0);
   const hasNegativeLoss = toDecimal(declaredLossKg).lessThan(0);
-  const hasNegativeMass = hasNegativeOutput || hasNegativeInput || hasNegativeLoss;
+  const hasNegativeMass =
+    hasNegativeOutput || hasNegativeInput || hasNegativeLoss;
 
   const positiveStages = stageEntries.filter(([, quantityKg]) =>
     toDecimal(quantityKg).greaterThan(0),
+  );
+  const separateBulkCounts = new Map<string, number>();
+  for (const [, , slotKey] of positiveStages) {
+    const locId = resolveStageLocationId(slotKey);
+    const loc = locId ? validOutputLocationMap.get(locId) : undefined;
+    if (
+      loc &&
+      (loc.kind === "SILO" || loc.kind === "COMPARTMENT") &&
+      !loc.mixedBulk
+    ) {
+      separateBulkCounts.set(locId, (separateBulkCounts.get(locId) ?? 0) + 1);
+    }
+  }
+  const duplicateSeparateBulkIds = new Set(
+    Array.from(separateBulkCounts.entries())
+      .filter(([, count]) => count > 1)
+      .map(([locId]) => locId),
+  );
+  const duplicateSeparateBulkNames = Array.from(duplicateSeparateBulkIds).map(
+    (locId) => validOutputLocationMap.get(locId)?.name || locId,
   );
   const totalOut = positiveStages.reduce(
     (sum, [, quantityKg]) => sum.plus(toDecimal(quantityKg)),
     toDecimal(0),
   );
-  const effectiveLoss = hasNegativeLoss ? toDecimal(0) : toDecimal(declaredLossKg);
+  const effectiveLoss = hasNegativeLoss
+    ? toDecimal(0)
+    : toDecimal(declaredLossKg);
 
   const balanceResult = checkMassBalance(
     toDecimal(inputMassKg),
@@ -299,184 +439,272 @@ export const OperationEntryPage: React.FC = () => {
   const isBalanceValid = !hasNegativeMass && balanceResult.isBalanced;
 
   // Fetch lots from API
-  const fetchLots = useCallback(async (isManualRefresh = false) => {
-    if (isManualRefresh) {
-      setLoadingLots(true);
-      setFetchLotsError(null);
-    }
-    try {
-      const [items, lookupsRes] = await Promise.all([
-        collectPages<RawLot>((paging) =>
-          ledgerEndpoints.getLots({
-            ...paging,
-            availableOnly: "true",
-          }) as Promise<ApiPage<RawLot>>,
-        ),
-        ledgerEndpoints.getSetup(),
-      ]);
-      setReference(lookupsRes as LookupData);
-      setReferenceTime(Date.now());
+  const fetchLots = useCallback(
+    async (isManualRefresh = false) => {
+      if (isManualRefresh) {
+        setLoadingLots(true);
+        setFetchLotsError(null);
+      }
+      try {
+        const [items, lookupsRes] = await Promise.all([
+          collectPages<RawLot>(
+            (paging) =>
+              ledgerEndpoints.getLots({
+                ...paging,
+                availableOnly: "true",
+              }) as Promise<ApiPage<RawLot>>,
+          ),
+          ledgerEndpoints.getSetup(),
+        ]);
+        setReference(lookupsRes as LookupData);
+        setReferenceTime(Date.now());
 
-      if (items && items.length > 0) {
-        const lookupsData = lookupsRes as LookupData | null;
-        const locationsMap = new Map<string, string>();
-        if (lookupsData?.locations && Array.isArray(lookupsData.locations)) {
-          for (const loc of lookupsData.locations) {
-            locationsMap.set(loc.id, loc.name || loc.code || loc.id);
+        if (items && items.length > 0) {
+          const lookupsData = lookupsRes as LookupData | null;
+          const locationsMap = new Map<string, string>();
+          if (lookupsData?.locations && Array.isArray(lookupsData.locations)) {
+            for (const loc of lookupsData.locations) {
+              locationsMap.set(loc.id, loc.name || loc.code || loc.id);
+            }
           }
-        }
 
-        const commoditiesMap = new Map<string, string>();
-        if (
-          lookupsData?.commodities &&
-          Array.isArray(lookupsData.commodities)
-        ) {
-          for (const com of lookupsData.commodities) {
-            commoditiesMap.set(com.id, com.name || com.id);
+          const commoditiesMap = new Map<string, string>();
+          if (
+            lookupsData?.commodities &&
+            Array.isArray(lookupsData.commodities)
+          ) {
+            for (const com of lookupsData.commodities) {
+              commoditiesMap.set(com.id, com.name || com.id);
+            }
           }
-        }
 
-        const mappedLots: LotOption[] = items.map((lot: RawLot) => {
-          const allPositions = Array.isArray(lot.positions) ? lot.positions : [];
-          const positivePositions = allPositions.filter((p) =>
-            toDecimal(p.availableKg ?? p.quantityKg ?? "0").gt(0),
-          );
-          const effectivePositions =
-            positivePositions.length > 0 ? positivePositions : allPositions;
-          const firstPos = effectivePositions[0] ?? null;
-          const locId = firstPos?.locationId || lot.locationId || "";
-          const locName =
-            locationsMap.get(locId) ||
-            lot.locationName ||
-            (locId ? `Vị trí Silo ${locId.slice(0, 8)}` : "Silo chính");
-          const mappedPositions: LotPositionOption[] = effectivePositions
-            .filter((p): p is RawPosition & { locationId: string } =>
-              Boolean(p.locationId),
-            )
-            .map((p) => ({
-              locationId: p.locationId,
-              locationName:
-                locationsMap.get(p.locationId) ||
-                `Vị trí ${p.locationId.slice(0, 8)}`,
-              facilityId: p.facilityId ?? lot.facilityId,
-              quantityKg:
-                p.quantityKg !== undefined ? String(p.quantityKg) : undefined,
-              availableKg: String(p.availableKg ?? p.quantityKg ?? "0"),
-              poolRevision: p.poolRevision,
-            }));
-
-          let totalKg: string;
-          let availableKg: string;
-          if (allPositions.length > 0) {
-            totalKg = allPositions
-              .reduce(
-                (sum, p: RawPosition) =>
-                  sum.plus(toDecimal(p.quantityKg ?? "0")),
-                toDecimal(0),
-              )
-              .toFixed();
-            availableKg = String(
-              firstPos?.availableKg ?? firstPos?.quantityKg ?? "0",
+          const mappedLots: LotOption[] = items.map((lot: RawLot) => {
+            const allPositions = Array.isArray(lot.positions)
+              ? lot.positions
+              : [];
+            const positivePositions = allPositions.filter((p) =>
+              toDecimal(p.availableKg ?? p.quantityKg ?? "0").gt(0),
             );
-          } else {
-            totalKg = String(lot.quantityKg || lot.currentMassKg || "0");
-            availableKg = String(lot.availableKg || lot.quantityKg || "0");
-          }
+            const effectivePositions =
+              positivePositions.length > 0 ? positivePositions : allPositions;
+            const firstPos = effectivePositions[0] ?? null;
+            const locId = firstPos?.locationId || lot.locationId || "";
+            const locName =
+              locationsMap.get(locId) ||
+              lot.locationName ||
+              (locId ? `Vị trí Silo ${locId.slice(0, 8)}` : "Silo chính");
+            const mappedPositions: LotPositionOption[] = effectivePositions
+              .filter((p): p is RawPosition & { locationId: string } =>
+                Boolean(p.locationId),
+              )
+              .map((p) => ({
+                locationId: p.locationId,
+                locationName:
+                  locationsMap.get(p.locationId) ||
+                  `Vị trí ${p.locationId.slice(0, 8)}`,
+                facilityId: p.facilityId ?? lot.facilityId,
+                quantityKg:
+                  p.quantityKg !== undefined ? String(p.quantityKg) : undefined,
+                availableKg: String(p.availableKg ?? p.quantityKg ?? "0"),
+                poolRevision: p.poolRevision,
+              }));
 
-          const restrictions = Array.isArray(lot.restrictions)
-            ? lot.restrictions
-            : [];
-          const isHold =
-            lot.status === "HOLD" ||
-            restrictions.length > 0 ||
-            restrictions.some(
-              (r: string) =>
-                typeof r === "string" && r.toUpperCase().includes("HOLD"),
-            ) ||
-            String(lot.code || "")
-              .toUpperCase()
-              .includes("HOLD");
+            let totalKg: string;
+            let availableKg: string;
+            if (allPositions.length > 0) {
+              totalKg = allPositions
+                .reduce(
+                  (sum, p: RawPosition) =>
+                    sum.plus(toDecimal(p.quantityKg ?? "0")),
+                  toDecimal(0),
+                )
+                .toFixed();
+              availableKg = String(
+                firstPos?.availableKg ?? firstPos?.quantityKg ?? "0",
+              );
+            } else {
+              totalKg = String(lot.quantityKg || lot.currentMassKg || "0");
+              availableKg = String(lot.availableKg || lot.quantityKg || "0");
+            }
 
-          const holdReason =
-            lot.holdReason ||
-            restrictions.find(
-              (r: string) =>
-                typeof r === "string" && r.toUpperCase().includes("HOLD"),
-            ) ||
-            restrictions[0] ||
-            (isHold
-              ? "Lô đang trong lệnh phong toả / kiểm dịch tạm thời"
-              : undefined);
+            const restrictions = Array.isArray(lot.restrictions)
+              ? lot.restrictions
+              : [];
+            const isHold =
+              lot.status === "HOLD" ||
+              restrictions.length > 0 ||
+              restrictions.some(
+                (r: string) =>
+                  typeof r === "string" && r.toUpperCase().includes("HOLD"),
+              ) ||
+              String(lot.code || "")
+                .toUpperCase()
+                .includes("HOLD");
 
-          return {
-            id: String(lot.id || lot.code),
-            code: String(lot.code || lot.id),
-            stage: lot.stage || "RAW_PADDY",
-            commodityName:
-              commoditiesMap.get(lot.commodityId || "") ||
-              lot.commodityName ||
-              lot.productIdentity ||
-              "Lúa tươi",
-            commodityId: lot.commodityId,
-            productIdentity: lot.productIdentity,
-            riceVarietyId: lot.riceVarietyId ?? null,
-            riceVariety: lot.riceVariety ?? null,
-            varietyStatus: lot.varietyStatus,
-            poolRevision: firstPos?.poolRevision,
-            locationId: locId,
-            locationName: locName,
-            quantityKg: totalKg,
-            availableKg: availableKg,
-            positions: mappedPositions,
-            isHold,
-            holdReason,
-            restrictions,
-            ownerId: lot.ownerId,
-            facilityId: firstPos?.facilityId || lot.facilityId,
-          };
-        });
+            const holdReason =
+              lot.holdReason ||
+              restrictions.find(
+                (r: string) =>
+                  typeof r === "string" && r.toUpperCase().includes("HOLD"),
+              ) ||
+              restrictions[0] ||
+              (isHold
+                ? "Lô đang trong lệnh phong toả / kiểm dịch tạm thời"
+                : undefined);
 
-        setLots(mappedLots);
+            return {
+              id: String(lot.id || lot.code),
+              code: String(lot.code || lot.id),
+              stage: lot.stage || lot.productIdentity || "RAW_PADDY",
+              commodityName:
+                commoditiesMap.get(lot.commodityId || "") ||
+                lot.commodityName ||
+                lot.productIdentity ||
+                "Lúa tươi",
+              commodityId: lot.commodityId,
+              productIdentity: lot.productIdentity,
+              riceVarietyId: lot.riceVarietyId ?? null,
+              riceVariety: lot.riceVariety ?? null,
+              varietyStatus: lot.varietyStatus,
+              poolRevision: firstPos?.poolRevision,
+              locationId: locId,
+              locationName: locName,
+              quantityKg: totalKg,
+              availableKg: availableKg,
+              positions: mappedPositions,
+              isHold,
+              holdReason,
+              restrictions,
+              ownerId: lot.ownerId,
+              facilityId: firstPos?.facilityId || lot.facilityId,
+            };
+          });
 
-        // Keep selection valid if existing is found, otherwise default to first lot
-        setSelectedInputLot((prev) => {
-          return (
-            mappedLots.find((l) => l.id === prev || l.code === prev)?.id ||
-            mappedLots[0]?.id ||
-            ""
+          setLots(mappedLots);
+
+          const restoredLotId = pendingRestoredLotRef.current;
+          pendingRestoredLotRef.current = "";
+          const restoredLotMissing = Boolean(
+            restoredLotId &&
+            !mappedLots.some(
+              (l) => l.id === restoredLotId || l.code === restoredLotId,
+            ),
           );
-        });
-      } else {
+
+          // Keep selection valid if existing is found; warn and require re-selection if restored draft lot disappeared
+          setSelectedInputLot((prev) => {
+            const matched = mappedLots.find(
+              (l) => l.id === prev || l.code === prev,
+            );
+            if (matched) {
+              return matched.id;
+            }
+            if (restoredLotMissing && prev === restoredLotId) {
+              return "";
+            }
+            return mappedLots[0]?.id || "";
+          });
+          if (restoredLotMissing) {
+            setDraftRestoreWarnings((prev) => [
+              ...prev.filter((w) => !w.includes("lô đầu vào")),
+              i18n.language.startsWith("en")
+                ? "The previously saved input lot in your draft is no longer available. Please select a valid lot."
+                : "Lô đầu vào trong bản nháp đã lưu không còn khả dụng. Vui lòng chọn lại lô đầu vào.",
+            ]);
+            const existingDraft = getDraft<DraftData>(DRAFT_KEY);
+            if (existingDraft) {
+              saveDraft(DRAFT_KEY, {
+                ...existingDraft,
+                selectedInputLot: "",
+                selectedPositionLocId: "",
+              });
+            }
+          }
+        } else {
+          setLots([]);
+          setSelectedInputLot("");
+          if (pendingRestoredLotRef.current) {
+            pendingRestoredLotRef.current = "";
+            setDraftRestoreWarnings((prev) => [
+              ...prev.filter((w) => !w.includes("lô đầu vào")),
+              i18n.language.startsWith("en")
+                ? "The previously saved input lot in your draft is no longer available. Please select a valid lot."
+                : "Lô đầu vào trong bản nháp đã lưu không còn khả dụng. Vui lòng chọn lại lô đầu vào.",
+            ]);
+          }
+        }
+      } catch (err) {
+        logger.warn("Could not fetch lots from API:", err);
+        setFetchLotsError("Không thể tải danh sách lô từ máy chủ.");
         setLots([]);
         setSelectedInputLot("");
+      } finally {
+        setLoadingLots(false);
       }
-    } catch (err) {
-      logger.warn("Could not fetch lots from API:", err);
-      setFetchLotsError("Không thể tải danh sách lô từ máy chủ.");
-      setLots([]);
-      setSelectedInputLot("");
-    } finally {
-      setLoadingLots(false);
-    }
-  }, []);
+    },
+    [getDraft, i18n.language, saveDraft],
+  );
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void fetchLots(false);
   }, [fetchLots]);
 
-  const handleFieldChange = () => {
+  useEffect(() => {
+    if (
+      loadingLots ||
+      referenceTime === 0 ||
+      !pendingRestoredEquipmentRef.current
+    ) {
+      return;
+    }
+    const restoredEq = pendingRestoredEquipmentRef.current;
+    pendingRestoredEquipmentRef.current = "";
+    const facilityId = activeLot?.facilityId;
+    const validEquipment =
+      reference.equipment?.filter((item) => item.facilityId === facilityId) ??
+      [];
+    if (!validEquipment.some((item) => item.id === restoredEq)) {
+      setEquipmentId("");
+      setDraftRestoreWarnings((prev) => [
+        ...prev,
+        i18n.language.startsWith("en")
+          ? "The previously saved equipment in your draft is no longer valid for this lot/facility. Please select equipment again."
+          : "Thiết bị trong bản nháp đã lưu không còn hợp lệ với lô/cơ sở hiện tại. Vui lòng chọn lại thiết bị.",
+      ]);
+      const existingDraft = getDraft<DraftData>(DRAFT_KEY);
+      if (existingDraft) {
+        saveDraft(DRAFT_KEY, { ...existingDraft, equipmentId: "" });
+      }
+    }
+  }, [
+    activeLot?.facilityId,
+    getDraft,
+    i18n.language,
+    loadingLots,
+    reference.equipment,
+    referenceTime,
+    saveDraft,
+  ]);
+
+  const handleFieldChange = (overrides?: Partial<DraftData>) => {
     setHasUnsavedDrafts(true);
     saveDraft(DRAFT_KEY, {
       processType,
       selectedInputLot,
+      selectedPositionLocId,
       inputMassKg,
       headRiceKg,
       brokenRiceKg,
       branKg,
       huskKg,
+      equipmentId,
+      outputLocationId,
+      stageLocationIds,
+      blendCommodityId,
       declaredLossKg,
       lossReason,
+      ...overrides,
     });
   };
 
@@ -506,11 +734,18 @@ export const OperationEntryPage: React.FC = () => {
     attempt.current = null;
     clearDraft(DRAFT_KEY);
     setHasUnsavedDrafts(false);
+    setEquipmentId("");
+    setSelectedPositionLocId("");
+    setBlendCommodityId("");
+    setDraftRestoreWarnings([]);
+    pendingRestoredLotRef.current = "";
+    pendingRestoredEquipmentRef.current = "";
     setInputMassKg("");
     setHeadRiceKg("");
     setBrokenRiceKg("");
     setBranKg("");
     setHuskKg("");
+    setStageLocationIds({});
     setDeclaredLossKg("");
     setLossReason("");
     setSubmissionStatus("IDLE");
@@ -533,11 +768,59 @@ export const OperationEntryPage: React.FC = () => {
       );
       return;
     }
-    const outputCommodity = processType === "BLENDING" ? blendCommodityId : activeLot.commodityId;
-    if (!equipment.some(item => item.id === equipmentId) || !outputLocations.some(item => item.id === outputLocationId) ||
-      !outputCommodity || (processType === "BLENDING" && !compatibleCommodities.has(outputCommodity)) ||
-      (processType === "BAGGING" && !activeLot.productIdentity)) {
-      setApiErrorMessage(t("mill.operations.selectExecutionDetails", "Chọn thiết bị, vị trí và loại đầu ra hợp lệ."));
+    if (isFreshPaddyForMilling) {
+      setApiErrorMessage(
+        i18n.language.startsWith("en")
+          ? "Fresh paddy cannot enter MILLING directly. Run DRYING first or select a dried paddy lot."
+          : "Không thể đưa lúa tươi trực tiếp vào công đoạn Xay xát. Vui lòng sấy khô (DRYING) trước hoặc chọn lô lúa đã sấy.",
+      );
+      return;
+    }
+    if (!policy) {
+      setApiErrorMessage(
+        i18n.language.startsWith("en")
+          ? "No active tolerance policy exists for this facility and process stage. Contact Mill Admin to configure one."
+          : "Chưa có chính sách dung sai đang hiệu lực cho công đoạn và cơ sở này. Vui lòng liên hệ Quản trị nhà máy cấu hình trước khi ghi sổ.",
+      );
+      return;
+    }
+    const outputCommodity =
+      processType === "BLENDING" ? blendCommodityId : activeLot.commodityId;
+    const resolvedOutputs = positiveStages.map(
+      ([stage, quantityKg, slotKey]) => ({
+        stage,
+        quantityKg,
+        locationId: resolveStageLocationId(slotKey),
+      }),
+    );
+    const allOutputLocationsValid =
+      resolvedOutputs.length > 0 &&
+      resolvedOutputs.every(
+        (item) =>
+          item.locationId && validOutputLocationMap.has(item.locationId),
+      );
+    if (
+      !equipment.some((item) => item.id === equipmentId) ||
+      !allOutputLocationsValid ||
+      !outputCommodity ||
+      (processType === "BLENDING" &&
+        !compatibleCommodities.has(outputCommodity)) ||
+      (processType === "BAGGING" && !activeLot.productIdentity)
+    ) {
+      setApiErrorMessage(
+        t(
+          "mill.operations.selectExecutionDetails",
+          "Chọn thiết bị, vị trí và loại đầu ra hợp lệ.",
+        ),
+      );
+      return;
+    }
+    if (duplicateSeparateBulkNames.length > 0) {
+      setApiErrorMessage(
+        t("mill.operations.duplicateSeparateLocationError", {
+          locations: duplicateSeparateBulkNames.join(", "),
+        }),
+      );
       return;
     }
     if (hasNegativeMass) {
@@ -574,14 +857,23 @@ export const OperationEntryPage: React.FC = () => {
     setApiErrorMessage(null);
 
     try {
-      const outputProducts = positiveStages.map(([stage, quantityKg]) => ({
+      const outputProducts = resolvedOutputs.map(
+        ({ stage, quantityKg, locationId }) => ({
           stage,
-          productIdentity: processType === "BAGGING" ? activeLot.productIdentity : stage,
+          productIdentity:
+            processType === "BAGGING" ? activeLot.productIdentity : stage,
           commodityId: outputCommodity,
-          locationId: outputLocationId,
+          locationId,
           quantityKg,
-        }));
-      if (!outputProducts.length) throw new Error(t("mill.operations.selectExecutionDetails", "Chọn thiết bị, vị trí và loại đầu ra hợp lệ."));
+        }),
+      );
+      if (!outputProducts.length)
+        throw new Error(
+          t(
+            "mill.operations.selectExecutionDetails",
+            "Chọn thiết bị, vị trí và loại đầu ra hợp lệ.",
+          ),
+        );
       const fields = {
         facilityId: activeLot.facilityId,
         ownerId: activeLot.ownerId,
@@ -592,7 +884,9 @@ export const OperationEntryPage: React.FC = () => {
             lotId: activeLot.id,
             locationId: activeLot.locationId,
             quantityKg: inputMassKg,
-            ...(activeLot.poolRevision != null && { poolRevision: activeLot.poolRevision }),
+            ...(activeLot.poolRevision != null && {
+              poolRevision: activeLot.poolRevision,
+            }),
           },
         ],
         outputs: outputProducts,
@@ -602,10 +896,13 @@ export const OperationEntryPage: React.FC = () => {
       const fingerprint = JSON.stringify(fields);
       if (attempt.current?.fingerprint === fingerprint) {
         if (!attempt.current.draftSaved) {
-          const found = await ledgerEndpoints.getOperations({ ids: attempt.current.id, pageSize: 1 });
-          const existing = pageItems<CorrectionOperation & { version?: string }>(found).find(
-            (item) => item.id === attempt.current?.id,
-          );
+          const found = await ledgerEndpoints.getOperations({
+            ids: attempt.current.id,
+            pageSize: 1,
+          });
+          const existing = pageItems<
+            CorrectionOperation & { version?: string }
+          >(found).find((item) => item.id === attempt.current?.id);
           attempt.current.draftSaved = Boolean(existing);
           if (existing?.version) attempt.current.version = existing.version;
         }
@@ -615,13 +912,24 @@ export const OperationEntryPage: React.FC = () => {
           fingerprint,
           id,
           draftSaved: false,
-          body: { ...fields, id, occurredAt: new Date().toISOString(), outputs: outputProducts.map(output => ({ ...output, id: crypto.randomUUID() })) },
+          body: {
+            ...fields,
+            id,
+            occurredAt: new Date().toISOString(),
+            outputs: outputProducts.map((output) => ({
+              ...output,
+              id: crypto.randomUUID(),
+            })),
+          },
         };
       }
       const current = attempt.current;
       if (!current.draftSaved) {
-        const result = await ledgerEndpoints.recordOperation(current.body) as CreateOperationResponse | null;
-        if ((result?.id ?? result?.operationId) !== current.id) throw new Error("Máy chủ không trả về đúng ID bút toán vừa tạo.");
+        const result = (await ledgerEndpoints.recordOperation(
+          current.body,
+        )) as CreateOperationResponse | null;
+        if ((result?.id ?? result?.operationId) !== current.id)
+          throw new Error("Máy chủ không trả về đúng ID bút toán vừa tạo.");
         current.draftSaved = true;
         if (result?.version) current.version = result.version;
       }
@@ -631,7 +939,10 @@ export const OperationEntryPage: React.FC = () => {
         setHasUnsavedDrafts(false);
         return;
       }
-      const commitRes = await ledgerEndpoints.commitOperation(current.id, {}) as CommitOperationResponse | null;
+      const commitRes = (await ledgerEndpoints.commitOperation(
+        current.id,
+        {},
+      )) as CommitOperationResponse | null;
       const committedCode = commitRes?.code || commitRes?.id || current.id;
       attempt.current = null;
 
@@ -640,8 +951,9 @@ export const OperationEntryPage: React.FC = () => {
       clearDraft(DRAFT_KEY);
       setHasUnsavedDrafts(false);
 
-      // Re-fetch lots to synchronize available mass
+      // Re-fetch lots to synchronize available mass & invalidate downstream finished-lot caches
       void fetchLots(true);
+      void queryClient?.invalidateQueries({ queryKey: ["export-assessment"] });
     } catch (err: unknown) {
       if (
         attempt.current?.draftSaved &&
@@ -661,9 +973,13 @@ export const OperationEntryPage: React.FC = () => {
           : "Không thể ghi nhận bút toán vào sổ cái.";
       const isBalanceError =
         !balanceResult.isBalanced ||
-        /Mass variance exceeds|exceeds confirmed tolerance|cân bằng khối lượng/i.test(msg);
+        /Mass variance exceeds|exceeds confirmed tolerance|cân bằng khối lượng/i.test(
+          msg,
+        );
       setApiErrorMessage(msg);
-      setSubmissionStatus(isBalanceError || isInputLotOnHold ? "REJECTED" : "IDLE");
+      setSubmissionStatus(
+        isBalanceError || isInputLotOnHold ? "REJECTED" : "IDLE",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -755,6 +1071,21 @@ export const OperationEntryPage: React.FC = () => {
         />
       )}
 
+      {/* Restored draft warnings if saved lot/equipment is no longer valid */}
+      {draftRestoreWarnings.length > 0 && (
+        <div
+          role="alert"
+          className="p-3.5 rounded-xl bg-functional-stale-bg border border-functional-stale-border/40 text-accent-warning text-xs space-y-1"
+        >
+          {draftRestoreWarnings.map((warning) => (
+            <div key={warning} className="flex items-center gap-2">
+              <Warning size={16} weight="bold" className="shrink-0" />
+              <span>{warning}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* API Notice / Error if encountered */}
       {apiErrorMessage && (
         <div className="p-4 rounded-xl bg-accent-danger/10 border border-accent-danger/30 text-accent-danger text-xs flex items-center gap-2 font-mono">
@@ -780,10 +1111,20 @@ export const OperationEntryPage: React.FC = () => {
         />
       )}
 
-      {submissionStatus === "AWAITING_CONFIRMATION" && <div role="status" className="space-y-2 rounded-xl bg-functional-stale-bg p-4">
-        <p>{t("workflows.variance.submitted")}</p>
-        <Link to={millPaths.varianceReview} className="font-semibold text-accent-primary underline">{t("workflows.variance.title")}</Link>
-      </div>}
+      {submissionStatus === "AWAITING_CONFIRMATION" && (
+        <div
+          role="status"
+          className="space-y-2 rounded-xl bg-functional-stale-bg p-4"
+        >
+          <p>{t("workflows.variance.submitted")}</p>
+          <Link
+            to={millPaths.varianceReview}
+            className="font-semibold text-accent-primary underline"
+          >
+            {t("workflows.variance.title")}
+          </Link>
+        </div>
+      )}
 
       {/* Success Committed State */}
       {submissionStatus === "BALANCED_COMMITTED" && (
@@ -871,10 +1212,13 @@ export const OperationEntryPage: React.FC = () => {
                   key={p.type}
                   type="button"
                   onClick={() => {
-                    setProcessType(
-                      p.type as "DRYING" | "MILLING" | "BLENDING" | "BAGGING",
-                    );
-                    handleFieldChange();
+                    const nextType = p.type as
+                      | "DRYING"
+                      | "MILLING"
+                      | "BLENDING"
+                      | "BAGGING";
+                    setProcessType(nextType);
+                    handleFieldChange({ processType: nextType });
                   }}
                   className={`p-3.5 rounded-xl text-left border transition-all ${
                     processType === p.type
@@ -925,7 +1269,7 @@ export const OperationEntryPage: React.FC = () => {
                   </label>
                   {fetchLotsError && (
                     <span
-                      className="text-[10px] text-accent-warning font-sans"
+                      className="text-xs text-accent-warning font-sans"
                       title={fetchLotsError}
                     >
                       (Không tải được lô)
@@ -939,25 +1283,41 @@ export const OperationEntryPage: React.FC = () => {
                   disabled={loadingLots}
                   onChange={(e) => {
                     const nextId = e.target.value;
+                    pendingRestoredLotRef.current = "";
+                    setDraftRestoreWarnings((prev) =>
+                      prev.filter((w) => !w.includes("lô đầu vào")),
+                    );
                     setSelectedInputLot(nextId);
                     setSelectedPositionLocId("");
                     const found = lots.find(
                       (l) => l.id === nextId || l.code === nextId,
                     );
-                    if (
+                    const nextMass =
                       found &&
                       found.availableKg &&
                       toDecimal(found.availableKg).gt(0)
-                    ) {
-                      setInputMassKg(found.availableKg);
+                        ? found.availableKg
+                        : inputMassKg;
+                    if (nextMass !== inputMassKg) {
+                      setInputMassKg(nextMass);
                     }
-                    handleFieldChange();
+                    handleFieldChange({
+                      selectedInputLot: nextId,
+                      selectedPositionLocId: "",
+                      inputMassKg: nextMass,
+                    });
                   }}
                   className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
                 >
-                  {lots.length === 0 && (
+                  {lots.length === 0 ? (
                     <option value="">Không có lô khả dụng</option>
-                  )}
+                  ) : !selectedInputLot ? (
+                    <option value="">
+                      {i18n.language.startsWith("en")
+                        ? "— Select input lot —"
+                        : "— Chọn lô đầu vào —"}
+                    </option>
+                  ) : null}
                   {lots.map((lot) => (
                     <option key={lot.id} value={lot.id}>
                       {lot.code} — {lot.locationName || "Silo"} —{" "}
@@ -966,6 +1326,9 @@ export const OperationEntryPage: React.FC = () => {
                         .toNumber()
                         .toLocaleString("vi-VN")}{" "}
                       kg {lot.isHold ? "⚠️ [PHONG TOẢ HOLD]" : ""}
+                      {processType === "MILLING" && isFreshPaddyLot(lot)
+                        ? ` (${i18n.language.startsWith("en") ? "Fresh paddy - dry first" : "Lúa tươi - cần sấy trước"})`
+                        : ""}
                     </option>
                   ))}
                 </select>
@@ -989,10 +1352,11 @@ export const OperationEntryPage: React.FC = () => {
                     step="any"
                     value={inputMassKg}
                     onChange={(e) => {
-                      setInputMassKg(e.target.value);
-                      handleFieldChange();
+                      const nextMass = e.target.value;
+                      setInputMassKg(nextMass);
+                      handleFieldChange({ inputMassKg: nextMass });
                     }}
-                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono font-bold text-right text-xs text-ink-primary dark:bg-surface-raised"
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono font-bold text-left text-xs text-ink-primary dark:bg-surface-raised"
                   />
                   <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
                     kg
@@ -1005,13 +1369,13 @@ export const OperationEntryPage: React.FC = () => {
             {activeLot && (
               <div className="mt-3 p-3.5 rounded-xl bg-surface-base dark:bg-surface-raised border border-ink-tertiary/15 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <div>
-                  <span className="block text-[10px] font-semibold text-ink-tertiary uppercase tracking-wider">
+                  <span className="block text-xs font-semibold text-ink-tertiary uppercase tracking-wider">
                     {t(
                       "mill.operations.lotSiloLocation",
                       "Vị trí / Silo lưu trữ",
                     )}
                   </span>
-                  <span className="font-mono font-bold text-ink-primary flex items-center gap-1 mt-0.5">
+                  <span className="text-sm font-mono font-bold text-ink-primary flex items-center gap-1 mt-0.5">
                     <Buildings
                       size={14}
                       className="text-accent-primary shrink-0"
@@ -1022,7 +1386,10 @@ export const OperationEntryPage: React.FC = () => {
                   </span>
                   {(activeLot.positions?.length ?? 0) > 1 && (
                     <select
-                      aria-label={t("mill.operations.selectPosition", "Chọn vị trí xuất của lô")}
+                      aria-label={t(
+                        "mill.operations.selectPosition",
+                        "Chọn vị trí xuất của lô",
+                      )}
                       value={activeLot.locationId || ""}
                       onChange={(e) => {
                         const locId = e.target.value;
@@ -1030,15 +1397,24 @@ export const OperationEntryPage: React.FC = () => {
                         const chosen = activeLot.positions?.find(
                           (p) => p.locationId === locId,
                         );
-                        if (chosen && toDecimal(chosen.availableKg).gt(0)) {
-                          setInputMassKg(chosen.availableKg);
+                        const nextMass =
+                          chosen && toDecimal(chosen.availableKg).gt(0)
+                            ? chosen.availableKg
+                            : inputMassKg;
+                        if (nextMass !== inputMassKg) {
+                          setInputMassKg(nextMass);
                         }
+                        handleFieldChange({
+                          selectedPositionLocId: locId,
+                          inputMassKg: nextMass,
+                        });
                       }}
                       className="mt-1 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                     >
                       {activeLot.positions!.map((pos) => (
                         <option key={pos.locationId} value={pos.locationId}>
-                          {pos.locationName || pos.locationId} ({pos.availableKg} kg)
+                          {pos.locationName || pos.locationId} (
+                          {pos.availableKg} kg)
                         </option>
                       ))}
                     </select>
@@ -1046,13 +1422,13 @@ export const OperationEntryPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <span className="block text-[10px] font-semibold text-ink-tertiary uppercase tracking-wider">
+                  <span className="block text-xs font-semibold text-ink-tertiary uppercase tracking-wider">
                     {t(
                       "mill.operations.lotCommodityStage",
                       "Chủng loại & Phân đoạn",
                     )}
                   </span>
-                  <span className="font-semibold text-ink-primary block mt-0.5 truncate">
+                  <span className="text-sm font-semibold text-ink-primary block mt-0.5 truncate">
                     {activeLot.commodityName || activeLot.stage}
                     {activeLot.riceVariety
                       ? ` · ${activeLot.riceVariety}`
@@ -1063,23 +1439,26 @@ export const OperationEntryPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <span className="block text-[10px] font-semibold text-ink-tertiary uppercase tracking-wider">
+                  <span className="block text-xs font-semibold text-ink-tertiary uppercase tracking-wider">
                     {t("mill.operations.lotAvailableBalance", "Số dư khả dụng")}
                   </span>
                   <div className="flex items-center gap-1.5 mt-0.5">
-                    <span className="font-mono font-bold text-accent-primary">
-                      <MassValue value={activeLot.availableKg} decimals={3} />{" "}
-                      kg
+                    <span className="text-sm font-mono font-bold text-accent-primary">
+                      <MassValue
+                        value={activeLot.availableKg}
+                        decimals={3}
+                      />{" "}
                     </span>
                     {activeLot.availableKg !== inputMassKg &&
                       !activeLot.isHold && (
                         <button
                           type="button"
                           onClick={() => {
-                            setInputMassKg(activeLot.availableKg);
-                            handleFieldChange();
+                            const nextMass = activeLot.availableKg;
+                            setInputMassKg(nextMass);
+                            handleFieldChange({ inputMassKg: nextMass });
                           }}
-                          className="text-[10px] font-sans px-1.5 py-0.5 rounded bg-accent-primary/10 hover:bg-accent-primary/20 text-accent-primary font-medium transition-colors"
+                          className="text-xs font-sans px-1.5 py-0.5 rounded bg-accent-primary/10 hover:bg-accent-primary/20 text-accent-primary font-medium transition-colors"
                           title={t(
                             "mill.operations.useFullBalance",
                             "Sử dụng toàn bộ số dư khả dụng",
@@ -1092,18 +1471,18 @@ export const OperationEntryPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <span className="block text-[10px] font-semibold text-ink-tertiary uppercase tracking-wider">
+                  <span className="block text-xs font-semibold text-ink-tertiary uppercase tracking-wider">
                     {t("common.status", "Trạng thái")}
                   </span>
                   <div className="mt-0.5">
                     {activeLot.isHold ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-accent-danger/10 text-accent-danger border border-accent-danger/20 font-mono">
-                        <LockSimple size={12} weight="bold" />
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-sm font-bold bg-accent-danger/10 text-accent-danger border border-accent-danger/20 font-mono">
+                        <LockSimple size={16} weight="bold" />
                         <span>PHONG TOẢ (HOLD)</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-accent-primary/10 text-accent-primary border border-accent-primary/20 font-mono">
-                        <CheckCircle size={12} weight="bold" />
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-sm font-bold bg-accent-primary/10 text-accent-primary border border-accent-primary/20 font-mono">
+                        <CheckCircle size={16} weight="bold" />
                         <span>KHẢ DỤNG</span>
                       </span>
                     )}
@@ -1116,25 +1495,81 @@ export const OperationEntryPage: React.FC = () => {
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="grid gap-1 text-xs font-semibold">
               {t("mill.operations.equipmentLabel", "Thiết bị chế biến")}
-              <select required className="min-w-0 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised" value={equipmentId} onChange={event => setEquipmentId(event.target.value)}>
-                <option value="">{t("mill.operations.selectEquipment", "Chọn thiết bị")}</option>
-                {equipment.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              <select
+                required
+                className="min-w-0 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
+                value={equipmentId}
+                onChange={(event) => {
+                  const nextEq = event.target.value;
+                  pendingRestoredEquipmentRef.current = "";
+                  setDraftRestoreWarnings((prev) =>
+                    prev.filter((w) => !w.includes("Thiết bị")),
+                  );
+                  setEquipmentId(nextEq);
+                  handleFieldChange({ equipmentId: nextEq });
+                }}
+              >
+                <option value="">
+                  {t("mill.operations.selectEquipment", "Chọn thiết bị")}
+                </option>
+                {equipment.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
               </select>
             </label>
             <label className="grid gap-1 text-xs font-semibold">
               {t("mill.operations.outputLocationLabel", "Vị trí lưu đầu ra")}
-              <select required className="min-w-0 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised" value={outputLocationId} onChange={event => setOutputLocationId(event.target.value)}>
-                <option value="">{t("mill.operations.selectOutputLocation", "Chọn vị trí đầu ra")}</option>
-                {outputLocations.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              <select
+                className="min-w-0 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
+                value={effectiveDefaultLocationId}
+                onChange={(event) => {
+                  const nextLoc = event.target.value;
+                  setOutputLocationId(nextLoc);
+                  handleFieldChange({ outputLocationId: nextLoc });
+                }}
+              >
+                <option value="">
+                  {t(
+                    "mill.operations.selectOutputLocation",
+                    "Chọn vị trí đầu ra",
+                  )}
+                </option>
+                {outputLocations.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {formatOutputLocationOption(item)}
+                  </option>
+                ))}
               </select>
             </label>
-            {processType === "BLENDING" && <label className="grid gap-1 text-xs font-semibold">
-              {t("mill.operations.outputCommodityLabel", "Loại hàng đầu ra")}
-              <select required className="min-w-0 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised" value={blendCommodityId} onChange={event => setBlendCommodityId(event.target.value)}>
-                <option value="">{t("mill.operations.selectOutputCommodity", "Chọn loại hàng đầu ra")}</option>
-                {blendCommodities.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-              </select>
-            </label>}
+            {processType === "BLENDING" && (
+              <label className="grid gap-1 text-xs font-semibold">
+                {t("mill.operations.outputCommodityLabel", "Loại hàng đầu ra")}
+                <select
+                  required
+                  className="min-w-0 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
+                  value={blendCommodityId}
+                  onChange={(event) => {
+                    const nextCommodity = event.target.value;
+                    setBlendCommodityId(nextCommodity);
+                    handleFieldChange({ blendCommodityId: nextCommodity });
+                  }}
+                >
+                  <option value="">
+                    {t(
+                      "mill.operations.selectOutputCommodity",
+                      "Chọn loại hàng đầu ra",
+                    )}
+                  </option>
+                  {blendCommodities.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
 
           {/* Section 2: Output Fractions */}
@@ -1146,125 +1581,226 @@ export const OperationEntryPage: React.FC = () => {
               )}
             </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-              <div>
-                <label
-                  htmlFor="head-rice-field"
-                  className="block text-xs font-semibold text-ink-secondary mb-1"
-                >
-                  {processType === "MILLING"
-                    ? t("mill.operations.headRice", "Gạo nguyên")
-                    : processType === "DRYING"
-                      ? t(
-                          "mill.operations.driedPaddyOutput",
-                          "Thóc khô sau sấy",
-                        )
-                      : processType === "BLENDING"
-                        ? t(
-                            "mill.operations.blendedRiceOutput",
-                            "Gạo phối trộn",
-                          )
-                        : t("mill.operations.baggedRiceOutput", "Gạo đóng bao")}
-                </label>
-                <div className="relative">
-                  <input
-                    id="head-rice-field"
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={headRiceKg}
-                    onChange={(e) => {
-                      setHeadRiceKg(e.target.value);
-                      handleFieldChange();
-                    }}
-                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-right text-xs text-ink-primary dark:bg-surface-raised"
-                  />
-                  <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
-                    kg
-                  </span>
-                </div>
-              </div>
+            {(() => {
+              const primaryLabel =
+                processType === "MILLING"
+                  ? t("mill.operations.headRice", "Gạo nguyên")
+                  : processType === "DRYING"
+                    ? t("mill.operations.driedPaddyOutput", "Thóc khô sau sấy")
+                    : processType === "BLENDING"
+                      ? t("mill.operations.blendedRiceOutput", "Gạo phối trộn")
+                      : t("mill.operations.baggedRiceOutput", "Gạo đóng bao");
 
-              <div>
-                <label
-                  htmlFor="broken-rice-field"
-                  className="block text-xs font-semibold text-ink-secondary mb-1"
-                >
-                  {t("mill.operations.brokenRice", "Gạo tấm")}
-                </label>
-                <div className="relative">
-                  <input
-                    id="broken-rice-field"
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={brokenRiceKg}
-                    onChange={(e) => {
-                      setBrokenRiceKg(e.target.value);
-                      handleFieldChange();
-                    }}
-                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-right text-xs text-ink-primary dark:bg-surface-raised"
-                  />
-                  <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
-                    kg
-                  </span>
-                </div>
-              </div>
+              const fractionCards: Array<{
+                slotKey: OutputSlotKey;
+                fieldId: string;
+                locationIdAttr: string;
+                label: string;
+                value: string;
+                onValueChange: (val: string) => void;
+              }> = [
+                {
+                  slotKey: "PRIMARY",
+                  fieldId: "head-rice-field",
+                  locationIdAttr: "head-rice-location",
+                  label: primaryLabel,
+                  value: headRiceKg,
+                  onValueChange: (val) => {
+                    setHeadRiceKg(val);
+                    handleFieldChange({ headRiceKg: val });
+                  },
+                },
+                ...(processType === "MILLING"
+                  ? [
+                      {
+                        slotKey: "BROKEN_RICE" as const,
+                        fieldId: "broken-rice-field",
+                        locationIdAttr: "broken-rice-location",
+                        label: t("mill.operations.brokenRice", "Gạo tấm"),
+                        value: brokenRiceKg,
+                        onValueChange: (val: string) => {
+                          setBrokenRiceKg(val);
+                          handleFieldChange({ brokenRiceKg: val });
+                        },
+                      },
+                      {
+                        slotKey: "BRAN" as const,
+                        fieldId: "bran-field",
+                        locationIdAttr: "bran-location",
+                        label: t("mill.operations.bran", "Cám gạo"),
+                        value: branKg,
+                        onValueChange: (val: string) => {
+                          setBranKg(val);
+                          handleFieldChange({ branKg: val });
+                        },
+                      },
+                      {
+                        slotKey: "HUSK" as const,
+                        fieldId: "husk-field",
+                        locationIdAttr: "husk-location",
+                        label: t("mill.operations.husk", "Vỏ trấu"),
+                        value: huskKg,
+                        onValueChange: (val: string) => {
+                          setHuskKg(val);
+                          handleFieldChange({ huskKg: val });
+                        },
+                      },
+                    ]
+                  : []),
+              ];
 
-              <div>
-                <label
-                  htmlFor="bran-field"
-                  className="block text-xs font-semibold text-ink-secondary mb-1"
-                >
-                  {t("mill.operations.bran", "Cám gạo")}
-                </label>
-                <div className="relative">
-                  <input
-                    id="bran-field"
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={branKg}
-                    onChange={(e) => {
-                      setBranKg(e.target.value);
-                      handleFieldChange();
-                    }}
-                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-right text-xs text-ink-primary dark:bg-surface-raised"
-                  />
-                  <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
-                    kg
-                  </span>
-                </div>
-              </div>
+              const defaultLocationName = effectiveDefaultLocationId
+                ? validOutputLocationMap.get(effectiveDefaultLocationId)
+                    ?.name || effectiveDefaultLocationId
+                : "";
 
-              <div>
-                <label
-                  htmlFor="husk-field"
-                  className="block text-xs font-semibold text-ink-secondary mb-1"
-                >
-                  {t("mill.operations.husk", "Vỏ trấu")}
-                </label>
-                <div className="relative">
-                  <input
-                    id="husk-field"
-                    type="number"
-                    min="0"
-                    step="any"
-                    value={huskKg}
-                    onChange={(e) => {
-                      setHuskKg(e.target.value);
-                      handleFieldChange();
-                    }}
-                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-right text-xs text-ink-primary dark:bg-surface-raised"
-                  />
-                  <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
-                    kg
-                  </span>
-                </div>
-              </div>
-            </div>
+              return (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                  {fractionCards.map((card) => {
+                    const ownLocId = stageLocationIds[card.slotKey] || "";
+                    const validOwnLocId = validOutputLocationMap.has(ownLocId)
+                      ? ownLocId
+                      : "";
+                    const resolvedLocId = resolveStageLocationId(card.slotKey);
+                    const resolvedLoc = resolvedLocId
+                      ? validOutputLocationMap.get(resolvedLocId)
+                      : undefined;
+                    const isPositive = toDecimal(card.value).greaterThan(0);
+                    const isConflicting =
+                      isPositive &&
+                      Boolean(resolvedLocId) &&
+                      duplicateSeparateBulkIds.has(resolvedLocId);
+                    const hintId = `${card.locationIdAttr}-hint`;
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                    return (
+                      <div
+                        key={card.slotKey}
+                        className={`rounded-xl border p-3.5 space-y-2.5 bg-surface-base/70 dark:bg-surface-raised/60 transition-colors ${
+                          isConflicting
+                            ? "border-accent-danger/60"
+                            : "border-ink-tertiary/15"
+                        }`}
+                      >
+                        <div>
+                          <label
+                            htmlFor={card.fieldId}
+                            className="block text-xs font-semibold text-ink-secondary mb-1"
+                          >
+                            {card.label}
+                          </label>
+                          <div className="relative">
+                            <input
+                              id={card.fieldId}
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={card.value}
+                              onChange={(e) =>
+                                card.onValueChange(e.target.value)
+                              }
+                              className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-left text-xs text-ink-primary dark:bg-surface-raised"
+                            />
+                            <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
+                              kg
+                            </span>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor={card.locationIdAttr}
+                            className="block text-[11px] font-semibold text-ink-tertiary mb-1"
+                          >
+                            {t(
+                              "mill.operations.fractionLocationLabel",
+                              "Vị trí lưu kho",
+                            )}
+                            <span className="sr-only"> {card.label}</span>
+                          </label>
+                          <select
+                            id={card.locationIdAttr}
+                            value={validOwnLocId}
+                            aria-invalid={isConflicting ? "true" : "false"}
+                            aria-describedby={
+                              resolvedLoc && isPositive ? hintId : undefined
+                            }
+                            onChange={(e) => {
+                              const nextStageLocations = {
+                                ...stageLocationIds,
+                                [card.slotKey]: e.target.value,
+                              };
+                              setStageLocationIds(nextStageLocations);
+                              handleFieldChange({
+                                stageLocationIds: nextStageLocations,
+                              });
+                            }}
+                            className={`w-full min-h-10 rounded-lg border px-2.5 py-1.5 text-xs text-ink-primary bg-surface-base dark:bg-surface-raised ${
+                              isConflicting
+                                ? "border-accent-danger"
+                                : "border-ink-tertiary/25"
+                            }`}
+                          >
+                            <option value="">
+                              {defaultLocationName
+                                ? t("mill.operations.useDefaultLocation", {
+                                    name: defaultLocationName,
+                                  })
+                                : t(
+                                    "mill.operations.selectFractionLocation",
+                                    "Chọn vị trí lưu kho",
+                                  )}
+                            </option>
+                            {outputLocations.map((loc) => (
+                              <option key={loc.id} value={loc.id}>
+                                {formatOutputLocationOption(loc)}
+                              </option>
+                            ))}
+                          </select>
+                          {resolvedLoc && isPositive && (
+                            <p
+                              id={hintId}
+                              className={`mt-1 text-[11px] ${
+                                isConflicting
+                                  ? "text-accent-danger font-medium"
+                                  : "text-ink-tertiary"
+                              }`}
+                            >
+                              {resolvedLoc.mixedBulk === true
+                                ? t("mill.operations.mixedBulkHint")
+                                : resolvedLoc.kind === "SILO" ||
+                                    resolvedLoc.kind === "COMPARTMENT"
+                                  ? t("mill.operations.separateBulkHint")
+                                  : null}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+
+            {duplicateSeparateBulkNames.length > 0 && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3 text-xs text-accent-danger"
+              >
+                <Warning
+                  size={16}
+                  weight="fill"
+                  className="mt-0.5 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>
+                  {t("mill.operations.duplicateSeparateLocationError", {
+                    locations: duplicateSeparateBulkNames.join(", "),
+                  })}
+                </span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-ink-tertiary/15">
               <div>
                 <label
                   htmlFor="declared-loss-field"
@@ -1281,9 +1817,9 @@ export const OperationEntryPage: React.FC = () => {
                     value={declaredLossKg}
                     onChange={(e) => {
                       setDeclaredLossKg(e.target.value);
-                      handleFieldChange();
+                      handleFieldChange({ declaredLossKg: e.target.value });
                     }}
-                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-right text-xs text-ink-primary dark:bg-surface-raised"
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-8 font-mono text-left text-xs text-ink-primary dark:bg-surface-raised"
                   />
                   <span className="absolute right-3 top-2 text-xs text-ink-tertiary pointer-events-none font-mono">
                     kg
@@ -1304,10 +1840,13 @@ export const OperationEntryPage: React.FC = () => {
                   value={lossReason}
                   onChange={(e) => {
                     setLossReason(e.target.value);
-                    handleFieldChange();
+                    handleFieldChange({ lossReason: e.target.value });
                   }}
                   className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                 />
+                <p className="mt-1 text-[11px] text-ink-tertiary">
+                  {t("mill.operations.lossNoLocationNote")}
+                </p>
               </div>
             </div>
           </div>
@@ -1368,23 +1907,57 @@ export const OperationEntryPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="text-right text-xs">
+            <div className="text-left text-xs">
               <span className="block text-ink-tertiary font-sans text-xs">
                 {t(
                   "mill.operations.allowedToleranceLabel",
                   "Dung sai cho phép:",
                 )}
               </span>
-              {policy ? <MassValue
-                value={balanceResult.allowedKg}
-                decimals={3}
-                className="font-bold text-ink-primary font-mono text-sm"
-              /> : "—"}
+              {policy ? (
+                <MassValue
+                  value={balanceResult.allowedKg}
+                  decimals={3}
+                  className="font-bold text-ink-primary font-mono text-sm"
+                />
+              ) : (
+                "—"
+              )}
             </div>
           </div>
 
+          {/* Validation & Permission Notices (UI-06) */}
+          {(!canWrite || missingPolicy || isFreshPaddyForMilling) && (
+            <div
+              role="status"
+              className="p-3.5 rounded-xl bg-functional-stale-bg border border-functional-stale-border/40 text-accent-warning text-xs space-y-1.5"
+            >
+              {!canWrite && (
+                <p>
+                  {i18n.language.startsWith("en")
+                    ? "Read-only mode: recording operations requires MILL_OPERATOR role with ledger write permission (conversions.write). Contact an administrator if you need write access."
+                    : "Chế độ chỉ xem: thao tác ghi sổ công đoạn chỉ dành cho vai trò Vận hành nhà máy (MILL_OPERATOR) có quyền ghi sổ cái (conversions.write)."}
+                </p>
+              )}
+              {isFreshPaddyForMilling && (
+                <p>
+                  {i18n.language.startsWith("en")
+                    ? "Selected input lot is fresh paddy. Switch stage to DRYING first or select a dried paddy lot for MILLING."
+                    : "Lô đầu vào đang chọn là lúa tươi. Hãy chuyển sang công đoạn Sấy khô hoặc chọn lô đã sấy trước khi Xay xát."}
+                </p>
+              )}
+              {missingPolicy && (
+                <p>
+                  {i18n.language.startsWith("en")
+                    ? "No active mass-balance policy is configured for this facility and stage. Ask Mill Admin to add a policy before submitting."
+                    : "Chưa có chính sách dung sai cho công đoạn và cơ sở này. Hãy liên hệ Quản trị nhà máy thiết lập chính sách trước khi ghi sổ."}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Submit Actions */}
-          <div className="flex items-center justify-between pt-2">
+          <div className="flex items-center justify-between gap-3 pt-2">
             <span className="text-xs text-ink-tertiary flex items-center gap-1.5">
               <FloppyDisk size={15} />
               {t(
@@ -1395,7 +1968,29 @@ export const OperationEntryPage: React.FC = () => {
 
             <button
               type="submit"
-              disabled={!canWrite || isSubmitting || loadingLots || lots.length === 0}
+              disabled={
+                !canWrite ||
+                isSubmitting ||
+                loadingLots ||
+                lots.length === 0 ||
+                missingPolicy ||
+                isFreshPaddyForMilling
+              }
+              title={
+                !canWrite
+                  ? i18n.language.startsWith("en")
+                    ? "Requires MILL_OPERATOR write permission"
+                    : "Cần quyền ghi sổ cái của MILL_OPERATOR"
+                  : isFreshPaddyForMilling
+                    ? i18n.language.startsWith("en")
+                      ? "Fresh paddy cannot enter milling"
+                      : "Không thể xay trực tiếp lúa tươi"
+                    : missingPolicy
+                      ? i18n.language.startsWith("en")
+                        ? "Missing active policy for this stage"
+                        : "Thiếu chính sách dung sai cho công đoạn này"
+                      : undefined
+              }
               className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-accent-primary text-white font-semibold text-xs hover:bg-accent-primary-dim transition-all shadow-xs disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {isSubmitting ? (

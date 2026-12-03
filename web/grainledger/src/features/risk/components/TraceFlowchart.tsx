@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import {
   ArrowsClockwise,
   ArrowsOutSimple,
@@ -23,6 +23,7 @@ export function TraceFlowchart({
   onSwitchToTable: () => void;
 }) {
   const text = useWorkflowText();
+  const arrowId = useId();
   const viewportRef = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1);
   const [manualNodeId, setManualNodeId] = useState<string | null>(null);
@@ -41,7 +42,9 @@ export function TraceFlowchart({
       const matched = layout.nodes.find((n) => n.lotId === selectedLotId);
       if (matched) return matched.id;
     }
-    return layout.nodes.find((n) => n.isFocus)?.id ?? layout.nodes[0]?.id ?? null;
+    return (
+      layout.nodes.find((n) => n.isFocus)?.id ?? layout.nodes[0]?.id ?? null
+    );
   }, [layout, selectedLotId, manualNodeId]);
 
   const selectedNode = useMemo<FlowNode | null>(() => {
@@ -56,7 +59,10 @@ export function TraceFlowchart({
         className="rounded-2xl border border-functional-stale-border bg-functional-stale-bg/40 p-5 space-y-3 text-xs"
       >
         <div className="flex items-start gap-2.5 text-ink-primary">
-          <WarningCircle size={18} className="text-accent-warning shrink-0 mt-0.5" />
+          <WarningCircle
+            size={20}
+            className="text-accent-warning shrink-0 mt-0.5"
+          />
           <div className="space-y-1">
             <p className="font-semibold">
               {layout.status === "too_large"
@@ -93,7 +99,10 @@ export function TraceFlowchart({
     if (layout.status !== "ready" || !viewportRef.current) return;
     const vw = viewportRef.current.clientWidth || 720;
     const rawFit = (vw - 16) / layout.width;
-    const fitted = Math.max(0.1, Math.min(1.15, Math.floor(rawFit * 100) / 100));
+    const fitted = Math.max(
+      0.1,
+      Math.min(1.15, Math.floor(rawFit * 100) / 100),
+    );
     setZoom(fitted);
     viewportRef.current.scrollTo({ left: 0, top: 0, behavior: "smooth" });
   }
@@ -106,13 +115,12 @@ export function TraceFlowchart({
   function focusNode() {
     if (layout.status !== "ready" || !viewportRef.current) return;
     const target =
-      selectedNode ??
-      layout.nodes.find((n) => n.isFocus) ??
-      layout.nodes[0];
+      selectedNode ?? layout.nodes.find((n) => n.isFocus) ?? layout.nodes[0];
     if (!target) return;
     const el = viewportRef.current;
     const cx = target.x * zoom + (target.width * zoom) / 2 - el.clientWidth / 2;
-    const cy = target.y * zoom + (target.height * zoom) / 2 - el.clientHeight / 2;
+    const cy =
+      target.y * zoom + (target.height * zoom) / 2 - el.clientHeight / 2;
     el.scrollTo({
       left: Math.max(0, cx),
       top: Math.max(0, cy),
@@ -247,7 +255,7 @@ export function TraceFlowchart({
         >
           <defs>
             <marker
-              id="trace-arrow"
+              id={arrowId}
               markerWidth="8"
               markerHeight="8"
               refX="7"
@@ -258,28 +266,54 @@ export function TraceFlowchart({
             </marker>
           </defs>
 
-          {layout.edges.map((edge) => (
-            <g key={edge.id} className="text-ink-secondary">
+          <g className="text-ink-secondary">
+            {layout.edges.map((edge) => (
               <path
+                key={edge.id}
                 d={edge.path}
                 fill="none"
                 stroke="currentColor"
                 strokeOpacity="0.45"
                 strokeWidth={1.75}
-                markerEnd="url(#trace-arrow)"
+                markerEnd={`url(#${arrowId})`}
               />
-              {edge.label && (
-                <text
-                  x={edge.labelX}
-                  y={edge.labelY}
-                  textAnchor="middle"
-                  className="fill-ink-primary text-[10px] font-mono font-semibold"
-                >
-                  {edge.label}
-                </text>
-              )}
-            </g>
-          ))}
+            ))}
+          </g>
+
+          <g className="pointer-events-none">
+            {layout.edges.map((edge) => {
+              if (!edge.label) return null;
+              const pillW =
+                edge.labelWidth ??
+                Math.max(44, Math.ceil(edge.label.length * 6.2 + 14));
+              const pillH = 18;
+              return (
+                <g key={`lbl:${edge.id}`}>
+                  <rect
+                    x={edge.labelX - pillW / 2}
+                    y={edge.labelY - pillH / 2}
+                    width={pillW}
+                    height={pillH}
+                    rx={6}
+                    ry={6}
+                    fill="var(--color-surface-base, #ffffff)"
+                    stroke="var(--color-ink-tertiary, #9aa59f)"
+                    strokeOpacity="0.3"
+                    strokeWidth={1}
+                  />
+                  <text
+                    x={edge.labelX}
+                    y={edge.labelY}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    className="fill-ink-primary text-xs font-mono font-semibold"
+                  >
+                    {edge.label}
+                  </text>
+                </g>
+              );
+            })}
+          </g>
 
           {layout.nodes.map((node) => {
             const isSelected =
@@ -325,11 +359,7 @@ export function TraceFlowchart({
                     ? `${node.label.slice(0, 20)}…`
                     : node.label}
                 </text>
-                <text
-                  x={12}
-                  y={40}
-                  className="fill-ink-secondary text-[10px]"
-                >
+                <text x={12} y={40} className="fill-ink-secondary text-xs">
                   {node.sublabel.length > 26
                     ? `${node.sublabel.slice(0, 24)}…`
                     : node.sublabel}
@@ -370,7 +400,7 @@ export function TraceFlowchart({
                 ({selectedNode.sublabel})
               </span>
               {selectedNode.badge && (
-                <span className="inline-flex items-center rounded-full border border-functional-rejected-border bg-functional-rejected-bg px-2 py-0.5 text-[10px] font-bold text-accent-danger">
+                <span className="inline-flex items-center rounded-full border border-functional-rejected-border bg-functional-rejected-bg px-2 py-0.5 text-xs font-bold text-accent-danger">
                   {selectedNode.badge}
                 </span>
               )}

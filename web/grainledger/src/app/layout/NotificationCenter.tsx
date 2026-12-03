@@ -21,13 +21,19 @@ export function NotificationCenter({ onOpen }: { onOpen?: () => void }) {
   const user = useAuthStore((s) => s.user);
   const hasAssignedAccess = Boolean(user && !isPendingUserAccess(user));
   const canIsolate =
-    user?.role === "MILL_MANAGER" && Boolean(user.permissions.includes("holds.process"));
+    user?.role === "MILL_MANAGER" &&
+    Boolean(user.permissions.includes("holds.process"));
   const canTrace = Boolean(
-    user?.permissions.some((p) => p === "trace.read.tenant" || p === "trace.read.all"),
+    user?.permissions.some(
+      (p) => p === "trace.read.tenant" || p === "trace.read.all",
+    ),
   );
   const canStock = Boolean(
     user?.permissions.some(
-      (p) => p === "lots.read.all" || p === "lots.read.facility" || p === "lots.read.tenant",
+      (p) =>
+        p === "lots.read.all" ||
+        p === "lots.read.facility" ||
+        p === "lots.read.tenant",
     ),
   );
   const open = useUiStore((s) => s.isNotificationsOpen);
@@ -124,7 +130,7 @@ export function NotificationCenter({ onOpen }: { onOpen?: () => void }) {
         {count !== undefined && count > 0 && (
           <span
             aria-hidden="true"
-            className="absolute -top-1 -right-1 rounded-full bg-accent-danger px-1.5 text-[10px] font-bold text-white"
+            className="absolute -top-1 -right-1 rounded-full bg-accent-danger px-1.5 text-xs font-bold text-white"
           >
             {count > 99 ? "99+" : count}
           </span>
@@ -159,45 +165,73 @@ export function NotificationCenter({ onOpen }: { onOpen?: () => void }) {
           <div className="my-3 space-y-2 text-xs">
             <input
               type="search"
-              aria-label={i18n.language.startsWith("en") ? "Search notifications" : "Tìm thông báo"}
-              placeholder={i18n.language.startsWith("en") ? "Search message, lot..." : "Tìm nội dung thông báo..."}
+              aria-label={
+                i18n.language.startsWith("en")
+                  ? "Search notifications"
+                  : "Tìm thông báo"
+              }
+              placeholder={
+                i18n.language.startsWith("en")
+                  ? "Search message, lot..."
+                  : "Tìm nội dung thông báo..."
+              }
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
             />
             <div className="grid grid-cols-2 gap-2">
               <select
-                aria-label={i18n.language.startsWith("en") ? "Sort field" : "Sắp xếp theo"}
+                aria-label={
+                  i18n.language.startsWith("en") ? "Sort field" : "Sắp xếp theo"
+                }
                 value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as "createdAt" | "readAt")}
+                onChange={(e) =>
+                  setSortBy(e.target.value as "createdAt" | "readAt")
+                }
                 className="rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
               >
                 <option value="createdAt">
-                  {i18n.language.startsWith("en") ? "Created at" : "Thời gian tạo"}
+                  {i18n.language.startsWith("en")
+                    ? "Created at"
+                    : "Thời gian tạo"}
                 </option>
                 <option value="readAt">
                   {i18n.language.startsWith("en") ? "Read at" : "Thời gian đọc"}
                 </option>
               </select>
               <select
-                aria-label={i18n.language.startsWith("en") ? "Sort direction" : "Chiều sắp xếp"}
+                aria-label={
+                  i18n.language.startsWith("en")
+                    ? "Sort direction"
+                    : "Chiều sắp xếp"
+                }
                 value={sortDirection}
-                onChange={(e) => setSortDirection(e.target.value as "asc" | "desc")}
+                onChange={(e) =>
+                  setSortDirection(e.target.value as "asc" | "desc")
+                }
                 className="rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
               >
-                <option value="desc">{i18n.language.startsWith("en") ? "Newest" : "Mới nhất"}</option>
-                <option value="asc">{i18n.language.startsWith("en") ? "Oldest" : "Cũ nhất"}</option>
+                <option value="desc">
+                  {i18n.language.startsWith("en") ? "Newest" : "Mới nhất"}
+                </option>
+                <option value="asc">
+                  {i18n.language.startsWith("en") ? "Oldest" : "Cũ nhất"}
+                </option>
               </select>
             </div>
             {ownerOptions.length > 1 && (
               <select
-                aria-label={i18n.language.startsWith("en") ? "Owner" : "Chủ sở hữu"}
+                aria-label={
+                  i18n.language.startsWith("en") ? "Owner" : "Chủ sở hữu"
+                }
                 value={ownerIdFilter}
                 onChange={(e) => setOwnerIdFilter(e.target.value)}
                 className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
               >
                 <option value="">
-                  {i18n.language.startsWith("en") ? "All owners" : "Tất cả chủ sở hữu"}
+                  {i18n.language.startsWith("en")
+                    ? "All owners"
+                    : "Tất cả chủ sở hữu"}
                 </option>
                 {ownerOptions.map((o) => (
                   <option key={o.id} value={o.id}>
@@ -254,45 +288,52 @@ export function NotificationCenter({ onOpen }: { onOpen?: () => void }) {
                 <p className="my-2 break-words text-sm text-ink-primary">
                   {item.message}
                 </p>
-                {inRouter && item.lotId && (canIsolate || canTrace || canStock) && (
-                  <div className="mb-2 flex flex-wrap gap-2 text-xs">
-                    {canIsolate && (
-                      <Link
-                        to={`${millPaths.stockTransfer}?lotId=${encodeURIComponent(item.lotId)}${
-                          item.holdId ? `&holdId=${encodeURIComponent(item.holdId)}` : ""
-                        }`}
-                        onClick={() => setOpen(false)}
-                        className="font-semibold text-accent-danger hover:underline"
-                      >
-                        {i18n.language.startsWith("en")
-                          ? "Open isolation for affected lot →"
-                          : "Mở cách ly đúng lô →"}
-                      </Link>
-                    )}
-                    {canTrace && (
-                      <Link
-                        to={`${riskPaths.traceback}?lotId=${encodeURIComponent(item.lotId)}&direction=forward`}
-                        onClick={() => setOpen(false)}
-                        className="font-semibold text-accent-primary hover:underline"
-                      >
-                        {i18n.language.startsWith("en")
-                          ? "Inspect lot in traceback →"
-                          : "Mở lô trong truy vết →"}
-                      </Link>
-                    )}
-                    {!canIsolate && !canTrace && canStock && (
-                      <Link
-                        to={millPaths.lot.replace(":lotId", encodeURIComponent(item.lotId))}
-                        onClick={() => setOpen(false)}
-                        className="font-semibold text-accent-primary hover:underline"
-                      >
-                        {i18n.language.startsWith("en")
-                          ? "Open affected stock lot →"
-                          : "Mở lô tồn kho →"}
-                      </Link>
-                    )}
-                  </div>
-                )}
+                {inRouter &&
+                  item.lotId &&
+                  (canIsolate || canTrace || canStock) && (
+                    <div className="mb-2 flex flex-wrap gap-2 text-xs">
+                      {canIsolate && (
+                        <Link
+                          to={`${millPaths.stockTransfer}?lotId=${encodeURIComponent(item.lotId)}${
+                            item.holdId
+                              ? `&holdId=${encodeURIComponent(item.holdId)}`
+                              : ""
+                          }`}
+                          onClick={() => setOpen(false)}
+                          className="font-semibold text-accent-danger hover:underline"
+                        >
+                          {i18n.language.startsWith("en")
+                            ? "Open isolation for affected lot →"
+                            : "Mở cách ly đúng lô →"}
+                        </Link>
+                      )}
+                      {canTrace && (
+                        <Link
+                          to={`${riskPaths.traceback}?lotId=${encodeURIComponent(item.lotId)}&direction=forward`}
+                          onClick={() => setOpen(false)}
+                          className="font-semibold text-accent-primary hover:underline"
+                        >
+                          {i18n.language.startsWith("en")
+                            ? "Inspect lot in traceback →"
+                            : "Mở lô trong truy vết →"}
+                        </Link>
+                      )}
+                      {!canIsolate && !canTrace && canStock && (
+                        <Link
+                          to={millPaths.lot.replace(
+                            ":lotId",
+                            encodeURIComponent(item.lotId),
+                          )}
+                          onClick={() => setOpen(false)}
+                          className="font-semibold text-accent-primary hover:underline"
+                        >
+                          {i18n.language.startsWith("en")
+                            ? "Open affected stock lot →"
+                            : "Mở lô tồn kho →"}
+                        </Link>
+                      )}
+                    </div>
+                  )}
                 <time
                   className="text-xs text-ink-tertiary"
                   dateTime={item.createdAt}

@@ -1,6 +1,6 @@
 import { confirmAction } from "@/app/store/feedbackStore";
 import React, { useId, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { collectPages } from "@/api/query";
 import { ApiError } from "@/api/client";
 import { useAuthStore } from "@/app/store/authStore";
@@ -125,9 +125,21 @@ const MasterDataWorkspace: React.FC = () => {
   const items = list.data ?? [];
   const loading = list.isPending || list.isFetching;
   const error = actionError || list.error?.message;
+  const queryClient = useQueryClient();
+  const invalidateRelatedCatalogs = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["mrl-catalog"] }),
+      queryClient.invalidateQueries({ queryKey: ["export-assessment"] }),
+      queryClient.invalidateQueries({ queryKey: ["export-order-catalogs"] }),
+      queryClient.invalidateQueries({
+        queryKey: ["residue-profile-editor-catalogs"],
+      }),
+      queryClient.invalidateQueries({ queryKey: ["residue-profile-catalogs"] }),
+    ]);
+  };
   const loadData = async () => {
     setError(null);
-    await list.refetch();
+    await Promise.all([list.refetch(), invalidateRelatedCatalogs()]);
   };
 
   const handleOpenCreate = () => {
@@ -601,7 +613,7 @@ const MasterDataWorkspace: React.FC = () => {
                   <th className="py-3 px-4">
                     {t("catalogs.master.thStatus", "Trạng thái")}
                   </th>
-                  <th className="py-3 px-4 text-right">
+                  <th className="py-3 px-4 text-left">
                     {t("catalogs.master.thActions", "Thao tác")}
                   </th>
                 </tr>
@@ -630,7 +642,7 @@ const MasterDataWorkspace: React.FC = () => {
                         )}
                       />
                     </td>
-                    <td className="py-3 px-4 text-right space-x-1">
+                    <td className="py-3 px-4 text-left space-x-1">
                       <button
                         type="button"
                         onClick={() => void handleOpenEdit(item)}

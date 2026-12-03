@@ -138,7 +138,10 @@ export const LiveSimulatorSection: React.FC = () => {
             {text("Trải nghiệm thời gian thực", "Interactive Live Demo")}
           </span>
           <h2 className="font-sans text-3xl sm:text-4xl font-extrabold tracking-[-0.03em] text-ink-primary">
-            {text("Trình mô phỏng Sổ cái & Kiểm định MRL", "Custody Ledger & MRL Simulator")}
+            {text(
+              "Trình mô phỏng Sổ cái & Kiểm định MRL",
+              "Custody Ledger & MRL Simulator",
+            )}
           </h2>
           <p className="text-xs text-ink-secondary text-ink-tertiary">
             {text(
@@ -168,7 +171,10 @@ export const LiveSimulatorSection: React.FC = () => {
                 />
               )}
               <span className="relative z-10">
-                {text("1. Sổ cái Cân bằng Khối lượng", "1. Mass Balance Ledger")}
+                {text(
+                  "1. Sổ cái Cân bằng Khối lượng",
+                  "1. Mass Balance Ledger",
+                )}
               </span>
             </button>
 
@@ -189,7 +195,10 @@ export const LiveSimulatorSection: React.FC = () => {
                 />
               )}
               <span className="relative z-10">
-                {text("2. Đánh giá MRL & Biên An Toàn", "2. MRL Evaluation & Margin")}
+                {text(
+                  "2. Đánh giá MRL & Biên An Toàn",
+                  "2. MRL Evaluation & Margin",
+                )}
               </span>
             </button>
           </div>
@@ -226,7 +235,10 @@ export const LiveSimulatorSection: React.FC = () => {
                   label={
                     isSimBalanced
                       ? text("Sổ cái Chấp nhận", "Ledger Accepted")
-                      : text("Sổ cái Từ chối (MSG01)", "Ledger Rejected (MSG01)")
+                      : text(
+                          "Sổ cái Từ chối (MSG01)",
+                          "Ledger Rejected (MSG01)",
+                        )
                   }
                 />
               </div>
@@ -234,14 +246,17 @@ export const LiveSimulatorSection: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
                 <div>
                   <label className="text-xs font-semibold text-ink-secondary text-ink-tertiary block mb-2">
-                    {text("Đầu vào (Lúa tươi vào máy sấy)", "Input (Fresh paddy fed to dryer)")}
+                    {text(
+                      "Đầu vào (Lúa tươi vào máy sấy)",
+                      "Input (Fresh paddy fed to dryer)",
+                    )}
                   </label>
                   <div className="relative">
                     <input
                       type="number"
                       value={simInputKg}
                       onChange={(e) => setSimInputKg(Number(e.target.value))}
-                      className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-10 font-mono font-bold text-right text-xs text-ink-primary dark:bg-surface-raised"
+                      className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-10 font-mono font-bold text-left text-xs text-ink-primary dark:bg-surface-raised"
                     />
                     <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-tertiary">
                       kg
@@ -251,14 +266,17 @@ export const LiveSimulatorSection: React.FC = () => {
 
                 <div>
                   <label className="text-xs font-semibold text-ink-secondary text-ink-tertiary block mb-2">
-                    {text("Đầu ra (Thóc khô S1 thu được)", "Output (Dry paddy S1 produced)")}
+                    {text(
+                      "Đầu ra (Thóc khô S1 thu được)",
+                      "Output (Dry paddy S1 produced)",
+                    )}
                   </label>
                   <div className="relative">
                     <input
                       type="number"
                       value={simOutputKg}
                       onChange={(e) => setSimOutputKg(Number(e.target.value))}
-                      className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-10 font-mono font-bold text-right text-xs text-ink-primary dark:bg-surface-raised"
+                      className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-10 font-mono font-bold text-left text-xs text-ink-primary dark:bg-surface-raised"
                     />
                     <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-tertiary">
                       kg
@@ -275,7 +293,7 @@ export const LiveSimulatorSection: React.FC = () => {
                       type="number"
                       value={simLossKg}
                       onChange={(e) => setSimLossKg(Number(e.target.value))}
-                      className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-10 font-mono font-bold text-right text-xs text-ink-primary dark:bg-surface-raised"
+                      className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pr-10 font-mono font-bold text-left text-xs text-ink-primary dark:bg-surface-raised"
                     />
                     <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-ink-tertiary">
                       kg
@@ -323,7 +341,11 @@ export const LiveSimulatorSection: React.FC = () => {
                       <strong className="font-mono">
                         {simVariance.toLocaleString(text("vi-VN", "en-US"))} kg
                       </strong>{" "}
-                      · {text("Dung sai tối đa cho phép (0,5%):", "Max allowed tolerance (0.5%):")}{" "}
+                      ·{" "}
+                      {text(
+                        "Dung sai tối đa cho phép (0,5%):",
+                        "Max allowed tolerance (0.5%):",
+                      )}{" "}
                       <span className="font-mono font-bold">
                         {simAllowed.toLocaleString(text("vi-VN", "en-US"))} kg
                       </span>
@@ -341,7 +363,10 @@ export const LiveSimulatorSection: React.FC = () => {
                     }}
                     className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-white/10 border border-ink-tertiary/20 text-ink-primary shadow-xs hover:bg-black/[0.02]"
                   >
-                    {text("Mẫu chuẩn (0 kg lệch)", "Balanced preset (0 kg diff)")}
+                    {text(
+                      "Mẫu chuẩn (0 kg lệch)",
+                      "Balanced preset (0 kg diff)",
+                    )}
                   </button>
                   <button
                     type="button"
@@ -352,7 +377,10 @@ export const LiveSimulatorSection: React.FC = () => {
                     }}
                     className="px-3.5 py-1.5 rounded-full text-xs font-semibold bg-white dark:bg-white/10 border border-functional-hold-border/40 text-accent-danger shadow-xs hover:bg-accent-danger/10"
                   >
-                    {text("Mẫu lỗi gõ nhầm (+4.000 kg)", "Typo preset (+4,000 kg)")}
+                    {text(
+                      "Mẫu lỗi gõ nhầm (+4.000 kg)",
+                      "Typo preset (+4,000 kg)",
+                    )}
                   </button>
                 </div>
               </div>
@@ -395,14 +423,29 @@ export const LiveSimulatorSection: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                 <div>
                   <label className="text-xs font-semibold text-ink-secondary text-ink-tertiary block mb-2">
-                    {text("Thị trường đích xuất khẩu:", "Export destination market:")}
+                    {text(
+                      "Thị trường đích xuất khẩu:",
+                      "Export destination market:",
+                    )}
                   </label>
                   <div className="grid grid-cols-2 gap-2">
                     {[
-                      { id: "EU", label: text("Châu Âu (EU)", "European Union (EU)") },
-                      { id: "USA", label: text("Hoa Kỳ (USA)", "United States (USA)") },
-                      { id: "JAPAN", label: text("Nhật Bản (MHLW)", "Japan (MHLW)") },
-                      { id: "KOREA", label: text("Hàn Quốc (MFDS)", "South Korea (MFDS)") },
+                      {
+                        id: "EU",
+                        label: text("Châu Âu (EU)", "European Union (EU)"),
+                      },
+                      {
+                        id: "USA",
+                        label: text("Hoa Kỳ (USA)", "United States (USA)"),
+                      },
+                      {
+                        id: "JAPAN",
+                        label: text("Nhật Bản (MHLW)", "Japan (MHLW)"),
+                      },
+                      {
+                        id: "KOREA",
+                        label: text("Hàn Quốc (MFDS)", "South Korea (MFDS)"),
+                      },
                     ].map((m) => (
                       <button
                         key={m.id}
@@ -426,16 +469,34 @@ export const LiveSimulatorSection: React.FC = () => {
 
                 <div>
                   <label className="text-xs font-semibold text-ink-secondary text-ink-tertiary block mb-2">
-                    {text("Hoạt chất thuốc BVTV kiểm định:", "Evaluated pesticide substance:")}
+                    {text(
+                      "Hoạt chất thuốc BVTV kiểm định:",
+                      "Evaluated pesticide substance:",
+                    )}
                   </label>
                   <div className="space-y-2">
                     {[
                       {
                         id: "TCZ",
-                        name: text("Tricyclazole (Rủi ro cực cao tại EU)", "Tricyclazole (Strict EU LOQ risk)"),
+                        name: text(
+                          "Tricyclazole (Rủi ro cực cao tại EU)",
+                          "Tricyclazole (Strict EU LOQ risk)",
+                        ),
                       },
-                      { id: "IPT", name: text("Isoprothiolane (Trừ đạo ôn)", "Isoprothiolane (Blast control)") },
-                      { id: "HXC", name: text("Hexaconazole (Trừ nấm)", "Hexaconazole (Fungicide)") },
+                      {
+                        id: "IPT",
+                        name: text(
+                          "Isoprothiolane (Trừ đạo ôn)",
+                          "Isoprothiolane (Blast control)",
+                        ),
+                      },
+                      {
+                        id: "HXC",
+                        name: text(
+                          "Hexaconazole (Trừ nấm)",
+                          "Hexaconazole (Fungicide)",
+                        ),
+                      },
                     ].map((s) => (
                       <button
                         key={s.id}

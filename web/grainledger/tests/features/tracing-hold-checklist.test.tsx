@@ -38,6 +38,7 @@ import { classifyDocumentOrigin } from "@/features/export/model/packingList";
 import { ApprovedPlanExecutionPage } from "@/features/mill/pages/ApprovedPlanExecutionPage";
 import { StockTransferPage } from "@/features/mill/pages/StockTransferPage";
 import { PlaceHoldModal } from "@/features/risk/components/PlaceHoldModal";
+import { buildTraceFlowGraph } from "@/features/risk/model/traceFlow";
 import { ContainerTracePage } from "@/features/risk/pages/ContainerTracePage";
 import { HoldManagementPage } from "@/features/risk/pages/HoldManagementPage";
 import { TraceabilityPage } from "@/features/risk/pages/TraceabilityPage";
@@ -478,6 +479,25 @@ describe("Tracing & Container HOLD checklist", () => {
           outputProducedKg: "800",
         },
       ],
+      operations: [
+        {
+          id: "op-1",
+          kind: "BLENDING",
+          facilityId: "fac-1",
+          occurredAt: "2026-11-20T01:00:00Z",
+        },
+      ],
+      custodyEvents: [
+        {
+          id: "cust-1",
+          kind: "TRANSFER",
+          lotId: "11111111-1111-4111-8111-111111111111",
+          fromLocationId: "loc-1",
+          toLocationId: "loc-1",
+          quantityKg: "300",
+          occurredAt: "2026-11-20T02:00:00Z",
+        },
+      ],
       sources: [
         {
           lotId: "11111111-1111-4111-8111-111111111111",
@@ -501,12 +521,23 @@ describe("Tracing & Container HOLD checklist", () => {
     mount(<TraceabilityPage />, "/?lotId=11111111-1111-4111-8111-111111111111&direction=forward");
 
     await screen.findByText(/Trace ID: trace-uuid-999/);
+    expect(screen.getByText(/Chi tiết dòng truy vết dạng bảng/)).toBeTruthy();
     expect(screen.getByText(/900 \/ 500 kg/)).toBeTruthy();
+    expect(screen.getByText(/Sự kiện lưu ký & điều chuyển kho/)).toBeTruthy();
     expect(screen.getAllByText(/prop-1/).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("button", { name: /Sơ đồ dòng/ }));
     await screen.findByRole("img", { name: /Sơ đồ dòng truy vết/ });
     expect(screen.getByRole("button", { name: /Vừa khung/ })).toBeTruthy();
+    expect(screen.queryByText(/Chi tiết dòng truy vết dạng bảng/)).toBeNull();
+    expect(screen.queryByText(/Đóng góp nguồn theo từng lô/)).toBeNull();
+    expect(screen.queryByText(/Thông tin lô nguồn/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /Dạng bảng/ }));
+    expect(
+      await screen.findByText(/Chi tiết dòng truy vết dạng bảng/),
+    ).toBeTruthy();
+    expect(screen.getByText(/500 \/ 800 kg/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Xem chứng cứ nguồn/ }));
     await screen.findByText("SMP-1");
@@ -576,11 +607,19 @@ describe("Tracing & Container HOLD checklist", () => {
     await screen.findByText(/Trace ID: ct-trace-1/);
     expect(screen.getByText(/Tổng hợp đóng góp theo thửa ruộng/)).toBeTruthy();
     expect(screen.getByText("60%")).toBeTruthy();
+    expect(screen.getByText(/Danh sách lô tổ tiên lịch sử/)).toBeTruthy();
+    expect(screen.getByText(/Liên kết vật tư lịch sử giữa các lô/)).toBeTruthy();
     expect(screen.getAllByText(/Dòng lô hàng vào container/)).toHaveLength(1);
     fireEvent.click(screen.getByRole("tab", { name: /Sơ đồ dòng/ }));
     expect(screen.getAllByText(/Dòng lô hàng vào container/)).toHaveLength(1);
+    expect(screen.queryByText(/Tổng hợp đóng góp theo thửa ruộng/)).toBeNull();
+    expect(screen.queryByText(/Danh sách lô tổ tiên lịch sử/)).toBeNull();
+    expect(screen.queryByText(/Liên kết vật tư lịch sử giữa các lô/)).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: /Dạng bảng/ }));
     expect(screen.getAllByText(/Dòng lô hàng vào container/)).toHaveLength(1);
+    expect(screen.getByText(/Tổng hợp đóng góp theo thửa ruộng/)).toBeTruthy();
+    expect(screen.getByText(/Danh sách lô tổ tiên lịch sử/)).toBeTruthy();
+    expect(screen.getByText(/Liên kết vật tư lịch sử giữa các lô/)).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: /Sơ đồ dòng/ }));
     expect(screen.getAllByText(/Dòng lô hàng vào container/)).toHaveLength(1);
     expect(screen.getByRole("link", { name: /Mở truy vết ngược/ }).getAttribute("href")).toContain(
@@ -588,8 +627,6 @@ describe("Tracing & Container HOLD checklist", () => {
     );
     fireEvent.change(screen.getByLabelText("Lô đang xem"), { target: { value: "s2" } });
     expect(screen.getByRole("button", { name: /RAW-1 → 100 kg/ })).toBeTruthy();
-    expect(screen.getByText(/Danh sách lô tổ tiên lịch sử/)).toBeTruthy();
-    expect(screen.getByText(/Liên kết vật tư lịch sử giữa các lô/)).toBeTruthy();
     expect(getSetup).not.toHaveBeenCalled();
   });
 
@@ -1468,5 +1505,149 @@ describe("Tracing & Container HOLD checklist", () => {
     expect(
       screen.queryByLabelText(/Chọn lô trong chuỗi để xem\/lưu đánh giá dư lượng/),
     ).toBeNull();
+  });
+
+  it("keeps parallel drying/milling chains uncrossed and separates crossing edge labels without overlap", () => {
+    const parallel = buildTraceFlowGraph({
+      lots: [
+        { id: "raw-4", code: "RAW-20261130-000004", stage: "RAW_PADDY" },
+        { id: "raw-5", code: "RAW-20261130-000005", stage: "RAW_PADDY" },
+        { id: "raw-6", code: "RAW-20261130-000006", stage: "RAW_PADDY" },
+        { id: "dry-18", code: "DRY-20261201-000018", stage: "DRIED_PADDY" },
+        { id: "dry-19", code: "DRY-20261201-000019", stage: "DRIED_PADDY" },
+        { id: "dry-20", code: "DRY-20261201-000020", stage: "DRIED_PADDY" },
+        { id: "hdr-1", code: "HDR-20261201-000001", stage: "HEAD_RICE" },
+        { id: "hdr-2", code: "HDR-20261201-000002", stage: "HEAD_RICE" },
+        { id: "hdr-3", code: "HDR-20261201-000003", stage: "HEAD_RICE" },
+      ],
+      edges: [
+        // Deliberately reversed UUID order on operations so naive label/UUID sorting would cross
+        {
+          inputLotId: "raw-4",
+          outputLotId: "dry-19",
+          operationId: "536fac01-0000-4000-8000-000000000000",
+          relationType: "DRYING",
+          inputConsumedKg: "16000",
+          outputProducedKg: "12000",
+        },
+        {
+          inputLotId: "raw-5",
+          outputLotId: "dry-18",
+          operationId: "246bc531-0000-4000-8000-000000000000",
+          relationType: "DRYING",
+          inputConsumedKg: "16000",
+          outputProducedKg: "12000",
+        },
+        {
+          inputLotId: "raw-6",
+          outputLotId: "dry-20",
+          operationId: "6a0a4aad-0000-4000-8000-000000000000",
+          relationType: "DRYING",
+          inputConsumedKg: "12000",
+          outputProducedKg: "10000",
+        },
+        {
+          inputLotId: "dry-19",
+          outputLotId: "hdr-3",
+          operationId: "a9e99786-0000-4000-8000-000000000000",
+          relationType: "MILLING",
+          inputConsumedKg: "10000",
+          outputProducedKg: "8000",
+        },
+        {
+          inputLotId: "dry-18",
+          outputLotId: "hdr-2",
+          operationId: "6d577f07-0000-4000-8000-000000000000",
+          relationType: "MILLING",
+          inputConsumedKg: "10000",
+          outputProducedKg: "8000",
+        },
+        {
+          inputLotId: "dry-20",
+          outputLotId: "hdr-1",
+          operationId: "458f94f3-0000-4000-8000-000000000000",
+          relationType: "MILLING",
+          inputConsumedKg: "10000",
+          outputProducedKg: "8000",
+        },
+      ],
+    });
+
+    expect(parallel.status).toBe("ready");
+    if (parallel.status !== "ready") return;
+    const nodeById = new Map(parallel.nodes.map((n) => [n.id, n]));
+
+    // Every edge in the 3 independent chains must stay strictly non-crossing across adjacent ranks
+    for (let i = 0; i < parallel.edges.length; i++) {
+      for (let j = i + 1; j < parallel.edges.length; j++) {
+        const e1 = parallel.edges[i];
+        const e2 = parallel.edges[j];
+        const u1 = nodeById.get(e1.from)!;
+        const v1 = nodeById.get(e1.to)!;
+        const u2 = nodeById.get(e2.from)!;
+        const v2 = nodeById.get(e2.to)!;
+        if (u1.rank === u2.rank && v1.rank === v2.rank) {
+          expect((u1.y - u2.y) * (v1.y - v2.y)).toBeGreaterThanOrEqual(0);
+        }
+      }
+    }
+
+    // Even in a genuine K2,2 cross-blend where two edges must cross, label pills never overlap
+    const crossBlend = buildTraceFlowGraph({
+      lots: [
+        { id: "src-a", code: "SRC-A", stage: "HEAD_RICE" },
+        { id: "src-b", code: "SRC-B", stage: "HEAD_RICE" },
+        { id: "out-1", code: "BLD-1", stage: "BLENDED_RICE" },
+        { id: "out-2", code: "BLD-2", stage: "BLENDED_RICE" },
+      ],
+      edges: [
+        {
+          inputLotId: "src-a",
+          outputLotId: "out-1",
+          operationId: "op-blend-1",
+          relationType: "BLENDING",
+          inputConsumedKg: "10000",
+          outputProducedKg: "20000",
+        },
+        {
+          inputLotId: "src-b",
+          outputLotId: "out-1",
+          operationId: "op-blend-1",
+          relationType: "BLENDING",
+          inputConsumedKg: "10000",
+          outputProducedKg: "20000",
+        },
+        {
+          inputLotId: "src-a",
+          outputLotId: "out-2",
+          operationId: "op-blend-2",
+          relationType: "BLENDING",
+          inputConsumedKg: "16000",
+          outputProducedKg: "28000",
+        },
+        {
+          inputLotId: "src-b",
+          outputLotId: "out-2",
+          operationId: "op-blend-2",
+          relationType: "BLENDING",
+          inputConsumedKg: "12000",
+          outputProducedKg: "28000",
+        },
+      ],
+    });
+    expect(crossBlend.status).toBe("ready");
+    if (crossBlend.status !== "ready") return;
+    const labeled = crossBlend.edges.filter((e) => e.label);
+    for (let i = 0; i < labeled.length; i++) {
+      for (let j = i + 1; j < labeled.length; j++) {
+        const a = labeled[i];
+        const b = labeled[j];
+        const wa = a.labelWidth ?? 56;
+        const wb = b.labelWidth ?? 56;
+        const overlapX = Math.abs(a.labelX - b.labelX) < (wa + wb) / 2;
+        const overlapY = Math.abs(a.labelY - b.labelY) < 18;
+        expect(overlapX && overlapY).toBe(false);
+      }
+    }
   });
 });

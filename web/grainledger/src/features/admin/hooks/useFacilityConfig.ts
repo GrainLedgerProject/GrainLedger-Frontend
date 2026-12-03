@@ -1,6 +1,7 @@
 import { ledgerEndpoints } from "@/api/ledger";
 import { useAuthStore } from "@/app/store/authStore";
 import { confirmAction, toast } from "@/app/store/feedbackStore";
+import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { useQuery } from "@tanstack/react-query";
 import React, { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -10,6 +11,7 @@ const emptySetup = { facilities: [], locations: [], equipment: [], policies: [] 
 
 export function useFacilityConfig() {
   const { t } = useTranslation();
+  const text = useWorkflowText();
   const canConfigure = useAuthStore(
     (s) => s.user?.permissions.includes("platform.configure") ?? false,
   );
@@ -83,13 +85,17 @@ export function useFacilityConfig() {
     const totalFacilities = facilities.length;
     const totalLocations = locations.length;
     const storeCount = locations.filter((l) => l.kind === "STORE").length;
+    const siloCount = locations.filter((l) => l.kind === "SILO").length;
+    const compartmentCount = locations.filter(
+      (l) => l.kind === "COMPARTMENT",
+    ).length;
     const isolationCount = locations.filter(
       (l) => l.kind === "ISOLATION",
     ).length;
     const clearedLocations = locations.filter((l) => l.cleared).length;
     const totalEquipment = equipment.length;
-    const activeEquipment = equipment.filter(
-      (e) => e.canRetire !== false,
+    const inUseEquipmentCount = equipment.filter(
+      (e) => e.canDelete === false && e.canRetire === false,
     ).length;
     const clearanceRate =
       totalLocations > 0
@@ -100,11 +106,13 @@ export function useFacilityConfig() {
       totalFacilities,
       totalLocations,
       storeCount,
+      siloCount,
+      compartmentCount,
       isolationCount,
       clearedLocations,
       clearanceRate,
       totalEquipment,
-      activeEquipment,
+      inUseEquipmentCount,
     };
   }, [facilities, locations, equipment]);
 
@@ -173,7 +181,7 @@ export function useFacilityConfig() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formName.trim()) {
-      setModalError("Vui lòng nhập tên.");
+      setModalError(text("Vui lòng nhập tên.", "Please enter a name."));
       return;
     }
 
@@ -195,17 +203,17 @@ export function useFacilityConfig() {
             name: trimmedName,
             version: editingVersion,
           });
-          toast.success(`Đã cập nhật nhà máy "${formName}" thành công.`);
+          toast.success(text(`Đã cập nhật nhà máy "${formName}" thành công.`, `Updated facility "${formName}".`));
         } else {
           await ledgerEndpoints.createFacility({
             id: createId,
             name: trimmedName,
           });
-          toast.success(`Đã thêm nhà máy "${formName}" thành công.`);
+          toast.success(text(`Đã thêm nhà máy "${formName}" thành công.`, `Created facility "${formName}".`));
         }
       } else if (modalType === "LOCATION") {
         if (!formFacilityId) {
-          setModalError("Vui lòng chọn cơ sở nhà máy trực thuộc.");
+          setModalError(text("Vui lòng chọn cơ sở nhà máy trực thuộc.", "Please select a facility."));
           return;
         }
         if (isEdit && editingId) {
@@ -216,7 +224,7 @@ export function useFacilityConfig() {
             version: editingVersion,
             mixedBulk: formMixedBulk,
           });
-          toast.success(`Đã cập nhật vị trí "${formName}" thành công.`);
+          toast.success(text(`Đã cập nhật vị trí "${formName}" thành công.`, `Updated location "${formName}".`));
         } else {
           await ledgerEndpoints.createLocation({
             id: createId,
@@ -225,12 +233,12 @@ export function useFacilityConfig() {
             kind: formKind,
             mixedBulk: formMixedBulk,
           });
-          toast.success(`Đã tạo vị trí lưu trữ "${formName}" thành công.`);
+          toast.success(text(`Đã tạo vị trí lưu trữ "${formName}" thành công.`, `Created location "${formName}".`));
         }
       } else {
         // EQUIPMENT
         if (!formFacilityId) {
-          setModalError("Vui lòng chọn cơ sở nhà máy trực thuộc.");
+          setModalError(text("Vui lòng chọn cơ sở nhà máy trực thuộc.", "Please select a facility."));
           return;
         }
         if (isEdit && editingId) {
@@ -239,14 +247,14 @@ export function useFacilityConfig() {
             name: trimmedName,
             version: editingVersion,
           });
-          toast.success(`Đã cập nhật thiết bị "${formName}" thành công.`);
+          toast.success(text(`Đã cập nhật thiết bị "${formName}" thành công.`, `Updated equipment "${formName}".`));
         } else {
           await ledgerEndpoints.createEquipment({
             id: createId,
             facilityId: formFacilityId,
             name: trimmedName,
           });
-          toast.success(`Đã thêm thiết bị "${formName}" thành công.`);
+          toast.success(text(`Đã thêm thiết bị "${formName}" thành công.`, `Created equipment "${formName}".`));
         }
       }
 
@@ -255,7 +263,7 @@ export function useFacilityConfig() {
       await loadData();
     } catch (err: unknown) {
       setModalError(
-        err instanceof Error ? err.message : "Thao tác không thành công.",
+        err instanceof Error ? err.message : text("Thao tác không thành công.", "Operation failed."),
       );
     } finally {
       setSubmitting(false);
@@ -265,82 +273,94 @@ export function useFacilityConfig() {
   // Delete Handlers
   const handleDeleteFacility = async (fac: FacilityDto) => {
     const confirmed = await confirmAction({
-      title: "Xóa Nhà máy",
-      description: `Bạn có chắc chắn muốn xóa cơ sở "${fac.name}"? Chỉ có thể xóa khi nhà máy chưa phát sinh giao dịch tồn kho liên kết.`,
-      confirmLabel: "Xóa cơ sở",
+      title: text("Xóa Nhà máy", "Delete Facility"),
+      description: text(
+        `Bạn có chắc chắn muốn xóa cơ sở "${fac.name}"? Chỉ có thể xóa khi nhà máy chưa phát sinh giao dịch tồn kho liên kết.`,
+        `Delete facility "${fac.name}"? Only possible if it has no associated ledger inventory transactions.`,
+      ),
+      confirmLabel: text("Xóa cơ sở", "Delete facility"),
       variant: "danger",
     });
     if (!confirmed) return;
 
     try {
       await ledgerEndpoints.deleteFacility(fac.id, { version: fac.version });
-      toast.success(`Đã xóa nhà máy "${fac.name}".`);
+      toast.success(text(`Đã xóa nhà máy "${fac.name}".`, `Deleted facility "${fac.name}".`));
       await loadData();
     } catch (err: unknown) {
       toast.error(
-        err instanceof Error ? err.message : "Không thể xóa cơ sở nhà máy.",
+        err instanceof Error ? err.message : text("Không thể xóa cơ sở nhà máy.", "Could not delete facility."),
       );
     }
   };
 
   const handleDeleteLocation = async (loc: LocationDto) => {
     const confirmed = await confirmAction({
-      title: "Xóa Vị trí Lưu trữ",
-      description: `Bạn có chắc chắn muốn xóa vị trí "${loc.name}"? Chỉ có thể xóa khi vị trí không còn tồn kho và chưa có bút toán tham chiếu.`,
-      confirmLabel: "Xóa vị trí",
+      title: text("Xóa Vị trí Lưu trữ", "Delete Location"),
+      description: text(
+        `Bạn có chắc chắn muốn xóa vị trí "${loc.name}"? Chỉ có thể xóa khi vị trí không còn tồn kho và chưa có bút toán tham chiếu.`,
+        `Delete location "${loc.name}"? Only possible when empty and unreferenced.`,
+      ),
+      confirmLabel: text("Xóa vị trí", "Delete location"),
       variant: "danger",
     });
     if (!confirmed) return;
 
     try {
       await ledgerEndpoints.deleteLocation(loc.id, { version: loc.version });
-      toast.success(`Đã xóa vị trí "${loc.name}".`);
+      toast.success(text(`Đã xóa vị trí "${loc.name}".`, `Deleted location "${loc.name}".`));
       await loadData();
     } catch (err: unknown) {
       toast.error(
-        err instanceof Error ? err.message : "Không thể xóa vị trí lưu trữ.",
+        err instanceof Error ? err.message : text("Không thể xóa vị trí lưu trữ.", "Could not delete location."),
       );
     }
   };
 
   const handleDeleteEquipment = async (eq: EquipmentDto) => {
     const confirmed = await confirmAction({
-      title: "Xóa Thiết bị",
-      description: `Bạn có chắc chắn muốn xóa thiết bị "${eq.name}" khỏi danh mục vận hành?`,
-      confirmLabel: "Xóa thiết bị",
+      title: text("Xóa Thiết bị", "Delete Equipment"),
+      description: text(
+        `Bạn có chắc chắn muốn xóa thiết bị "${eq.name}" khỏi danh mục vận hành?`,
+        `Delete equipment "${eq.name}"?`,
+      ),
+      confirmLabel: text("Xóa thiết bị", "Delete equipment"),
       variant: "danger",
     });
     if (!confirmed) return;
 
     try {
       await ledgerEndpoints.deleteEquipment(eq.id, { version: eq.version });
-      toast.success(`Đã xóa thiết bị "${eq.name}".`);
+      toast.success(text(`Đã xóa thiết bị "${eq.name}".`, `Deleted equipment "${eq.name}".`));
       await loadData();
     } catch (err: unknown) {
       toast.error(
-        err instanceof Error ? err.message : "Không thể xóa thiết bị.",
+        err instanceof Error ? err.message : text("Không thể xóa thiết bị.", "Could not delete equipment."),
       );
     }
   };
 
   const handleRetireEquipment = async (eq: EquipmentDto) => {
     const confirmed = await confirmAction({
-      title: "Ngừng vận hành Thiết bị",
-      description: `Xác nhận ngừng vận hành thiết bị "${eq.name}"? Thiết bị sẽ chuyển sang trạng thái đã ngưng hoạt động (Retired).`,
-      confirmLabel: "Ngừng vận hành",
+      title: text("Ngừng vận hành Thiết bị", "Retire Equipment"),
+      description: text(
+        `Xác nhận ngừng vận hành thiết bị "${eq.name}"? Thiết bị sẽ chuyển sang trạng thái đã ngưng hoạt động (Retired).`,
+        `Confirm retiring equipment "${eq.name}"? It will no longer be selectable for new operations.`,
+      ),
+      confirmLabel: text("Ngừng vận hành", "Retire"),
       variant: "warning",
     });
     if (!confirmed) return;
 
     try {
       await ledgerEndpoints.retireEquipment(eq.id, { version: eq.version });
-      toast.success(`Đã ngừng vận hành thiết bị "${eq.name}".`);
+      toast.success(text(`Đã ngừng vận hành thiết bị "${eq.name}".`, `Retired equipment "${eq.name}".`));
       await loadData();
     } catch (err: unknown) {
       toast.error(
         err instanceof Error
           ? err.message
-          : "Không thể ngừng vận hành thiết bị.",
+          : text("Không thể ngừng vận hành thiết bị.", "Could not retire equipment."),
       );
     }
   };
@@ -349,7 +369,10 @@ export function useFacilityConfig() {
   const handleOpenClearance = (loc: LocationDto) => {
     setClearanceTarget(loc);
     setClearanceReason(
-      "Đã xuất hết lô hàng và hoàn tất quét hút bụi sạch mặt bằng Silo.",
+      text(
+        "Đã xuất hết lô hàng và hoàn tất quét hút bụi sạch mặt bằng Silo.",
+        "Completed full discharge and location cleaning.",
+      ),
     );
     setClearanceEvidenceId("");
     setClearanceError("");
@@ -363,11 +386,21 @@ export function useFacilityConfig() {
     const uuidPattern =
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (!trimmedReason || !trimmedEvidenceId) {
-      setClearanceError("Nhập lý do và mã biên bản nghiệm thu vệ sinh.");
+      setClearanceError(
+        text(
+          "Nhập lý do và mã biên bản nghiệm thu vệ sinh.",
+          "Enter clearance reason and inspection evidence ID.",
+        ),
+      );
       return;
     }
     if (!uuidPattern.test(trimmedEvidenceId)) {
-      setClearanceError("Mã bằng chứng nghiệm thu (Evidence ID) phải là UUID hợp lệ.");
+      setClearanceError(
+        text(
+          "Mã bằng chứng nghiệm thu (Evidence ID) phải là UUID hợp lệ.",
+          "Evidence ID must be a valid UUID.",
+        ),
+      );
       return;
     }
 
@@ -379,7 +412,10 @@ export function useFacilityConfig() {
         reason: trimmedReason,
       });
       toast.success(
-        `Đã xác nhận vệ sinh & giải phóng mặt bằng cho "${clearanceTarget.name}" thành công.`,
+        text(
+          `Đã xác nhận vệ sinh & giải phóng mặt bằng cho "${clearanceTarget.name}" thành công.`,
+          `Confirmed clearance for "${clearanceTarget.name}".`,
+        ),
       );
       setClearanceTarget(null);
       await loadData();
@@ -387,7 +423,7 @@ export function useFacilityConfig() {
       setClearanceError(
         err instanceof Error
           ? err.message
-          : "Không thể thực hiện giải phóng mặt bằng.",
+          : text("Không thể thực hiện giải phóng mặt bằng.", "Could not confirm location clearance."),
       );
     } finally {
       setSubmittingClearance(false);
@@ -396,7 +432,7 @@ export function useFacilityConfig() {
 
   const handleCopyId = (id: string, label: string) => {
     void navigator.clipboard.writeText(id);
-    toast.info(`Đã sao chép mã ${label}: ${id}`);
+    toast.info(text(`Đã sao chép mã ${label}: ${id}`, `Copied ${label} ID: ${id}`));
   };
   return {
     overview: {

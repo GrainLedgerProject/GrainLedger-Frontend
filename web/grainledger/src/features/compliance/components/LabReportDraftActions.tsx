@@ -202,13 +202,12 @@ export function LabReportConfirmation({
                 {t("workflows.lab.section", { number: index + 1 })}
               </legend>
               <div className="grid gap-3 sm:grid-cols-2">
-                <label
-                  htmlFor={`${section.id}-sample`}
-                  className={labelClass}
-                >
+                <div className={labelClass}>
                   <span>
-                    {t("workflows.lab.sampleId")}{" "}
-                    <span className="text-accent-danger">*</span>
+                    <label htmlFor={`${section.id}-sample`}>
+                      {t("workflows.lab.sampleId")}
+                    </label>{" "}
+                    <span aria-hidden="true" className="text-accent-danger">*</span>
                   </span>
                   <select
                     name={`${section.id}-sample`}
@@ -223,14 +222,13 @@ export function LabReportConfirmation({
                       </option>
                     ))}
                   </select>
-                </label>
-                <label
-                  htmlFor={`${section.id}-basis`}
-                  className={labelClass}
-                >
+                </div>
+                <div className={labelClass}>
                   <span>
-                    {t("workflows.lab.identityBasis")}{" "}
-                    <span className="text-accent-danger">*</span>
+                    <label htmlFor={`${section.id}-basis`}>
+                      {t("workflows.lab.identityBasis")}
+                    </label>{" "}
+                    <span aria-hidden="true" className="text-accent-danger">*</span>
                   </span>
                   <select
                     id={`${section.id}-basis`}
@@ -254,7 +252,7 @@ export function LabReportConfirmation({
                       {t("workflows.lab.laboratorySampleReference")}
                     </option>
                   </select>
-                </label>
+                </div>
                 {basis[section.id] === "LAB_REFERENCE" && (
                   <label
                     htmlFor={`${section.id}-evidence`}

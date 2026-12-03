@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Decimal from "decimal.js";
 import { Plus, ShieldCheck, Truck } from "@phosphor-icons/react";
@@ -28,6 +28,11 @@ export function AllocateContainerModal({
   const cache = useQueryClient();
   const id = useId();
   const [mass, setMass] = useState("");
+  const massInputRef = useRef<HTMLInputElement>(null);
+  const updateMass = (nextValue: string) => {
+    setMass(nextValue);
+    massInputRef.current?.setCustomValidity("");
+  };
 
   const detail = useQuery({
     queryKey: ["export-order-detail", orderId],
@@ -81,26 +86,29 @@ export function AllocateContainerModal({
 
   function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!order || !etag || !e.currentTarget.reportValidity()) return;
-
     const input = e.currentTarget.elements.namedItem(
       "targetMass",
-    ) as HTMLInputElement;
-    try {
-      const d = new Decimal(mass);
-      const valid = d.gt(0) && d.lte(order.remainingMassKg);
-      input.setCustomValidity(
-        valid
-          ? ""
-          : text(
-              "Nhập khối lượng dương không vượt phần còn phân bổ.",
-              "Enter a positive mass within the unallocated amount.",
-            ),
-      );
-    } catch {
-      input.setCustomValidity(
-        text("Khối lượng không hợp lệ.", "Invalid mass value."),
-      );
+    ) as HTMLInputElement | null;
+    input?.setCustomValidity("");
+    if (!order || !etag || !e.currentTarget.reportValidity()) return;
+
+    if (input) {
+      try {
+        const d = new Decimal(mass);
+        const valid = d.gt(0) && d.lte(order.remainingMassKg);
+        input.setCustomValidity(
+          valid
+            ? ""
+            : text(
+                "Nhập khối lượng dương không vượt phần còn phân bổ.",
+                "Enter a positive mass within the unallocated amount.",
+              ),
+        );
+      } catch {
+        input.setCustomValidity(
+          text("Khối lượng không hợp lệ.", "Invalid mass value."),
+        );
+      }
     }
 
     if (e.currentTarget.reportValidity()) {
@@ -177,7 +185,7 @@ export function AllocateContainerModal({
                     {massLabel(order.requiredMassKg, locale)} kg
                   </span>
                 </div>
-                <div className="text-right">
+                <div className="text-left">
                   <span className="text-ink-tertiary">
                     {text("Còn lại", "Remaining")}:
                   </span>{" "}
@@ -233,6 +241,7 @@ export function AllocateContainerModal({
                       )}
                     </label>
                     <input
+                      ref={massInputRef}
                       id={id}
                       name="targetMass"
                       required
@@ -240,10 +249,7 @@ export function AllocateContainerModal({
                       pattern="[0-9]+([.][0-9]{1,6})?"
                       value={mass}
                       placeholder={text("VD: 25000", "e.g. 25000")}
-                      onChange={(e) => {
-                        setMass(e.target.value);
-                        e.target.setCustomValidity("");
-                      }}
+                      onChange={(e) => updateMass(e.target.value)}
                       className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary dark:bg-surface-raised"
                     />
                   </div>
@@ -261,7 +267,7 @@ export function AllocateContainerModal({
                         <button
                           type="button"
                           className="rounded-lg border border-ink-tertiary/20 bg-surface-base px-2.5 py-1 font-mono text-xs font-medium text-ink-primary transition-colors hover:bg-surface-raised"
-                          onClick={() => setMass("25000")}
+                          onClick={() => updateMass("25000")}
                         >
                           25,000 kg (20ft)
                         </button>
@@ -270,7 +276,7 @@ export function AllocateContainerModal({
                         <button
                           type="button"
                           className="rounded-lg border border-ink-tertiary/20 bg-surface-base px-2.5 py-1 font-mono text-xs font-medium text-ink-primary transition-colors hover:bg-surface-raised"
-                          onClick={() => setMass("28000")}
+                          onClick={() => updateMass("28000")}
                         >
                           28,000 kg (40ft)
                         </button>
@@ -279,7 +285,7 @@ export function AllocateContainerModal({
                         <button
                           type="button"
                           className="rounded-lg border border-accent-primary/30 bg-accent-primary/10 px-2.5 py-1 font-mono text-xs font-medium text-accent-primary transition-colors hover:bg-accent-primary/20"
-                          onClick={() => setMass(order.remainingMassKg)}
+                          onClick={() => updateMass(order.remainingMassKg)}
                         >
                           {text("Toàn bộ còn lại", "All remaining")} (
                           {massLabel(order.remainingMassKg, locale)} kg)
@@ -305,7 +311,7 @@ export function AllocateContainerModal({
                   )}
 
                   {/* Quality specs note */}
-                  {order.limits.length > 0 && (
+                  {(order.limits?.length ?? 0) > 0 && (
                     <div className="border-t border-ink-tertiary/15 pt-3">
                       <p className="flex items-center gap-1.5 text-[11px] font-medium text-ink-secondary">
                         <ShieldCheck
@@ -316,7 +322,8 @@ export function AllocateContainerModal({
                           "Chỉ tiêu áp dụng cho container này",
                           "Quality specs applied to this container",
                         )}
-                        : {order.limits.length} {text("chỉ tiêu", "limits")} (v
+                        : {order.limits?.length ?? 0}{" "}
+                        {text("chỉ tiêu", "limits")} (v
                         {order.specificationVersion})
                       </p>
                     </div>

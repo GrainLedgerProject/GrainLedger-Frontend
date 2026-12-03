@@ -9,6 +9,7 @@ import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { useContainerCommand } from "../hooks/useContainerCommand";
 import { ContainerCommandFeedback } from "./ContainerCommandFeedback";
 import { Factory, PaperPlaneTilt } from "@phosphor-icons/react";
+import { productionStateLabel } from "../model/blendCodeLabels";
 
 export function ContainerProductionPanel({
   container: c,
@@ -79,8 +80,8 @@ export function ContainerProductionPanel({
               <span>
                 {text("Trạng thái sản xuất", "Production state")}:
               </span>
-              <span className="font-mono font-bold text-accent-primary">
-                {production.data.state}
+              <span className="font-semibold text-accent-primary">
+                {productionStateLabel(production.data.state, text)}
               </span>
               {production.data.outputCode && (
                 <span className="font-mono text-ink-secondary">

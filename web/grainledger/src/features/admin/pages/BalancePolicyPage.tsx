@@ -260,7 +260,9 @@ function loadStoredYieldRules(storageKey: string): PublishedYieldRule[] {
 export function BalancePolicyPage() {
   const text = useWorkflowText();
   const user = useAuthStore((s) => s.user);
-  const canConfigure = Boolean(user?.permissions.includes("platform.configure"));
+  const canConfigure = Boolean(
+    user?.permissions.includes("platform.configure"),
+  );
   const canPublishYield = Boolean(
     user?.permissions.includes("blend.yield-policy.manage"),
   );
@@ -434,12 +436,12 @@ export function BalancePolicyPage() {
           className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
         >
           <WarningCircle
-            size={18}
+            size={20}
             weight="fill"
             className="mt-0.5 shrink-0"
             aria-hidden="true"
           />
-          <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+          <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
             <Feedback error={loadError} />
           </div>
         </div>
@@ -523,7 +525,11 @@ export function BalancePolicyPage() {
             onSearchChange={setSearchQuery}
           />
 
-          {(mode === "yield" ? canPublishYield : Boolean(canConfigure && organizations.data)) ? (
+          {(
+            mode === "yield"
+              ? canPublishYield
+              : Boolean(canConfigure && organizations.data)
+          ) ? (
             <PolicyEditor
               key={mode}
               mode={mode}
@@ -549,7 +555,9 @@ export function BalancePolicyPage() {
               }}
               defaultReviewer={user?.displayName ?? ""}
               defaultOwnerId={
-                mode === "yield" && !canConfigure ? (user?.organizationId ?? "") : ""
+                mode === "yield" && !canConfigure
+                  ? (user?.organizationId ?? "")
+                  : ""
               }
               owners={
                 canConfigure && organizations.data
@@ -1521,9 +1529,7 @@ function PolicyEditor({
 
                   <div className="grid gap-3 sm:grid-cols-3">
                     <label>
-                      <span>
-                        {text("Người thẩm định", "Reviewed by")} *
-                      </span>
+                      <span>{text("Người thẩm định", "Reviewed by")} *</span>
                       <input
                         name="reviewedBy"
                         required
@@ -1532,7 +1538,10 @@ function PolicyEditor({
                     </label>
                     <label>
                       <span>
-                        {text("Cơ quan / Bộ phận thẩm định", "Review authority")}{" "}
+                        {text(
+                          "Cơ quan / Bộ phận thẩm định",
+                          "Review authority",
+                        )}{" "}
                         *
                       </span>
                       <input
@@ -1548,11 +1557,7 @@ function PolicyEditor({
                       <span>
                         {text("Thời điểm thẩm định", "Reviewed at")} *
                       </span>
-                      <input
-                        type="datetime-local"
-                        name="reviewedAt"
-                        required
-                      />
+                      <input type="datetime-local" name="reviewedAt" required />
                     </label>
                   </div>
                 </div>
@@ -1566,7 +1571,10 @@ function PolicyEditor({
                 {mode === "yield" && (
                   <label>
                     <span>
-                      {text("Hiệu lực đến (tùy chọn)", "Effective to (optional)")}
+                      {text(
+                        "Hiệu lực đến (tùy chọn)",
+                        "Effective to (optional)",
+                      )}
                     </span>
                     <input type="datetime-local" name="effectiveTo" />
                   </label>
@@ -1623,7 +1631,7 @@ function PolicyEditor({
                 className="mt-0.5 shrink-0"
                 aria-hidden="true"
               />
-              <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
+              <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
                 <Feedback error={save.error} />
               </div>
             </div>

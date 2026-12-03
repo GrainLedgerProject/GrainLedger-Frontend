@@ -23,9 +23,11 @@ import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { useAuthStore } from "@/app/store/authStore";
 import { containerPath, exportPaths } from "../paths";
 import { massLabel } from "../model/exportPresentation";
+import { assessmentStatusLabel } from "../model/blendCodeLabels";
 import {
   classifyDocumentOrigin,
   displayDocumentReason,
+  formatContainerDocumentType,
   originBadgeProps,
 } from "../model/packingList";
 import { saveExportFile } from "../model/saveExportFile";
@@ -36,14 +38,6 @@ import {
   ExportIconField,
   ExportSearch,
 } from "./ExportWorkspaceUI";
-
-const documentTypes: Record<string, [string, string]> = {
-  PACKING_LIST: ["Phiếu đóng gói", "Packing list"],
-  BILL_OF_LADING: ["Vận đơn", "Bill of lading"],
-  CERTIFICATE_OF_ANALYSIS: ["Chứng nhận phân tích", "Certificate of analysis"],
-  CERTIFICATE_OF_ORIGIN: ["Chứng nhận xuất xứ", "Certificate of origin"],
-  PHYTOSANITARY: ["Chứng nhận kiểm dịch thực vật", "Phytosanitary certificate"],
-};
 
 export function ExportDossiersWorkspace({
   containers,
@@ -230,8 +224,7 @@ function DossierPreview({ container }: { container: ExportContainerDto }) {
       user?.role === "CUSTOMER_EXPORT_OFFICER" &&
       user.permissions.includes("containers.write"),
   );
-  const typeLabel = (value: string) =>
-    documentTypes[value] ? text(...documentTypes[value]) : value;
+  const typeLabel = (value: string) => formatContainerDocumentType(value, text);
   const id = useId();
   const [allVersions, setAllVersions] = useState(false);
   const [type, setType] = useState("ALL");
@@ -349,7 +342,10 @@ function DossierPreview({ container }: { container: ExportContainerDto }) {
                       d.assessment && !d.redacted
                         ? d.assessment.assessmentStatus === "PASS"
                           ? text("Đạt khi đóng niêm", "Passed at closure")
-                          : d.assessment.assessmentStatus
+                          : assessmentStatusLabel(
+                              d.assessment.assessmentStatus,
+                              text,
+                            )
                         : text("Ẩn theo phạm vi quyền", "Redacted")
                     }
                   />
