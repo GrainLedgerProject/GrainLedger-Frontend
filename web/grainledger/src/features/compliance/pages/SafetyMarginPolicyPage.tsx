@@ -19,13 +19,23 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { ApiError } from "@/api/client";
-import { catalogsEndpoints, type CatalogEntryDto, type QualityAttributeDto } from "@/api/catalogs";
+import {
+  catalogsEndpoints,
+  type CatalogEntryDto,
+  type QualityAttributeDto,
+} from "@/api/catalogs";
 import { ledgerEndpoints, type SetupApiResponse } from "@/api/ledger";
-import { planningEndpoints, type PublishedQualityPropagationRule } from "@/api/planning";
+import {
+  planningEndpoints,
+  type PublishedQualityPropagationRule,
+} from "@/api/planning";
 import { collectPages, type ApiPage } from "@/api/query";
 import { useAuthStore } from "@/app/store/authStore";
 import { exportPaths } from "@/features/export/paths";
-import { CorrectionEvidence, CorrectionEvidenceDownload } from "@/features/mill/components/CorrectionEvidence";
+import {
+  CorrectionEvidence,
+  CorrectionEvidenceDownload,
+} from "@/features/mill/components/CorrectionEvidence";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Feedback } from "@/shared/ui/Workflow";
@@ -33,7 +43,12 @@ import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { compliancePaths } from "../paths";
 
 const key = ["export-assessment"];
-const finishedStages = new Set(["HEAD_RICE", "BROKEN_RICE", "BLENDED_RICE", "BAGGED_RICE"]);
+const finishedStages = new Set([
+  "HEAD_RICE",
+  "BROKEN_RICE",
+  "BLENDED_RICE",
+  "BAGGED_RICE",
+]);
 const decimalPattern = "[0-9]+([.][0-9]{1,12})?";
 
 const evidenceWrapperClass =
@@ -43,8 +58,12 @@ export function SafetyMarginPolicyPage() {
   const text = useWorkflowText();
   const client = useQueryClient();
   const user = useAuthStore((s) => s.user);
-  const canPublish = Boolean(user?.permissions.includes("blend.assessment-policy.manage"));
-  const canObserve = Boolean(user?.permissions.includes("blend.quality-evidence.manage"));
+  const canPublish = Boolean(
+    user?.permissions.includes("blend.assessment-policy.manage"),
+  );
+  const canObserve = Boolean(
+    user?.permissions.includes("blend.quality-evidence.manage"),
+  );
   const catalogs = useQuery({
     queryKey: [...key, "catalogs"],
     enabled: Boolean(canPublish || canObserve),
@@ -60,7 +79,6 @@ export function SafetyMarginPolicyPage() {
   });
 
   const hasAccess = canPublish || canObserve;
-
   return (
     <div className="space-y-6 pb-8">
       <header className="flex flex-col gap-4 border-b border-ink-tertiary/15 pb-4 sm:flex-row sm:items-center sm:justify-between">
@@ -69,12 +87,18 @@ export function SafetyMarginPolicyPage() {
             data-ui-detail="secondary"
             className="text-xs font-semibold uppercase tracking-wider text-accent-primary"
           >
-            {text("CHÍNH SÁCH TUÂN THỦ & CHẤT LƯỢNG XUẤT KHẨU", "EXPORT COMPLIANCE & QUALITY POLICY")}
+            {text(
+              "CHÍNH SÁCH TUÂN THỦ & CHẤT LƯỢNG XUẤT KHẨU",
+              "EXPORT COMPLIANCE & QUALITY POLICY",
+            )}
           </span>
           <h1 className="mt-1 font-display text-2xl font-bold text-ink-primary">
             {text("Thiết lập đánh giá xuất khẩu", "Export assessment setup")}
           </h1>
-          <p data-ui-detail="secondary" className="mt-0.5 text-xs text-ink-secondary">
+          <p
+            data-ui-detail="secondary"
+            className="mt-0.5 text-xs text-ink-secondary"
+          >
             {text(
               "Công bố chính sách biên an toàn theo thị trường/mặt hàng và xác nhận kết quả đo chất lượng lô thành phẩm dùng cho lập phương án phối trộn.",
               "Publish market/commodity safety margin policies and confirm finished-lot quality observations used by blend planning.",
@@ -83,13 +107,15 @@ export function SafetyMarginPolicyPage() {
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
-          <Link
-            to={exportPaths.plans}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-ink-tertiary/20 bg-surface-base px-3.5 py-2 text-xs font-semibold text-accent-primary transition-colors hover:bg-surface-raised dark:bg-surface-raised dark:hover:bg-surface-overlay"
-          >
-            <GitBranch size={15} aria-hidden="true" />
-            <span>{text("Mở phương án phối trộn", "Open blend plans")}</span>
-          </Link>
+          {user?.role !== "MILL_OPERATOR" && (
+            <Link
+              to={exportPaths.plans}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-ink-tertiary/20 bg-surface-base px-3.5 py-2 text-xs font-semibold text-accent-primary transition-colors hover:bg-surface-raised dark:bg-surface-raised dark:hover:bg-surface-overlay"
+            >
+              <GitBranch size={15} aria-hidden="true" />
+              <span>{text("Mở phương án phối trộn", "Open blend plans")}</span>
+            </Link>
+          )}
           <Link
             to={compliancePaths.profiles}
             className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-ink-tertiary/20 bg-surface-base px-3.5 py-2 text-xs font-semibold text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-primary dark:bg-surface-raised dark:hover:bg-surface-overlay"
@@ -103,18 +129,30 @@ export function SafetyMarginPolicyPage() {
               onClick={() =>
                 void Promise.all([
                   catalogs.refetch(),
-                  client.invalidateQueries({ queryKey: [...key, "finished-lots"] }),
+                  client.invalidateQueries({
+                    queryKey: [...key, "finished-lots"],
+                  }),
                 ])
               }
               disabled={catalogs.isFetching}
-              aria-label={text("Tải lại danh mục đánh giá", "Reload assessment catalogs")}
-              title={text("Tải lại danh mục đánh giá", "Reload assessment catalogs")}
+              aria-label={text(
+                "Tải lại danh mục đánh giá",
+                "Reload assessment catalogs",
+              )}
+              title={text(
+                "Tải lại danh mục đánh giá",
+                "Reload assessment catalogs",
+              )}
               className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-ink-tertiary/20 bg-surface-base text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-primary disabled:opacity-50 dark:bg-surface-raised dark:hover:bg-surface-overlay"
             >
               <ArrowsClockwise
                 size={16}
                 aria-hidden="true"
-                className={catalogs.isFetching ? "motion-safe:animate-spin text-accent-primary" : undefined}
+                className={
+                  catalogs.isFetching
+                    ? "motion-safe:animate-spin text-accent-primary"
+                    : undefined
+                }
               />
             </button>
           )}
@@ -147,7 +185,12 @@ export function SafetyMarginPolicyPage() {
               role="alert"
               className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
             >
-              <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
+              <WarningCircle
+                size={18}
+                weight="fill"
+                className="mt-0.5 shrink-0"
+                aria-hidden="true"
+              />
               <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
                 <Feedback error={catalogs.error} />
               </div>
@@ -170,53 +213,89 @@ export function SafetyMarginPolicyPage() {
               <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
                 <div className="space-y-1 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 shadow-xs dark:bg-surface-raised">
                   <div className="flex items-center justify-between text-ink-secondary">
-                    <span className="text-xs font-medium">{text("Thị trường xuất khẩu", "Export markets")}</span>
-                    <Globe size={16} className="text-accent-primary" aria-hidden="true" />
+                    <span className="text-xs font-medium">
+                      {text("Thị trường xuất khẩu", "Export markets")}
+                    </span>
+                    <Globe
+                      size={16}
+                      className="text-accent-primary"
+                      aria-hidden="true"
+                    />
                   </div>
                   <div className="font-display text-2xl font-bold text-ink-primary">
                     {catalogs.data.markets.length}
                   </div>
                   <p className="text-[11px] text-ink-tertiary">
-                    {text("Thị trường áp dụng biên an toàn", "Markets for margin rules")}
+                    {text(
+                      "Thị trường áp dụng biên an toàn",
+                      "Markets for margin rules",
+                    )}
                   </p>
                 </div>
 
                 <div className="space-y-1 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 shadow-xs dark:bg-surface-raised">
                   <div className="flex items-center justify-between text-ink-secondary">
-                    <span className="text-xs font-medium">{text("Mặt hàng", "Commodities")}</span>
-                    <Package size={16} className="text-accent-primary" aria-hidden="true" />
+                    <span className="text-xs font-medium">
+                      {text("Mặt hàng", "Commodities")}
+                    </span>
+                    <Package
+                      size={16}
+                      className="text-accent-primary"
+                      aria-hidden="true"
+                    />
                   </div>
                   <div className="font-display text-2xl font-bold text-ink-primary">
                     {catalogs.data.commodities.length}
                   </div>
                   <p className="text-[11px] text-ink-tertiary">
-                    {text("Nhóm gạo & nguyên liệu xuất khẩu", "Export grain commodities")}
+                    {text(
+                      "Nhóm gạo & nguyên liệu xuất khẩu",
+                      "Export grain commodities",
+                    )}
                   </p>
                 </div>
 
                 <div className="space-y-1 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 shadow-xs dark:bg-surface-raised">
                   <div className="flex items-center justify-between text-ink-secondary">
-                    <span className="text-xs font-medium">{text("Hoạt chất BVTV", "Active substances")}</span>
-                    <Flask size={16} className="text-accent-primary" aria-hidden="true" />
+                    <span className="text-xs font-medium">
+                      {text("Hoạt chất BVTV", "Active substances")}
+                    </span>
+                    <Flask
+                      size={16}
+                      className="text-accent-primary"
+                      aria-hidden="true"
+                    />
                   </div>
                   <div className="font-display text-2xl font-bold text-ink-primary">
                     {catalogs.data.substances.length}
                   </div>
                   <p className="text-[11px] text-ink-tertiary">
-                    {text("Hoạt chất khả dụng để đánh giá MRL", "Substances for MRL assessment")}
+                    {text(
+                      "Hoạt chất khả dụng để đánh giá MRL",
+                      "Substances for MRL assessment",
+                    )}
                   </p>
                 </div>
 
                 <div className="space-y-1 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 shadow-xs dark:bg-surface-raised">
                   <div className="flex items-center justify-between text-ink-secondary">
-                    <span className="text-xs font-medium">{text("Chỉ tiêu chất lượng", "Quality attributes")}</span>
-                    <SlidersHorizontal size={16} className="text-accent-primary" aria-hidden="true" />
+                    <span className="text-xs font-medium">
+                      {text("Chỉ tiêu chất lượng", "Quality attributes")}
+                    </span>
+                    <SlidersHorizontal
+                      size={16}
+                      className="text-accent-primary"
+                      aria-hidden="true"
+                    />
                   </div>
                   <div className="font-display text-2xl font-bold text-ink-primary">
                     {catalogs.data.attributes.length}
                   </div>
                   <p className="text-[11px] text-ink-tertiary">
-                    {text("Chỉ tiêu đo lường thành phẩm", "Finished-lot measurements")}
+                    {text(
+                      "Chỉ tiêu đo lường thành phẩm",
+                      "Finished-lot measurements",
+                    )}
                   </p>
                 </div>
               </div>
@@ -254,7 +333,9 @@ function MarketPolicyEditor({
   const [commodityId, setCommodity] = useState("");
   const [substanceSearch, setSubstanceSearch] = useState("");
   const [selectedSubstances, setSubstances] = useState<string[]>([]);
-  const [qualityRules, setRules] = useState<PublishedQualityPropagationRule[]>([]);
+  const [qualityRules, setRules] = useState<PublishedQualityPropagationRule[]>(
+    [],
+  );
   const [published, setPublished] = useState("");
   const policyKey = [...key, "applicable", marketId, commodityId];
 
@@ -263,7 +344,10 @@ function MarketPolicyEditor({
     enabled: Boolean(marketId && commodityId),
     queryFn: async () => {
       try {
-        return await planningEndpoints.getApplicableAssessmentPolicy({ marketId, commodityId });
+        return await planningEndpoints.getApplicableAssessmentPolicy({
+          marketId,
+          commodityId,
+        });
       } catch (error) {
         if (error instanceof ApiError && error.status === 404) return null;
         throw error;
@@ -274,7 +358,12 @@ function MarketPolicyEditor({
   const publish = useMutation({
     mutationFn: planningEndpoints.publishAssessmentPolicy,
     onSuccess: (_, data) => {
-      setPublished(text(`Đã công bố chính sách v${data.versionNo}.`, `Policy v${data.versionNo} published.`));
+      setPublished(
+        text(
+          `Đã công bố chính sách v${data.versionNo}.`,
+          `Policy v${data.versionNo} published.`,
+        ),
+      );
       void client.invalidateQueries({ queryKey: policyKey });
     },
   });
@@ -290,7 +379,11 @@ function MarketPolicyEditor({
     const value = (name: string) => String(data.get(name) ?? "").trim();
     const effectiveFrom = value("effectiveFrom");
     const effectiveTo = value("effectiveTo");
-    if (effectiveFrom && effectiveTo && Date.parse(effectiveTo) <= Date.parse(effectiveFrom)) {
+    if (
+      effectiveFrom &&
+      effectiveTo &&
+      Date.parse(effectiveTo) <= Date.parse(effectiveFrom)
+    ) {
       setDateRangeError(
         text(
           "Thời điểm kết thúc hiệu lực phải sau thời điểm bắt đầu hiệu lực.",
@@ -321,7 +414,9 @@ function MarketPolicyEditor({
   const filteredSubstances = substances.filter(
     (row) =>
       selectedSubstances.includes(row.id) ||
-      `${row.code} ${row.name}`.toLocaleLowerCase().includes(substanceSearch.toLocaleLowerCase()),
+      `${row.code} ${row.name}`
+        .toLocaleLowerCase()
+        .includes(substanceSearch.toLocaleLowerCase()),
   );
 
   return (
@@ -344,7 +439,13 @@ function MarketPolicyEditor({
           </div>
         </div>
         <StatusBadge
-          status={policy.data ? "COMPLIANT" : marketId && commodityId ? "STALE" : "PENDING"}
+          status={
+            policy.data
+              ? "COMPLIANT"
+              : marketId && commodityId
+                ? "STALE"
+                : "PENDING"
+          }
           size="sm"
           label={
             policy.data
@@ -359,11 +460,17 @@ function MarketPolicyEditor({
       <div className="p-4 sm:p-6">
         <form method="post" onSubmit={submit} className="record-form space-y-5">
           <fieldset disabled={publish.isPending} className="space-y-5">
-            <legend className="sr-only">{text("Quy tắc đánh giá", "Assessment rules")}</legend>
+            <legend className="sr-only">
+              {text("Quy tắc đánh giá", "Assessment rules")}
+            </legend>
 
             <div className="space-y-4 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-4 dark:bg-surface-overlay/25">
               <div className="flex items-center gap-2 font-display text-sm font-bold text-ink-primary">
-                <Globe size={16} className="text-accent-primary" aria-hidden="true" />
+                <Globe
+                  size={16}
+                  className="text-accent-primary"
+                  aria-hidden="true"
+                />
                 <span>{text("Phạm vi áp dụng", "Policy scope")}</span>
               </div>
 
@@ -418,7 +525,10 @@ function MarketPolicyEditor({
                     <div className="flex justify-center py-3">
                       <GrainLoader
                         size="sm"
-                        label={text("Đang kiểm tra phiên bản đang áp dụng...", "Checking applicable policy version...")}
+                        label={text(
+                          "Đang kiểm tra phiên bản đang áp dụng...",
+                          "Checking applicable policy version...",
+                        )}
                       />
                     </div>
                   )}
@@ -427,7 +537,12 @@ function MarketPolicyEditor({
                       role="alert"
                       className="flex items-start gap-2 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3 text-xs text-accent-danger"
                     >
-                      <WarningCircle size={16} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
+                      <WarningCircle
+                        size={16}
+                        weight="fill"
+                        className="mt-0.5 shrink-0"
+                        aria-hidden="true"
+                      />
                       <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
                         <Feedback error={policy.error} />
                       </div>
@@ -435,18 +550,25 @@ function MarketPolicyEditor({
                   )}
                   {policy.data === null && (
                     <p className="rounded-lg border border-dashed border-ink-tertiary/25 bg-surface-base px-3.5 py-2.5 text-xs text-ink-secondary dark:bg-surface-raised">
-                      {text("Chưa có phiên bản đang áp dụng cho phạm vi đã chọn.", "No policy currently applies to this scope.")}
+                      {text(
+                        "Chưa có phiên bản đang áp dụng cho phạm vi đã chọn.",
+                        "No policy currently applies to this scope.",
+                      )}
                     </p>
                   )}
                   {policy.data && (
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-functional-balanced-border/40 bg-functional-balanced-bg px-3.5 py-2.5 text-xs text-ink-primary">
                       <span className="font-semibold text-accent-primary">
-                        v{policy.data.versionNo} · {new Date(policy.data.effectiveFrom).toLocaleString()} ·{" "}
-                        {text("Biên an toàn", "Safety margin")} {policy.data.mrlMarginFraction}
+                        v{policy.data.versionNo} ·{" "}
+                        {new Date(policy.data.effectiveFrom).toLocaleString()} ·{" "}
+                        {text("Biên an toàn", "Safety margin")}{" "}
+                        {policy.data.mrlMarginFraction}
                       </span>
                       <span className="font-mono text-[11px] text-ink-secondary">
-                        {policy.data.requiredSubstanceIds.length} {text("hoạt chất", "substances")} ·{" "}
-                        {policy.data.qualityRules.length} {text("chỉ tiêu", "rules")}
+                        {policy.data.requiredSubstanceIds.length}{" "}
+                        {text("hoạt chất", "substances")} ·{" "}
+                        {policy.data.qualityRules.length}{" "}
+                        {text("chỉ tiêu", "rules")}
                       </span>
                     </div>
                   )}
@@ -456,8 +578,17 @@ function MarketPolicyEditor({
 
             <div className="space-y-4 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-4 dark:bg-surface-overlay/25">
               <div className="flex items-center gap-2 font-display text-sm font-bold text-ink-primary">
-                <SlidersHorizontal size={16} className="text-accent-primary" aria-hidden="true" />
-                <span>{text("Thông số biên an toàn & hiệu lực", "Margin & validity parameters")}</span>
+                <SlidersHorizontal
+                  size={16}
+                  className="text-accent-primary"
+                  aria-hidden="true"
+                />
+                <span>
+                  {text(
+                    "Thông số biên an toàn & hiệu lực",
+                    "Margin & validity parameters",
+                  )}
+                </span>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
@@ -474,7 +605,13 @@ function MarketPolicyEditor({
                   />
                 </label>
                 <label>
-                  <span>{text("Tỷ lệ biên an toàn (0,1 tương ứng 10%)", "Safety margin fraction (0.1 means 10%)")} *</span>
+                  <span>
+                    {text(
+                      "Tỷ lệ biên an toàn (0,1 tương ứng 10%)",
+                      "Safety margin fraction (0.1 means 10%)",
+                    )}{" "}
+                    *
+                  </span>
                   <input
                     name="margin"
                     type="number"
@@ -512,18 +649,26 @@ function MarketPolicyEditor({
                     }}
                   />
                   {dateRangeError && (
-                    <span role="alert" className="mt-1 block text-xs font-normal text-accent-danger">
+                    <span
+                      role="alert"
+                      className="mt-1 block text-xs font-normal text-accent-danger"
+                    >
                       {dateRangeError}
                     </span>
                   )}
                 </label>
                 <label className="sm:col-span-2">
-                  <span>{text("Cơ sở biểu thị dư lượng", "Residue reporting basis")} *</span>
+                  <span>
+                    {text("Cơ sở biểu thị dư lượng", "Residue reporting basis")}{" "}
+                    *
+                  </span>
                   <select name="residueBasis" required defaultValue="">
                     <option value="" disabled>
                       —
                     </option>
-                    <option value="AS_RECEIVED">{text("Theo mẫu nhận", "As received")}</option>
+                    <option value="AS_RECEIVED">
+                      {text("Theo mẫu nhận", "As received")}
+                    </option>
                   </select>
                 </label>
               </div>
@@ -532,8 +677,17 @@ function MarketPolicyEditor({
             <fieldset className="space-y-3 rounded-xl border border-ink-tertiary/20 bg-surface-base p-4 dark:bg-surface-raised">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <legend className="flex items-center gap-2 font-display text-sm font-bold text-ink-primary">
-                  <Flask size={16} className="text-accent-primary" aria-hidden="true" />
-                  <span>{text("Hoạt chất cần đánh giá", "Required active substances")}</span>
+                  <Flask
+                    size={16}
+                    className="text-accent-primary"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {text(
+                      "Hoạt chất cần đánh giá",
+                      "Required active substances",
+                    )}
+                  </span>
                 </legend>
                 <div className="flex items-center gap-2">
                   <StatusBadge
@@ -566,13 +720,19 @@ function MarketPolicyEditor({
                     type="search"
                     value={substanceSearch}
                     onChange={(e) => setSubstanceSearch(e.target.value)}
-                    placeholder={text("Tìm theo mã hoặc tên hoạt chất...", "Search substance code or name...")}
+                    placeholder={text(
+                      "Tìm theo mã hoặc tên hoạt chất...",
+                      "Search substance code or name...",
+                    )}
                     className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-9 ps-10 text-xs text-ink-primary dark:bg-surface-raised"
                   />
                   {substanceSearch && (
                     <button
                       type="button"
-                      aria-label={text("Xóa tìm hoạt chất", "Clear substance filter")}
+                      aria-label={text(
+                        "Xóa tìm hoạt chất",
+                        "Clear substance filter",
+                      )}
                       onClick={() => setSubstanceSearch("")}
                       className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-ink-tertiary hover:bg-surface-overlay hover:text-ink-primary"
                     >
@@ -595,19 +755,26 @@ function MarketPolicyEditor({
                         checked={selectedSubstances.includes(row.id)}
                         onChange={(e) =>
                           setSubstances((ids) =>
-                            e.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id),
+                            e.target.checked
+                              ? [...ids, row.id]
+                              : ids.filter((id) => id !== row.id),
                           )
                         }
                         className="size-4 shrink-0 accent-accent-primary"
                       />
-                      <span className="font-mono font-semibold text-accent-primary">{row.code}</span>
+                      <span className="font-mono font-semibold text-accent-primary">
+                        {row.code}
+                      </span>
                       <span>·</span>
                       <span className="min-w-0 truncate">{row.name}</span>
                     </label>
                   ))
                 ) : (
                   <p className="py-4 text-center text-xs text-ink-tertiary">
-                    {text("Không tìm thấy hoạt chất phù hợp.", "No matching substances.")}
+                    {text(
+                      "Không tìm thấy hoạt chất phù hợp.",
+                      "No matching substances.",
+                    )}
                   </p>
                 )}
               </div>
@@ -615,28 +782,51 @@ function MarketPolicyEditor({
 
             <fieldset className="space-y-3 rounded-xl border border-ink-tertiary/20 bg-surface-base p-4 dark:bg-surface-raised">
               <legend className="flex items-center gap-2 font-display text-sm font-bold text-ink-primary">
-                <SlidersHorizontal size={16} className="text-accent-primary" aria-hidden="true" />
-                <span>{text("Tính chất lượng theo khối lượng", "Mass-weighted quality rules")}</span>
+                <SlidersHorizontal
+                  size={16}
+                  className="text-accent-primary"
+                  aria-hidden="true"
+                />
+                <span>
+                  {text(
+                    "Tính chất lượng theo khối lượng",
+                    "Mass-weighted quality rules",
+                  )}
+                </span>
               </legend>
 
               <label>
-                <span>{text("Thêm chỉ tiêu chất lượng", "Add a quality attribute")}</span>
+                <span>
+                  {text("Thêm chỉ tiêu chất lượng", "Add a quality attribute")}
+                </span>
                 <select
                   name="addAttribute"
                   value=""
                   onChange={(e) => {
-                    const attribute = attributes.find((row) => row.id === e.target.value);
+                    const attribute = attributes.find(
+                      (row) => row.id === e.target.value,
+                    );
                     if (attribute) {
                       setRules((rows) => [
                         ...rows,
-                        { attributeId: attribute.id, unit: attribute.unit, calculation: "MASS_WEIGHTED_MEAN" },
+                        {
+                          attributeId: attribute.id,
+                          unit: attribute.unit,
+                          calculation: "MASS_WEIGHTED_MEAN",
+                        },
                       ]);
                     }
                   }}
                 >
                   <option value="">—</option>
                   {attributes
-                    .filter((row) => row.unit && !qualityRules.some((rule) => rule.attributeId === row.id))
+                    .filter(
+                      (row) =>
+                        row.unit &&
+                        !qualityRules.some(
+                          (rule) => rule.attributeId === row.id,
+                        ),
+                    )
                     .map((row) => (
                       <option key={row.id} value={row.id}>
                         {row.name} · {row.unit}
@@ -654,7 +844,11 @@ function MarketPolicyEditor({
                     >
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-ink-primary">
-                          {attributes.find((attribute) => attribute.id === row.attributeId)?.name}
+                          {
+                            attributes.find(
+                              (attribute) => attribute.id === row.attributeId,
+                            )?.name
+                          }
                         </span>
                         <span className="rounded-md border border-ink-tertiary/20 bg-surface-base px-2 py-0.5 font-mono text-[11px] text-ink-secondary dark:bg-surface-raised">
                           {row.unit}
@@ -665,7 +859,13 @@ function MarketPolicyEditor({
                       </div>
                       <button
                         type="button"
-                        onClick={() => setRules((rows) => rows.filter((rule) => rule.attributeId !== row.attributeId))}
+                        onClick={() =>
+                          setRules((rows) =>
+                            rows.filter(
+                              (rule) => rule.attributeId !== row.attributeId,
+                            ),
+                          )
+                        }
                         className="inline-flex items-center gap-1 rounded-full border border-functional-rejected-border bg-functional-rejected-bg px-3 py-1 text-xs font-semibold text-accent-danger transition-colors hover:opacity-85"
                       >
                         <Trash size={13} aria-hidden="true" />
@@ -679,13 +879,33 @@ function MarketPolicyEditor({
 
             <div className="space-y-4 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-4 dark:bg-surface-overlay/25">
               <div className="flex items-center gap-2 font-display text-sm font-bold text-ink-primary">
-                <FileText size={16} className="text-accent-primary" aria-hidden="true" />
-                <span>{text("Thẩm định & chứng cứ công bố", "Review & publication evidence")}</span>
+                <FileText
+                  size={16}
+                  className="text-accent-primary"
+                  aria-hidden="true"
+                />
+                <span>
+                  {text(
+                    "Thẩm định & chứng cứ công bố",
+                    "Review & publication evidence",
+                  )}
+                </span>
               </div>
 
               <label>
-                <span>{text("Nguồn hoặc chứng cứ đã duyệt", "Approved source or evidence reference")} *</span>
-                <textarea name="evidenceReference" required maxLength={1000} rows={3} />
+                <span>
+                  {text(
+                    "Nguồn hoặc chứng cứ đã duyệt",
+                    "Approved source or evidence reference",
+                  )}{" "}
+                  *
+                </span>
+                <textarea
+                  name="evidenceReference"
+                  required
+                  maxLength={1000}
+                  rows={3}
+                />
               </label>
 
               <ReviewerFields />
@@ -709,14 +929,25 @@ function MarketPolicyEditor({
 
           {published && (
             <div role="status" className="record-success">
-              <CheckCircle size={18} weight="fill" className="shrink-0" aria-hidden="true" />
+              <CheckCircle
+                size={18}
+                weight="fill"
+                className="shrink-0"
+                aria-hidden="true"
+              />
               <span>{published}</span>
             </div>
           )}
 
           {publish.isPending && (
             <div className="flex justify-center py-2">
-              <GrainLoader size="sm" label={text("Đang công bố chính sách...", "Publishing policy...")} />
+              <GrainLoader
+                size="sm"
+                label={text(
+                  "Đang công bố chính sách...",
+                  "Publishing policy...",
+                )}
+              />
             </div>
           )}
 
@@ -725,7 +956,12 @@ function MarketPolicyEditor({
               role="alert"
               className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
             >
-              <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
+              <WarningCircle
+                size={18}
+                weight="fill"
+                className="mt-0.5 shrink-0"
+                aria-hidden="true"
+              />
               <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
                 <Feedback error={publish.error} />
               </div>
@@ -735,12 +971,20 @@ function MarketPolicyEditor({
           <div className="record-form-footer items-center">
             {!selectedSubstances.length && (
               <span className="mr-auto text-xs text-ink-tertiary">
-                {text("Chọn ít nhất 1 hoạt chất trước khi công bố", "Select at least 1 substance before publishing")}
+                {text(
+                  "Chọn ít nhất 1 hoạt chất trước khi công bố",
+                  "Select at least 1 substance before publishing",
+                )}
               </span>
             )}
             <button
               type="submit"
-              disabled={publish.isPending || !selectedSubstances.length || Boolean(policy.error) || policy.isFetching}
+              disabled={
+                publish.isPending ||
+                !selectedSubstances.length ||
+                Boolean(policy.error) ||
+                policy.isFetching
+              }
               className="record-button record-primary rounded-full px-6"
             >
               <CheckCircle size={16} weight="bold" aria-hidden="true" />
@@ -771,7 +1015,8 @@ function QualityObservationEditor({
   const [lotId, setLot] = useState("");
   const locations = useQuery({
     queryKey: [...key, "lookups"],
-    queryFn: async () => (await ledgerEndpoints.getLookups()) as SetupApiResponse,
+    queryFn: async () =>
+      (await ledgerEndpoints.getLookups()) as SetupApiResponse,
   });
   const lots = useQuery({
     queryKey: [...key, "finished-lots", ownerId, facilityId],
@@ -780,7 +1025,12 @@ function QualityObservationEditor({
     queryFn: async () =>
       (
         await collectPages<FinishedLot>(
-          async (page) => (await ledgerEndpoints.getLots({ ...page, ownerId, facilityId })) as ApiPage<FinishedLot>,
+          async (page) =>
+            (await ledgerEndpoints.getLots({
+              ...page,
+              ownerId,
+              facilityId,
+            })) as ApiPage<FinishedLot>,
         )
       ).filter((row) => finishedStages.has(row.stage)),
   });
@@ -796,7 +1046,10 @@ function QualityObservationEditor({
           </span>
           <div className="min-w-0">
             <h2 className="font-display text-base font-bold text-ink-primary">
-              {text("Đo chất lượng lô thành phẩm", "Finished-lot quality observations")}
+              {text(
+                "Đo chất lượng lô thành phẩm",
+                "Finished-lot quality observations",
+              )}
             </h2>
             <p className="mt-0.5 text-xs text-ink-secondary">
               {text(
@@ -809,7 +1062,9 @@ function QualityObservationEditor({
         <StatusBadge
           status={selectedLot ? "ACTIVE" : "STALE"}
           size="sm"
-          label={selectedLot ? selectedLot.code : text("Chờ chọn lô", "Select lot")}
+          label={
+            selectedLot ? selectedLot.code : text("Chờ chọn lô", "Select lot")
+          }
         />
       </div>
 
@@ -845,13 +1100,19 @@ function QualityObservationEditor({
                   <ArrowsClockwise
                     size={12}
                     aria-hidden="true"
-                    className={lots.isFetching ? "motion-safe:animate-spin" : undefined}
+                    className={
+                      lots.isFetching ? "motion-safe:animate-spin" : undefined
+                    }
                   />
                   <span>{text("Tải lại lô", "Reload lots")}</span>
                 </button>
               )}
             </div>
-            <select value={lotId} onChange={(e) => setLot(e.target.value)} disabled={!facilityId}>
+            <select
+              value={lotId}
+              onChange={(e) => setLot(e.target.value)}
+              disabled={!facilityId}
+            >
               <option value="">—</option>
               {lots.data?.map((row) => (
                 <option key={row.id} value={row.id}>
@@ -866,7 +1127,10 @@ function QualityObservationEditor({
           <div className="flex justify-center py-4">
             <GrainLoader
               size="sm"
-              label={text("Đang tải cơ sở và danh sách lô thành phẩm...", "Loading facilities and finished lots...")}
+              label={text(
+                "Đang tải cơ sở và danh sách lô thành phẩm...",
+                "Loading facilities and finished lots...",
+              )}
             />
           </div>
         )}
@@ -876,7 +1140,12 @@ function QualityObservationEditor({
             role="alert"
             className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
           >
-            <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
+            <WarningCircle
+              size={18}
+              weight="fill"
+              className="mt-0.5 shrink-0"
+              aria-hidden="true"
+            />
             <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
               <Feedback error={locations.error ?? lots.error} />
             </div>
@@ -892,7 +1161,13 @@ function QualityObservationEditor({
           </p>
         )}
 
-        {lotId && <ObservationForm key={`${facilityId}:${lotId}`} scope={{ ownerId, facilityId, lotId }} attributes={attributes} />}
+        {lotId && (
+          <ObservationForm
+            key={`${facilityId}:${lotId}`}
+            scope={{ ownerId, facilityId, lotId }}
+            attributes={attributes}
+          />
+        )}
       </div>
     </section>
   );
@@ -925,7 +1200,9 @@ function ObservationForm({
   const versionNo =
     Math.max(
       0,
-      ...(observations.data ?? []).filter((row) => row.attributeId === attributeId).map((row) => row.versionNo),
+      ...(observations.data ?? [])
+        .filter((row) => row.attributeId === attributeId)
+        .map((row) => row.versionNo),
     ) + 1;
 
   const save = useMutation({
@@ -933,14 +1210,17 @@ function ObservationForm({
     onSuccess: () => {
       setEvidence("");
       setRevision((n) => n + 1);
-      setMessage(text("Đã xác nhận kết quả đo.", "Quality observation confirmed."));
+      setMessage(
+        text("Đã xác nhận kết quả đo.", "Quality observation confirmed."),
+      );
       void client.invalidateQueries({ queryKey });
     },
   });
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!attribute || !evidenceId || !observations.data || save.isPending) return;
+    if (!attribute || !evidenceId || !observations.data || save.isPending)
+      return;
     const data = new FormData(event.currentTarget);
     const value = (name: string) => String(data.get(name) ?? "").trim();
     save.mutate({
@@ -964,7 +1244,13 @@ function ObservationForm({
     <div className="space-y-5 border-t border-ink-tertiary/15 pt-5">
       {observations.isPending && (
         <div className="flex justify-center py-4">
-          <GrainLoader size="sm" label={text("Đang tải kết quả đo đã ghi nhận...", "Loading recorded observations...")} />
+          <GrainLoader
+            size="sm"
+            label={text(
+              "Đang tải kết quả đo đã ghi nhận...",
+              "Loading recorded observations...",
+            )}
+          />
         </div>
       )}
 
@@ -973,7 +1259,12 @@ function ObservationForm({
           role="alert"
           className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
         >
-          <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
+          <WarningCircle
+            size={18}
+            weight="fill"
+            className="mt-0.5 shrink-0"
+            aria-hidden="true"
+          />
           <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
             <Feedback error={observations.error} />
           </div>
@@ -983,7 +1274,8 @@ function ObservationForm({
       {observations.data?.length ? (
         <div className="space-y-2">
           <h3 className="font-display text-xs font-bold uppercase tracking-wider text-ink-secondary">
-            {text("Kết quả đo đã xác nhận", "Confirmed observations")} ({observations.data.length})
+            {text("Kết quả đo đã xác nhận", "Confirmed observations")} (
+            {observations.data.length})
           </h3>
           <ul className="space-y-2">
             {observations.data.map((row) => (
@@ -993,12 +1285,17 @@ function ObservationForm({
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold text-ink-primary">
-                    {attributes.find((a) => a.id === row.attributeId)?.name ?? row.attributeId}
+                    {attributes.find((a) => a.id === row.attributeId)?.name ??
+                      row.attributeId}
                   </span>
                   <span className="rounded-md border border-ink-tertiary/20 bg-surface-base px-2 py-0.5 font-mono font-bold text-ink-primary dark:bg-surface-raised">
                     {row.measuredValue} {row.unit}
                   </span>
-                  <StatusBadge status="COMPLIANT" size="sm" label={`v${row.versionNo}`} />
+                  <StatusBadge
+                    status="COMPLIANT"
+                    size="sm"
+                    label={`v${row.versionNo}`}
+                  />
                 </div>
                 <div className="[&_button]:inline-flex [&_button]:items-center [&_button]:gap-1.5 [&_button]:rounded-full [&_button]:border [&_button]:border-ink-tertiary/20 [&_button]:bg-surface-base [&_button]:px-3 [&_button]:py-1.5 [&_button]:text-xs [&_button]:font-semibold [&_button]:text-ink-primary [&_button]:transition-colors [&_button]:hover:border-accent-primary/40 [&_button]:hover:bg-surface-raised [&_button]:hover:text-accent-primary [&_button]:disabled:opacity-50 dark:[&_button]:bg-surface-overlay">
                   <CorrectionEvidenceDownload id={row.evidenceId} />
@@ -1009,10 +1306,21 @@ function ObservationForm({
         </div>
       ) : null}
 
-      <form method="post" onSubmit={submit} key={revision} className="record-form space-y-4">
-        <fieldset disabled={save.isPending} className="space-y-4 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-4 dark:bg-surface-overlay/25">
+      <form
+        method="post"
+        onSubmit={submit}
+        key={revision}
+        className="record-form space-y-4"
+      >
+        <fieldset
+          disabled={save.isPending}
+          className="space-y-4 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-4 dark:bg-surface-overlay/25"
+        >
           <legend className="font-display text-sm font-bold text-ink-primary">
-            {text("Ghi nhận & xác nhận kết quả đo mới", "Record new measurement")}
+            {text(
+              "Ghi nhận & xác nhận kết quả đo mới",
+              "Record new measurement",
+            )}
           </legend>
 
           <div className="grid gap-4 sm:grid-cols-3">
@@ -1041,9 +1349,15 @@ function ObservationForm({
             </label>
             <label>
               <span>
-                {text("Giá trị đo", "Measured value")} {attribute?.unit ? `(${attribute.unit})` : ""} *
+                {text("Giá trị đo", "Measured value")}{" "}
+                {attribute?.unit ? `(${attribute.unit})` : ""} *
               </span>
-              <input name="measuredValue" inputMode="decimal" pattern={decimalPattern} required />
+              <input
+                name="measuredValue"
+                inputMode="decimal"
+                pattern={decimalPattern}
+                required
+              />
             </label>
             <label>
               <span>{text("Đo lúc", "Measured at")} *</span>
@@ -1059,7 +1373,12 @@ function ObservationForm({
           <ReviewerFields />
 
           <div className={evidenceWrapperClass}>
-            <CorrectionEvidence key={attributeId} original={scope} value={evidenceId} onChange={setEvidence} />
+            <CorrectionEvidence
+              key={attributeId}
+              original={scope}
+              value={evidenceId}
+              onChange={setEvidence}
+            />
           </div>
 
           <label className="!flex-row cursor-pointer items-start gap-2.5 rounded-lg border border-ink-tertiary/20 bg-surface-base p-3 text-xs font-medium text-ink-primary dark:bg-surface-raised">
@@ -1080,14 +1399,25 @@ function ObservationForm({
 
         {message && (
           <div role="status" className="record-success">
-            <CheckCircle size={18} weight="fill" className="shrink-0" aria-hidden="true" />
+            <CheckCircle
+              size={18}
+              weight="fill"
+              className="shrink-0"
+              aria-hidden="true"
+            />
             <span>{message}</span>
           </div>
         )}
 
         {save.isPending && (
           <div className="flex justify-center py-2">
-            <GrainLoader size="sm" label={text("Đang xác nhận kết quả đo...", "Confirming measurement...")} />
+            <GrainLoader
+              size="sm"
+              label={text(
+                "Đang xác nhận kết quả đo...",
+                "Confirming measurement...",
+              )}
+            />
           </div>
         )}
 
@@ -1096,7 +1426,12 @@ function ObservationForm({
             role="alert"
             className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
           >
-            <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
+            <WarningCircle
+              size={18}
+              weight="fill"
+              className="mt-0.5 shrink-0"
+              aria-hidden="true"
+            />
             <div className="min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
               <Feedback error={save.error} />
             </div>
@@ -1106,16 +1441,28 @@ function ObservationForm({
         <div className="record-form-footer items-center">
           <div className="mr-auto">
             {evidenceId ? (
-              <StatusBadge status="COMPLIANT" size="sm" label={text("Đã đính kèm chứng cứ", "Evidence attached")} />
+              <StatusBadge
+                status="COMPLIANT"
+                size="sm"
+                label={text("Đã đính kèm chứng cứ", "Evidence attached")}
+              />
             ) : (
               <span className="text-xs text-ink-tertiary">
-                {text("Tải lên tệp chứng cứ trước khi xác nhận", "Upload evidence before confirming")}
+                {text(
+                  "Tải lên tệp chứng cứ trước khi xác nhận",
+                  "Upload evidence before confirming",
+                )}
               </span>
             )}
           </div>
           <button
             type="submit"
-            disabled={save.isPending || !evidenceId || observations.isFetching || !observations.data}
+            disabled={
+              save.isPending ||
+              !evidenceId ||
+              observations.isFetching ||
+              !observations.data
+            }
             className="record-button record-primary rounded-full px-6"
           >
             <CheckCircle size={16} weight="bold" aria-hidden="true" />
