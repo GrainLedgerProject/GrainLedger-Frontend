@@ -86,7 +86,10 @@ export function ActualLoading({
                   .toFixed()
               : null;
           const totalLineLoadedKg = edge.lines
-            .reduce((acc, line) => acc.plus(line.quantityKg || "0"), new Decimal(0))
+            .reduce(
+              (acc, line) => acc.plus(line.quantityKg || "0"),
+              new Decimal(0),
+            )
             .toDecimalPlaces(6)
             .toFixed();
 
@@ -141,7 +144,10 @@ export function ActualLoading({
                     {target?.restricted && (
                       <StatusBadge
                         status="STALE"
-                        label={text("Lô đã nạp hạn chế", "Loaded lot restricted")}
+                        label={text(
+                          "Lô đã nạp hạn chế",
+                          "Loaded lot restricted",
+                        )}
                         size="sm"
                       />
                     )}
@@ -161,21 +167,29 @@ export function ActualLoading({
                     )}
                     {target?.sourceLoadedKg != null && (
                       <span className="text-accent-primary font-semibold">
-                        {text("Quy thuộc nguồn gốc (container)", "Source attributed (container)")}:{" "}
-                        {target.sourceLoadedKg} kg
+                        {text(
+                          "Quy thuộc nguồn gốc (container)",
+                          "Source attributed (container)",
+                        )}
+                        : {target.sourceLoadedKg} kg
                       </span>
                     )}
-                    {tracedContributionKg && new Decimal(tracedContributionKg).gt(0) && (
-                      <span className="text-accent-primary font-semibold">
-                        {text("Phân bổ theo dòng xếp", "Line source share")}:{" "}
-                        {tracedContributionKg} kg
-                      </span>
-                    )}
+                    {tracedContributionKg &&
+                      new Decimal(tracedContributionKg).gt(0) && (
+                        <span className="text-accent-primary font-semibold">
+                          {text("Phân bổ theo dòng xếp", "Line source share")}:{" "}
+                          {tracedContributionKg} kg
+                        </span>
+                      )}
                   </div>
                 </div>
                 {proposals.length > 0 && (
                   <p className="mt-1.5 text-[11px] text-ink-secondary">
-                    {text("Phương án / Đề xuất bị ảnh hưởng", "Affected proposal(s)")}:{" "}
+                    {text(
+                      "Phương án / Đề xuất bị ảnh hưởng",
+                      "Affected proposal(s)",
+                    )}
+                    :{" "}
                     <span className="font-mono text-ink-primary">
                       {proposals.join(", ")}
                     </span>{" "}
@@ -216,18 +230,24 @@ export function ActualLoading({
                       </div>
                       <p className="break-all text-[11px] text-ink-secondary font-mono">
                         {text("Vị trí", "Location")}:{" "}
-                        {locations?.get(line.locationId) ?? line.locationId} ·{" "}
-                        {text("Phương án", "Proposal")}: {line.proposalId} ·{" "}
-                        {text("Lần xếp", "Load")}: {line.loadId}
+                        {locations?.get(line.locationId) ?? line.locationId}
+                        {/* ·{" "} {text("Phương án", "Proposal")}: {line.proposalId} ·{" "}
+                        {text("Lần xếp", "Load")}: {line.loadId} */}
                       </p>
                       {!!line.sourceContributions?.length && (
                         <div className="text-[11px] text-ink-secondary">
                           <span className="font-semibold">
-                            {text("Nguồn đóng góp trên dòng:", "Line source shares:")}
+                            {text(
+                              "Nguồn đóng góp trên dòng:",
+                              "Line source shares:",
+                            )}
                           </span>
                           <ul className="mt-1 list-disc ps-5 space-y-0.5">
                             {line.sourceContributions.map((source) => (
-                              <li key={source.sourceLotId} className="font-mono">
+                              <li
+                                key={source.sourceLotId}
+                                className="font-mono"
+                              >
                                 {names.get(source.sourceLotId) ??
                                   source.sourceLotId}
                                 : {source.quantityKg} kg
@@ -321,7 +341,11 @@ export function ContainerLotFlow({
               <p className="text-xs font-semibold uppercase tracking-wider text-ink-secondary">
                 {text("Đầu vào", "Inputs")}
               </p>
-              <StatusBadge status="PENDING" size="sm" label={`${inEdges.length}`} />
+              <StatusBadge
+                status="PENDING"
+                size="sm"
+                label={`${inEdges.length}`}
+              />
             </div>
 
             {inEdges.length > 0 ? (
@@ -334,7 +358,8 @@ export function ContainerLotFlow({
                     className="flex w-full items-center justify-between gap-2 rounded-xl border border-ink-tertiary/20 bg-surface-base px-3 py-2.5 text-start text-xs transition-all hover:border-accent-primary/40 hover:bg-surface-raised dark:bg-surface-overlay dark:hover:bg-surface-raised"
                   >
                     <span className="min-w-0 truncate font-mono font-semibold text-ink-primary">
-                      {names.get(edge.inputLotId) ?? edge.inputLotId} → {edge.inputConsumedKg} kg
+                      {names.get(edge.inputLotId) ?? edge.inputLotId} →{" "}
+                      {edge.inputConsumedKg} kg
                     </span>
                     <ArrowRight
                       size={14}
@@ -358,7 +383,11 @@ export function ContainerLotFlow({
                 <Package size={15} weight="bold" aria-hidden="true" />
                 <span>{text("Lô đang xem", "Focus lot")}</span>
               </span>
-              <StatusBadge status="ACTIVE" size="sm" label={text("Trung tâm", "Focus")} />
+              <StatusBadge
+                status="ACTIVE"
+                size="sm"
+                label={text("Trung tâm", "Focus")}
+              />
             </div>
 
             <p className="break-all font-mono text-base font-bold text-ink-primary">
@@ -399,7 +428,8 @@ export function ContainerLotFlow({
                     className="flex w-full items-center justify-between gap-2 rounded-xl border border-ink-tertiary/20 bg-surface-base px-3 py-2.5 text-start text-xs transition-all hover:border-accent-primary/40 hover:bg-surface-raised dark:bg-surface-overlay dark:hover:bg-surface-raised"
                   >
                     <span className="min-w-0 truncate font-mono font-semibold text-ink-primary">
-                      → {names.get(edge.outputLotId) ?? edge.outputLotId} · {edge.inputConsumedKg} kg
+                      → {names.get(edge.outputLotId) ?? edge.outputLotId} ·{" "}
+                      {edge.inputConsumedKg} kg
                     </span>
                     <ArrowRight
                       size={14}

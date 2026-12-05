@@ -1101,9 +1101,9 @@ function ReceivingDetail({
                       key={row.id}
                       className="space-y-3 rounded-xl border border-ink-tertiary/20 bg-surface-base p-4 dark:bg-surface-overlay"
                     >
-                      <legend className="px-1 font-mono text-xs font-bold text-accent-primary">
+                      <span className="px-1 font-mono text-xs font-bold text-accent-primary">
                         {row.lineNo} · {row.lotCode} · {row.expectedKg} kg
-                      </legend>
+                      </span>
                       <div className="grid gap-3 sm:grid-cols-2">
                         <label className={fieldLabelClass}>
                           <span>
