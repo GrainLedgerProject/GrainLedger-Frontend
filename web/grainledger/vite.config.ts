@@ -21,6 +21,13 @@ export default defineConfig(({ mode }) => {
         devOptions: {
           enabled: true,
         },
+        workbox: {
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/signin-google(?:$|[/?])/,
+            /^\/health(?:$|[/?])/,
+          ],
+        },
         manifest: {
           name: "GrainLedger",
           short_name: "GrainLedger",

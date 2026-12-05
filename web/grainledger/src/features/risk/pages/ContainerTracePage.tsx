@@ -1,4 +1,10 @@
-import { useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -47,6 +53,281 @@ import {
 import { ResidueBounds } from "../components/ResidueBounds";
 import { TraceFlowchart } from "../components/TraceFlowchart";
 import { TraceSourceEvidence } from "../components/TraceSourceEvidence";
+import { createPortal } from "react-dom";
+
+interface SearchableOption {
+  value: string;
+  label: string;
+}
+
+interface SearchableSelectProps {
+  id: string;
+  value: string;
+  options: SearchableOption[];
+  placeholder: string;
+  searchPlaceholder: string;
+  disabled?: boolean;
+  searchValue?: string;
+  onSearchChange?: (value: string) => void;
+  onChange: (value: string) => void;
+}
+
+export const SearchableSelect: React.FC<SearchableSelectProps> = ({
+  id,
+  value,
+  options,
+  placeholder,
+  searchPlaceholder,
+  disabled = false,
+  searchValue,
+  onSearchChange,
+  onChange,
+}) => {
+  const [open, setOpen] = useState(false);
+  const [localSearch, setLocalSearch] = useState("");
+  const [dropdownPosition, setDropdownPosition] = useState({
+    top: 0,
+    left: 0,
+    width: 0,
+    maxHeight: 320,
+    optionsMaxHeight: 210,
+  });
+
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  const search = searchValue ?? localSearch;
+
+  const updateSearch = (next: string) => {
+    if (onSearchChange) {
+      onSearchChange(next);
+    } else {
+      setLocalSearch(next);
+    }
+  };
+
+  const filteredOptions = useMemo(() => {
+    const keyword = search.trim().toLocaleLowerCase();
+
+    if (!keyword) return options;
+
+    return options.filter((option) =>
+      option.label.toLocaleLowerCase().includes(keyword),
+    );
+  }, [options, search]);
+
+  const selectedOption = options.find((option) => option.value === value);
+
+  const updateDropdownPosition = useCallback(() => {
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+
+    const viewportPadding = 8;
+    const gap = 4;
+    const estimatedDropdownHeight = 320;
+    const spaceBelow = window.innerHeight - rect.bottom - viewportPadding - gap;
+    const spaceAbove = rect.top - viewportPadding - gap;
+    const openAbove =
+      spaceBelow < Math.min(estimatedDropdownHeight, 220) &&
+      spaceAbove > spaceBelow;
+
+    const availableHeight = Math.max(
+      120,
+      Math.min(estimatedDropdownHeight, openAbove ? spaceAbove : spaceBelow),
+    );
+
+    setDropdownPosition({
+      top: openAbove
+        ? Math.max(viewportPadding, rect.top - availableHeight - gap)
+        : rect.bottom + gap,
+      left: Math.max(
+        viewportPadding,
+        Math.min(rect.left, window.innerWidth - rect.width - viewportPadding),
+      ),
+      width: Math.min(rect.width, window.innerWidth - viewportPadding * 2),
+      maxHeight: availableHeight,
+      optionsMaxHeight: Math.max(60, availableHeight - 112),
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      const target = event.target as Node;
+
+      if (
+        wrapperRef.current?.contains(target) ||
+        dropdownRef.current?.contains(target)
+      ) {
+        return;
+      }
+
+      setOpen(false);
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+
+    const handleViewportChange = () => updateDropdownPosition();
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("resize", handleViewportChange);
+    window.addEventListener("scroll", handleViewportChange, true);
+
+    updateDropdownPosition();
+
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("resize", handleViewportChange);
+      window.removeEventListener("scroll", handleViewportChange, true);
+    };
+  }, [open, updateDropdownPosition]);
+
+  const dropdown = open ? (
+    <div
+      ref={dropdownRef}
+      className="fixed z-[9999] flex flex-col overflow-hidden rounded-xl border border-ink-tertiary/20 bg-surface-base shadow-xl dark:bg-surface-raised"
+      style={{
+        top: dropdownPosition.top,
+        left: dropdownPosition.left,
+        width: dropdownPosition.width,
+        maxHeight: dropdownPosition.maxHeight,
+      }}
+    >
+      {/* Search inside dropdown */}
+      <div className="shrink-0 border-b border-ink-tertiary/15 bg-surface-base p-2 dark:bg-surface-raised">
+        <div className="relative">
+          <svg
+            viewBox="0 0 20 20"
+            fill="none"
+            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-tertiary"
+            aria-hidden="true"
+          >
+            <circle
+              cx="8.5"
+              cy="8.5"
+              r="5.5"
+              stroke="currentColor"
+              strokeWidth="1.5"
+            />
+            <path
+              d="m13 13 4 4"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+          </svg>
+
+          <input
+            type="search"
+            autoFocus
+            value={search}
+            onChange={(event) => updateSearch(event.target.value)}
+            placeholder={searchPlaceholder}
+            aria-label={searchPlaceholder}
+            className="w-full rounded-lg border border-ink-tertiary/20 bg-surface-raised py-2 pl-9 pr-3 text-xs text-ink-primary outline-none placeholder:text-ink-tertiary focus:border-accent-primary dark:bg-surface-base"
+          />
+        </div>
+      </div>
+
+      {/* Options */}
+      <div
+        role="listbox"
+        aria-label={placeholder}
+        className="min-h-0 overflow-y-auto overscroll-contain p-1.5"
+        style={{ maxHeight: dropdownPosition.optionsMaxHeight }}
+      >
+        {filteredOptions.length > 0 ? (
+          filteredOptions.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="option"
+              aria-selected={value === option.value}
+              onClick={() => {
+                onChange(option.value);
+                setOpen(false);
+                updateSearch("");
+              }}
+              className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-xs transition-colors ${
+                value === option.value
+                  ? "bg-accent-primary/10 text-accent-primary font-semibold"
+                  : "text-ink-secondary hover:bg-black/[0.04] hover:text-ink-primary dark:hover:bg-white/[0.06] dark:hover:text-white"
+              }`}
+            >
+              <span className="min-w-0 break-words">{option.label}</span>
+
+              {value === option.value && (
+                <span className="shrink-0 text-accent-primary">✓</span>
+              )}
+            </button>
+          ))
+        ) : (
+          <div className="px-3 py-6 text-center text-xs text-ink-tertiary">
+            Không tìm thấy kết quả
+          </div>
+        )}
+      </div>
+
+      <div className="shrink-0 border-t border-ink-tertiary/15 px-3 py-2 text-[10px] text-ink-tertiary">
+        {filteredOptions.length} / {options.length} kết quả
+      </div>
+    </div>
+  ) : null;
+
+  return (
+    <div ref={wrapperRef} id={id} className="relative w-full">
+      {/* Select trigger */}
+      <button
+        ref={triggerRef}
+        type="button"
+        disabled={disabled}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => {
+          if (!open) updateDropdownPosition();
+          setOpen((current) => !current);
+        }}
+        className="flex w-full items-center justify-between gap-2 rounded-full border border-ink-tertiary/25 bg-surface-base px-3 py-2.5 text-left text-xs text-ink-primary transition-colors hover:border-accent-primary/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary disabled:cursor-not-allowed disabled:opacity-50 dark:bg-surface-raised"
+      >
+        <span
+          className={`min-w-0 flex-1 truncate ${
+            selectedOption ? "text-ink-primary" : "text-ink-tertiary"
+          }`}
+        >
+          {selectedOption?.label ?? placeholder}
+        </span>
+
+        <svg
+          viewBox="0 0 20 20"
+          fill="none"
+          className={`h-4 w-4 shrink-0 text-ink-tertiary transition-transform duration-200 ${
+            open ? "rotate-180" : ""
+          }`}
+          aria-hidden="true"
+        >
+          <path
+            d="m5 7.5 5 5 5-5"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+
+      {/* Render outside parent overflow/stacking contexts */}
+      {open && typeof document !== "undefined"
+        ? createPortal(dropdown, document.body)
+        : null}
+    </div>
+  );
+};
 
 const uuidPattern = "[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
 const containerIdPattern = new RegExp(`^${uuidPattern}$`);
@@ -622,39 +903,27 @@ export function ContainerTracePage() {
                                 : ""}
                           </span>
                         </div>
-                        <input
-                          type="search"
-                          aria-label={text(
-                            "Tìm mã đơn xuất khẩu",
-                            "Search export orders",
-                          )}
-                          value={orderSearch}
-                          onChange={(e) => setOrderSearch(e.target.value)}
-                          placeholder={text(
-                            "Tìm mã đơn...",
-                            "Filter order code...",
-                          )}
-                          className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-1.5 text-xs text-ink-primary dark:bg-surface-raised"
-                        />
-                        <select
+
+                        <SearchableSelect
                           id="trace-order-picker"
                           value={pickerOrderId}
-                          onChange={(e) => setPickerOrderId(e.target.value)}
-                          className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
-                        >
-                          <option value="">
-                            {text(
-                              "-- Chọn đơn xuất khẩu --",
-                              "-- Select export order --",
-                            )}
-                          </option>
-                          {pickerOrders.map((ord) => (
-                            <option key={ord.id} value={ord.id}>
-                              {ord.code} · {ord.requiredMassKg} kg (
-                              {ord.shippingFrom} → {ord.shippingTo})
-                            </option>
-                          ))}
-                        </select>
+                          searchValue={orderSearch}
+                          onSearchChange={setOrderSearch}
+                          placeholder={text(
+                            "-- Chọn đơn xuất khẩu --",
+                            "-- Select export order --",
+                          )}
+                          searchPlaceholder={text(
+                            "Tìm mã đơn xuất khẩu...",
+                            "Search export order...",
+                          )}
+                          options={pickerOrders.map((ord) => ({
+                            value: ord.id,
+                            label: `${ord.code} · ${ord.requiredMassKg} kg (${ord.shippingFrom} → ${ord.shippingTo})`,
+                          }))}
+                          onChange={setPickerOrderId}
+                        />
+
                         {orderPicker.hasNextPage && (
                           <button
                             type="button"
@@ -691,7 +960,8 @@ export function ContainerTracePage() {
                             </span>
                           )}
                         </div>
-                        <select
+
+                        <SearchableSelect
                           id="trace-container-picker"
                           disabled={!pickerOrderId || containerPicker.isPending}
                           value={
@@ -699,18 +969,8 @@ export function ContainerTracePage() {
                               ? input
                               : ""
                           }
-                          onChange={(e) => {
-                            const selectedId = e.target.value;
-                            if (!selectedId) return;
-                            setInput(selectedId);
-                            setAncestryLotsPage(1);
-                            setAncestryEdgesPage(1);
-                            setParams({ container: selectedId });
-                          }}
-                          className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
-                        >
-                          <option value="">
-                            {!pickerOrderId
+                          placeholder={
+                            !pickerOrderId
                               ? text(
                                   "-- Chọn đơn trước --",
                                   "-- Select order first --",
@@ -723,15 +983,26 @@ export function ContainerTracePage() {
                                 : text(
                                     "-- Chọn container để truy vết --",
                                     "-- Select container to trace --",
-                                  )}
-                          </option>
-                          {pickerContainers.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.internalCode} · {c.status} · {c.targetMassKg}{" "}
-                              kg
-                            </option>
-                          ))}
-                        </select>
+                                  )
+                          }
+                          searchPlaceholder={text(
+                            "Tìm mã container...",
+                            "Search container code...",
+                          )}
+                          options={pickerContainers.map((c) => ({
+                            value: c.id,
+                            label: `${c.internalCode} · ${c.status} · ${c.targetMassKg} kg`,
+                          }))}
+                          onChange={(selectedId) => {
+                            if (!selectedId) return;
+
+                            setInput(selectedId);
+                            setAncestryLotsPage(1);
+                            setAncestryEdgesPage(1);
+                            setParams({ container: selectedId });
+                          }}
+                        />
+
                         {containerPicker.hasNextPage && (
                           <button
                             type="button"
@@ -1599,7 +1870,9 @@ export function ContainerTracePage() {
                               </button>
                             </th>
                             <td className="text-xs">
-                              {lot.stage ? traceStageLabel(lot.stage, locale) : "—"}
+                              {lot.stage
+                                ? traceStageLabel(lot.stage, locale)
+                                : "—"}
                             </td>
                             <td className="font-mono text-xs">
                               {lot.producedKg}

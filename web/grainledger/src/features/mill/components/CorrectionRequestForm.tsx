@@ -51,7 +51,9 @@ export function CorrectionRequestForm({
   const formId = useId();
   const inFlight = useRef(false);
   const command = useRef<CreateCorrectionRequest | null>(null);
-  const [fetchedOperations, setFetchedOperations] = useState<CommittedOperationOption[]>([]);
+  const [fetchedOperations, setFetchedOperations] = useState<
+    CommittedOperationOption[]
+  >([]);
   const [loadingFetchedOps, setLoadingFetchedOps] = useState(!operationsData);
   const [fetchedOpsError, setFetchedOpsError] = useState<string | null>(null);
   const [createOperationId, setCreateOperationId] = useState("");
@@ -70,21 +72,28 @@ export function CorrectionRequestForm({
             const res = (await ledgerEndpoints.getOperations({
               ...paging,
               status: "COMMITTED",
-            })) as ApiPage<CommittedOperationOption> | CommittedOperationOption[];
+            })) as
+              | ApiPage<CommittedOperationOption>
+              | CommittedOperationOption[];
             if (Array.isArray(res)) {
               return { items: res, hasMore: false };
             }
             return res;
           },
         );
-        const committedOps = items.filter((item) => item.status === "COMMITTED");
+        const committedOps = items.filter(
+          (item) => item.status === "COMMITTED",
+        );
         if (active) setFetchedOperations(committedOps);
       } catch (err: unknown) {
         if (active) {
           setFetchedOpsError(
             err instanceof Error
               ? err.message
-              : t("mill.corrections.loadOperationsError", "Không thể tải danh sách công đoạn."),
+              : t(
+                  "mill.corrections.loadOperationsError",
+                  "Không thể tải danh sách công đoạn.",
+                ),
           );
         }
       } finally {
@@ -98,8 +107,11 @@ export function CorrectionRequestForm({
   }, [operationsData, t]);
 
   const operations = operationsData ? operationsData.items : fetchedOperations;
-  const loadingOps = operationsData ? operationsData.loading : loadingFetchedOps;
-  const displayError = createError ?? (operationsData ? operationsData.error : fetchedOpsError);
+  const loadingOps = operationsData
+    ? operationsData.loading
+    : loadingFetchedOps;
+  const displayError =
+    createError ?? (operationsData ? operationsData.error : fetchedOpsError);
 
   const handleReset = () => {
     setCreateOperationId("");
@@ -137,8 +149,15 @@ export function CorrectionRequestForm({
       inFlight.current = true;
       setSubmittingCreate(true);
       setCreateError(null);
-      if (command.current?.operationId !== trimmedOpId || command.current.reason !== trimmedReason) {
-        command.current = { id: crypto.randomUUID(), operationId: trimmedOpId, reason: trimmedReason };
+      if (
+        command.current?.operationId !== trimmedOpId ||
+        command.current.reason !== trimmedReason
+      ) {
+        command.current = {
+          id: crypto.randomUUID(),
+          operationId: trimmedOpId,
+          reason: trimmedReason,
+        };
       }
       await ledgerEndpoints.createCorrection(command.current);
       toast.success(
@@ -155,7 +174,12 @@ export function CorrectionRequestForm({
       onCreated();
     } catch (err: unknown) {
       setCreateError(
-        err instanceof Error ? err.message : text("Lỗi khi gửi yêu cầu sửa đổi.", "Failed to submit correction request."),
+        err instanceof Error
+          ? err.message
+          : text(
+              "Lỗi khi gửi yêu cầu sửa đổi.",
+              "Failed to submit correction request.",
+            ),
       );
     } finally {
       inFlight.current = false;
@@ -169,7 +193,9 @@ export function CorrectionRequestForm({
     "Gửi đề xuất sửa đổi công đoạn đã chốt sổ cái để đối soát",
   );
   const useManualInput = createManualMode || operations.length === 0;
-  const opFieldId = useManualInput ? `${formId}-op-input` : `${formId}-op-select`;
+  const opFieldId = useManualInput
+    ? `${formId}-op-input`
+    : `${formId}-op-select`;
   const reasonFieldId = `${formId}-reason-input`;
 
   const formBody = (
@@ -178,7 +204,10 @@ export function CorrectionRequestForm({
       className="record-form space-y-5 p-4 sm:p-6"
     >
       {/* Note callout */}
-      <div className="flex items-start gap-3 rounded-xl border border-accent-primary/20 bg-accent-primary/5 p-3.5 text-xs">
+      <div
+        data-ui-detail="secondary"
+        className="flex items-start gap-3 rounded-xl border border-accent-primary/20 bg-accent-primary/5 p-3.5 text-xs"
+      >
         <Info
           size={18}
           weight="fill"
@@ -207,7 +236,12 @@ export function CorrectionRequestForm({
           role="alert"
           className="flex items-start gap-2.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3.5 text-xs text-accent-danger"
         >
-          <WarningCircle size={18} weight="fill" className="mt-0.5 shrink-0" aria-hidden="true" />
+          <WarningCircle
+            size={18}
+            weight="fill"
+            className="mt-0.5 shrink-0"
+            aria-hidden="true"
+          />
           <span>{displayError}</span>
         </div>
       )}
@@ -343,7 +377,10 @@ export function CorrectionRequestForm({
           <button
             type="button"
             onClick={handleReset}
-            disabled={submittingCreate || (!createOperationId && !createReason && !createError)}
+            disabled={
+              submittingCreate ||
+              (!createOperationId && !createReason && !createError)
+            }
             className="record-button rounded-full"
           >
             <Trash size={14} aria-hidden="true" />
@@ -373,7 +410,9 @@ export function CorrectionRequestForm({
           ) : (
             <>
               <PencilSimpleLine size={15} weight="bold" aria-hidden="true" />
-              <span>{t("mill.corrections.submitRequest", "Gửi yêu cầu sửa")}</span>
+              <span>
+                {t("mill.corrections.submitRequest", "Gửi yêu cầu sửa")}
+              </span>
             </>
           )}
         </button>
