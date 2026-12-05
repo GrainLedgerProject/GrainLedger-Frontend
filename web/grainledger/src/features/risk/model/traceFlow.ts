@@ -114,23 +114,92 @@ export function traceRelationLabel(
 ): string {
   const key = (kind ?? "").toUpperCase();
   const map: Record<string, [string, string]> = {
-    RECEIVING: ["Nhập kho / Thu mua", "Receiving"],
-    CLEANING: ["Làm sạch", "Cleaning"],
-    DRYING: ["Sấy", "Drying"],
+    // Backend ledger_operations.kind
+    DRYING: ["Sấy lúa", "Drying"],
     MILLING: ["Xay xát", "Milling"],
-    PROCESSING: ["Chế biến", "Processing"],
-    BLENDING: ["Phối trộn", "Blending"],
-    PACKAGING: ["Đóng gói", "Packaging"],
-    SPLIT: ["Tách lô", "Split"],
     MERGE: ["Gộp lô", "Merge"],
-    TRANSFER: ["Điều chuyển", "Transfer"],
+    BLENDING: ["Phối trộn", "Blending"],
+    BAGGING: ["Đóng bao", "Bagging"],
+    // Backend ledger_custody_events.action & pool events
+    INGRESS: ["Nhập khối lưu trữ", "Pool ingress"],
+    WITHDRAW: ["Xuất khối lưu trữ", "Pool withdraw"],
+    POOL_INGRESS: ["Nhập khối lưu trữ", "Pool ingress"],
+    POOL_WITHDRAW: ["Xuất khối lưu trữ", "Pool withdraw"],
+    CUSTODY: ["Lưu ký / Điều chuyển", "Custody"],
+    CLEARANCE: ["Giải phóng vị trí", "Location clearance"],
+    // Backend trace graph relationType & container loading
+    PROCESSING: ["Chế biến", "Processing"],
     CONTAINER_LOAD: ["Xếp container", "Container loading"],
+    CONTAINER_LOADING: ["Xếp container", "Container loading"],
+    ACTUAL_LOADING: ["Xếp container thực tế", "Actual container loading"],
+    // Receipt / transfer / adjustment
+    RECEIPT: ["Tiếp nhận lúa", "Paddy received"],
+    RECEIVING: ["Nhập kho / Thu mua", "Receiving"],
+    TRANSFER: ["Điều chuyển", "Transfer"],
+    HOLD: ["Tạm giữ", "Hold"],
+    CORRECTION: ["Điều chỉnh", "Correction"],
     ADJUSTMENT: ["Điều chỉnh", "Adjustment"],
     RECONCILIATION: ["Đối soát", "Reconciliation"],
+    PROCESSING_COMPENSATION: ["Đảo bút toán chế biến", "Processing compensation"],
+    // Legacy aliases
+    CLEANING: ["Làm sạch", "Cleaning"],
+    PACKAGING: ["Đóng bao", "Bagging"],
+    SPLIT: ["Tách lô", "Split"],
   };
   const found = map[key];
   if (found) return locale === "vi" ? found[0] : found[1];
   return kind || (locale === "vi" ? "Biến động" : "Operation");
+}
+
+export function traceStageLabel(
+  stage: string | undefined,
+  locale: "vi" | "en" = "vi",
+): string {
+  const key = (stage ?? "").toUpperCase();
+  const map: Record<string, [string, string]> = {
+    RAW_PADDY: ["Lúa tươi", "Raw paddy"],
+    DRIED_PADDY: ["Lúa khô", "Dried paddy"],
+    HEAD_RICE: ["Gạo nguyên", "Head rice"],
+    BROKEN_RICE: ["Gạo tấm", "Broken rice"],
+    BRAN: ["Cám", "Bran"],
+    HUSK: ["Trấu", "Husk"],
+    BLENDED_RICE: ["Gạo phối trộn", "Blended rice"],
+    BAGGED_RICE: ["Gạo đóng bao", "Bagged rice"],
+  };
+  const found = map[key];
+  if (found) return locale === "vi" ? found[0] : found[1];
+  return stage || (locale === "vi" ? "Lô hàng" : "Lot");
+}
+
+function traceContainerStatusLabel(
+  status: string | undefined,
+  locale: "vi" | "en" = "vi",
+): string {
+  const key = (status ?? "").toUpperCase();
+  const map: Record<string, [string, string]> = {
+    PLANNED: ["Đã lập kế hoạch", "Planned"],
+    LOADING: ["Đang xếp hàng", "Loading"],
+    CLOSED: ["Đã đóng container", "Closed"],
+  };
+  const found = map[key];
+  if (found) return locale === "vi" ? found[0] : found[1];
+  return status || "Container";
+}
+
+function traceRestrictionLabel(
+  restriction: string,
+  locale: "vi" | "en" = "vi",
+): string {
+  const key = restriction.toUpperCase();
+  const map: Record<string, [string, string]> = {
+    HOLD: ["Tạm giữ (HOLD)", "Hold"],
+    CORRECTION: ["Đang điều chỉnh", "Correction"],
+    RECEIVING_DISCREPANCY: ["Chênh lệch tiếp nhận", "Receiving discrepancy"],
+    SUPERSEDED: ["Đã thay thế", "Superseded"],
+  };
+  const found = map[key];
+  if (found) return locale === "vi" ? found[0] : found[1];
+  return restriction;
 }
 
 function formatKg(value: string | undefined): string {
@@ -187,7 +256,7 @@ function buildContainerFlowNode({
     id: `container:${containerId}`,
     kind: "container",
     label: info?.code || (containerId === focusContainerId ? containerLabel : undefined) || containerId.slice(0, 12),
-    sublabel: info?.status || "CONTAINER",
+    sublabel: traceContainerStatusLabel(info?.status, locale),
     badge: info?.held ? "HOLD container" : info?.restricted ? (locale === "vi" ? "Lô hạn chế" : "Restricted lot") : undefined,
     meta,
     containerId,
@@ -306,12 +375,18 @@ export function buildTraceFlowGraph({
     if (lot.producedKg) meta.push(`${locale === "vi" ? "Sản lượng" : "Produced"}: ${formatKg(lot.producedKg)} kg`);
     if (physicalKg) meta.push(`${locale === "vi" ? "Tồn vật lý" : "Physical"}: ${formatKg(physicalKg)} kg`);
     if (availKg) meta.push(`${locale === "vi" ? "Khả dụng" : "Available"}: ${formatKg(availKg)} kg`);
-    if (lot.restrictions?.length) meta.push(`HOLD: ${lot.restrictions.join(", ")}`);
+    if (lot.restrictions?.length) {
+      meta.push(
+        `${locale === "vi" ? "Hạn chế" : "Restrictions"}: ${lot.restrictions
+          .map((item) => traceRestrictionLabel(item, locale))
+          .join(", ")}`,
+      );
+    }
     nodesMap.set(`lot:${lot.id}`, {
       id: `lot:${lot.id}`,
       kind: "lot",
       label: lot.code || lot.id,
-      sublabel: lot.stage || (locale === "vi" ? "Lô hàng" : "Lot"),
+      sublabel: traceStageLabel(lot.stage, locale),
       badge: held ? "HOLD" : undefined,
       meta,
       lotId: lot.id,

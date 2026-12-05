@@ -131,41 +131,41 @@ export function TraceFlowchart({
   const nodeColors = (node: FlowNode, isSelected: boolean) => {
     if (node.restricted) {
       return {
-        fill: "var(--color-functional-rejected-bg, #fdf2f2)",
+        fill: "var(--color-rejected-bg, #fef2ee)",
         stroke: isSelected
-          ? "var(--color-accent-danger, #b91c1c)"
-          : "var(--color-functional-rejected-border, #f5c2c7)",
+          ? "var(--color-accent-danger, #b5412b)"
+          : "var(--color-rejected-border, #b5412b)",
       };
     }
     if (node.kind === "container") {
       return {
-        fill: "var(--color-functional-balanced-bg, #eef7f1)",
+        fill: "var(--color-balanced-bg, #f0fdf4)",
         stroke: isSelected
-          ? "var(--color-accent-primary, #1f6f54)"
-          : "var(--color-accent-primary, #1f6f54)",
+          ? "var(--color-accent-primary, #2f6b3a)"
+          : "var(--color-accent-primary, #2f6b3a)",
       };
     }
     if (node.kind === "operation") {
       return {
-        fill: "var(--color-surface-raised, #f4f5f3)",
+        fill: "var(--color-surface-raised, #f3f6f9)",
         stroke: isSelected
-          ? "var(--color-accent-primary, #1f6f54)"
-          : "var(--color-ink-tertiary, #9aa59f)",
+          ? "var(--color-accent-primary, #2f6b3a)"
+          : "var(--color-ink-tertiary, #5f6f82)",
       };
     }
     if (node.kind === "custody") {
       return {
-        fill: "var(--color-functional-stale-bg, #fef9ec)",
+        fill: "var(--color-stale-bg, #fefce8)",
         stroke: isSelected
-          ? "var(--color-accent-warning, #b45309)"
-          : "var(--color-functional-stale-border, #f59e0b)",
+          ? "var(--color-accent-warning, #946200)"
+          : "var(--color-stale-border, #d9a441)",
       };
     }
     return {
       fill: "var(--color-surface-base, #ffffff)",
       stroke: isSelected
-        ? "var(--color-accent-primary, #1f6f54)"
-        : "var(--color-ink-tertiary, #b0bab4)",
+        ? "var(--color-accent-primary, #2f6b3a)"
+        : "var(--color-ink-tertiary, #5f6f82)",
     };
   };
 
@@ -353,7 +353,7 @@ export function TraceFlowchart({
                 <text
                   x={12}
                   y={23}
-                  className="fill-ink-primary text-[11.5px] font-mono font-bold"
+                  className="fill-ink-primary text-xs font-mono font-bold"
                 >
                   {node.label.length > 22
                     ? `${node.label.slice(0, 20)}…`
@@ -369,7 +369,7 @@ export function TraceFlowchart({
                     x={node.width - 12}
                     y={56}
                     textAnchor="end"
-                    className="fill-accent-danger text-[9.5px] font-bold"
+                    className="fill-accent-danger text-xs font-bold"
                   >
                     {node.badge}
                   </text>

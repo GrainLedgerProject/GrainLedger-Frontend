@@ -43,6 +43,7 @@ import {
   buildTraceFlowGraph,
   traceLotOrder,
   traceRelationLabel,
+  traceStageLabel,
   type TraceFlowCustodyInput,
   type TraceFlowOperationInput,
 } from "../model/traceFlow";
@@ -133,6 +134,7 @@ interface TraceResult {
     }[];
     contributions?:
       | {
+          sourceLotCode: string;
           sourceLotId: string;
           quantityKg: string;
           denominatorKg: string;
@@ -151,6 +153,7 @@ interface TraceResult {
   }[];
   sources: {
     lotId: string;
+    lotCode: string;
     provenance: {
       sourceRecordId?: string;
       procurementId?: string;
@@ -165,6 +168,7 @@ interface TraceResult {
       originalUnit?: string;
       riceVariety: string;
       currentReferenceLabels?: {
+        farmerCode?: string;
         farmerName?: string;
         plotCode?: string;
         seasonName?: string;
@@ -800,8 +804,8 @@ export function TraceabilityPage() {
                             </span>
                           </th>
                           <td className={tableCell}>
-                            <span className="inline-block rounded-full border border-ink-tertiary/20 bg-surface-raised px-2 py-0.5 font-semibold dark:bg-surface-overlay">
-                              {item.stage}
+                            <span className="inline-block rounded-full border border-ink-tertiary/20 bg-surface-raised px-2 py-0.5 font-semibold text-ink-secondary dark:bg-surface-overlay">
+                              {traceStageLabel(item.stage, locale)}
                             </span>
                           </td>
                           <td className={`${tableCell} text-left`}>
@@ -1351,7 +1355,9 @@ export function TraceabilityPage() {
                                         </div>
                                       </th>
                                       <td className={tableCell}>
-                                        {item.stage}
+                                        <span className="inline-block rounded-full border border-ink-tertiary/20 bg-surface-raised px-2 py-0.5 text-[11px] font-semibold text-ink-secondary dark:bg-surface-overlay">
+                                          {traceStageLabel(item.stage, locale)}
+                                        </span>
                                       </td>
                                       <td
                                         className={`${tableCell} text-left font-mono tabular-nums`}
@@ -1797,7 +1803,7 @@ export function TraceabilityPage() {
                             >
                               {orderedLots.map((item) => (
                                 <option key={item.id} value={item.id}>
-                                  {item.code} ({item.stage})
+                                  {item.code} ({traceStageLabel(item.stage, locale)})
                                 </option>
                               ))}
                             </select>
@@ -1808,7 +1814,7 @@ export function TraceabilityPage() {
                           lotId={effectiveResidueLotId}
                           lotLabel={
                             selectedResidueLot
-                              ? `${selectedResidueLot.code} (${selectedResidueLot.stage})`
+                              ? `${selectedResidueLot.code} (${traceStageLabel(selectedResidueLot.stage, locale)})`
                               : undefined
                           }
                         />
@@ -1867,9 +1873,9 @@ export function TraceabilityPage() {
                                     />
                                   </div>
                                   <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-secondary">
-                                    <span className="font-mono">
+                                    {/* <span className="font-mono">
                                       {plan.proposalId}
-                                    </span>
+                                    </span> */}
                                     {canOpenPlan && (
                                       <Link
                                         to={planReviewPath(plan.planId)}
@@ -2062,8 +2068,8 @@ export function TraceabilityPage() {
                                               scope="row"
                                               className={`${tableCell} font-mono font-semibold`}
                                             >
-                                              {names.get(c.sourceLotId) ??
-                                                c.sourceLotId}
+                                              {names.get(c.sourceLotCode) ??
+                                                c.sourceLotCode}
                                             </th>
                                             <td
                                               className={`${tableCell} text-left font-mono tabular-nums`}
@@ -2103,143 +2109,159 @@ export function TraceabilityPage() {
                               {text("Thông tin lô nguồn", "Source lot details")}
                             </h3>
                             <ul className="divide-y divide-ink-tertiary/15 rounded-xl border border-ink-tertiary/20 text-sm">
-                              {r.sources.map(({ lotId, provenance }) => {
-                                const sourceRecordId =
-                                  provenance?.sourceRecordId;
-                                const evidenceOpen =
-                                  Boolean(sourceRecordId) &&
-                                  expandedSourceLotId === sourceRecordId;
-                                return (
-                                  <li
-                                    key={lotId}
-                                    className="space-y-1.5 px-3 py-2.5"
-                                  >
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                      <p className="break-all font-mono font-semibold">
-                                        {names.get(lotId) ?? lotId}
-                                      </p>
-                                      {sourceRecordId &&
-                                        canReadSourceEvidence && (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              setExpandedSourceLotId(
-                                                evidenceOpen
-                                                  ? null
-                                                  : sourceRecordId,
-                                              )
-                                            }
-                                            className="text-xs font-semibold text-accent-primary hover:underline"
-                                          >
-                                            {evidenceOpen
-                                              ? text(
-                                                  "Ẩn chứng cứ mẫu & lab",
-                                                  "Hide sample & lab evidence",
+                              {r.sources.map(
+                                ({ lotId, lotCode, provenance }) => {
+                                  const sourceRecordId =
+                                    provenance?.sourceRecordId;
+                                  const evidenceOpen =
+                                    Boolean(sourceRecordId) &&
+                                    expandedSourceLotId === sourceRecordId;
+                                  return (
+                                    <li
+                                      key={lotId}
+                                      className="space-y-1.5 px-3 py-2.5"
+                                    >
+                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <p className="break-all font-mono font-semibold">
+                                          {names.get(lotCode) ?? lotCode}
+                                        </p>
+                                        {sourceRecordId &&
+                                          canReadSourceEvidence && (
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                setExpandedSourceLotId(
+                                                  evidenceOpen
+                                                    ? null
+                                                    : sourceRecordId,
                                                 )
-                                              : text(
-                                                  "Xem chứng cứ nguồn (mẫu & lab)",
-                                                  "View source evidence",
-                                                )}
-                                          </button>
-                                        )}
-                                    </div>
-                                    {provenance && (
-                                      <details className="mt-1 text-xs">
-                                        <summary className="cursor-pointer font-medium">
-                                          {text(
-                                            "Chi tiết nguồn gốc",
-                                            "Provenance details",
+                                              }
+                                              className="text-xs font-semibold text-accent-primary hover:underline"
+                                            >
+                                              {evidenceOpen
+                                                ? text(
+                                                    "Ẩn chứng cứ mẫu & lab",
+                                                    "Hide sample & lab evidence",
+                                                  )
+                                                : text(
+                                                    "Xem chứng cứ nguồn (mẫu & lab)",
+                                                    "View source evidence",
+                                                  )}
+                                            </button>
                                           )}
-                                        </summary>
-                                        <div className="mt-1.5 space-y-1 text-ink-secondary">
-                                          <p className="break-all">
-                                            {text("Thu mua", "Procurement")} ·{" "}
-                                            {canOpenReceipt &&
-                                            provenance.procurementId ? (
-                                              <Link
-                                                className="text-accent-primary underline"
-                                                to={receiptPath(
-                                                  provenance.procurementId,
-                                                )}
-                                              >
-                                                {provenance.procurementCode}
-                                              </Link>
-                                            ) : (
-                                              provenance.procurementCode
-                                            )}{" "}
-                                            · {provenance.procurementItemId}
-                                          </p>
-                                          <p className="break-all">
+                                      </div>
+                                      {provenance && (
+                                        <details className="mt-1 text-xs">
+                                          <summary className="cursor-pointer font-medium">
                                             {text(
-                                              "Nông hộ / thửa / mùa vụ",
-                                              "Farmer / plot / season",
-                                            )}{" "}
-                                            · {provenance.farmerId} ·{" "}
-                                            {provenance.plotId} ·{" "}
-                                            {provenance.seasonId}
-                                          </p>
-                                          <p>
-                                            {provenance.riceVariety} ·{" "}
-                                            {provenance.originalValue}{" "}
-                                            {provenance.originalUnit} ·{" "}
-                                            {provenance.expectedKg} kg
-                                          </p>
-                                          {canOpenReceipt &&
-                                            provenance.sourceRecordId && (
-                                              <Link
-                                                className="text-accent-primary underline"
-                                                to={sourceLotPath(
-                                                  provenance.sourceRecordId,
-                                                )}
-                                              >
-                                                {text(
-                                                  "Mở lô nguồn và mẫu",
-                                                  "Open source lot and samples",
-                                                )}
-                                              </Link>
+                                              "Chi tiết nguồn gốc",
+                                              "Provenance details",
                                             )}
-                                        </div>
-                                      </details>
-                                    )}
-                                    <p className="break-words text-xs text-ink-secondary">
-                                      {provenance
-                                        ? [
-                                            provenance.procurementCode,
-                                            provenance.riceVariety,
-                                            provenance.currentReferenceLabels
-                                              ?.farmerName,
-                                            provenance.currentReferenceLabels
-                                              ?.plotCode ?? provenance.plotId,
-                                            provenance.currentReferenceLabels
-                                              ?.seasonName,
-                                          ]
-                                            .filter(Boolean)
-                                            .join(" · ")
-                                        : text(
-                                            "Thông tin nguồn bị giới hạn",
-                                            "Source details restricted",
-                                          )}
-                                    </p>
-                                    {evidenceOpen && sourceRecordId && (
-                                      <TraceSourceEvidence
-                                        sourceLotId={sourceRecordId}
-                                        sourceLotCode={names.get(lotId)}
-                                        onTraceFromLab={(rId, resId) => {
-                                          setRunLabKey(null);
-                                          setParams(
-                                            {
-                                              reportId: rId,
-                                              resultId: resId,
-                                              view,
-                                            },
-                                            { preventScrollReset: true },
-                                          );
-                                        }}
-                                      />
-                                    )}
-                                  </li>
-                                );
-                              })}
+                                          </summary>
+                                          <div className="mt-1.5 space-y-1 text-ink-secondary">
+                                            <p className="break-all">
+                                              {text("Thu mua", "Procurement")} ·{" "}
+                                              {canOpenReceipt &&
+                                              provenance.procurementId ? (
+                                                <Link
+                                                  className="text-accent-primary underline"
+                                                  to={receiptPath(
+                                                    provenance.procurementId,
+                                                  )}
+                                                >
+                                                  {provenance.procurementCode}
+                                                </Link>
+                                              ) : (
+                                                provenance.procurementCode
+                                              )}
+                                            </p>
+                                            <p className="break-all">
+                                              {text("Nông hộ: ", "Farmer: ")}
+                                              {
+                                                provenance
+                                                  .currentReferenceLabels
+                                                  ?.farmerName
+                                              }
+                                            </p>
+                                            <p className="break-all">
+                                              {text("Thửa: ", "Plot: ")}
+                                              {
+                                                provenance
+                                                  .currentReferenceLabels
+                                                  ?.plotCode
+                                              }
+                                            </p>
+                                            <p className="break-all">
+                                              {text("Vụ mùa: ", "Season: ")}
+                                              {
+                                                provenance
+                                                  .currentReferenceLabels
+                                                  ?.seasonName
+                                              }
+                                            </p>
+                                            <p>
+                                              {provenance.riceVariety} ·{" "}
+                                              {provenance.originalValue}{" "}
+                                              {provenance.originalUnit} ·{" "}
+                                              {provenance.expectedKg} kg
+                                            </p>
+                                            {canOpenReceipt &&
+                                              provenance.sourceRecordId && (
+                                                <Link
+                                                  className="text-accent-primary underline"
+                                                  to={sourceLotPath(
+                                                    provenance.sourceRecordId,
+                                                  )}
+                                                >
+                                                  {text(
+                                                    "Mở lô nguồn và mẫu",
+                                                    "Open source lot and samples",
+                                                  )}
+                                                </Link>
+                                              )}
+                                          </div>
+                                        </details>
+                                      )}
+                                      <p className="break-words text-xs text-ink-secondary">
+                                        {provenance
+                                          ? [
+                                              provenance.procurementCode,
+                                              provenance.riceVariety,
+                                              provenance.currentReferenceLabels
+                                                ?.farmerName,
+                                              provenance.currentReferenceLabels
+                                                ?.plotCode ?? provenance.plotId,
+                                              provenance.currentReferenceLabels
+                                                ?.seasonName,
+                                            ]
+                                              .filter(Boolean)
+                                              .join(" · ")
+                                          : text(
+                                              "Thông tin nguồn bị giới hạn",
+                                              "Source details restricted",
+                                            )}
+                                      </p>
+                                      {evidenceOpen && sourceRecordId && (
+                                        <TraceSourceEvidence
+                                          sourceLotId={sourceRecordId}
+                                          sourceLotCode={names.get(lotId)}
+                                          onTraceFromLab={(rId, resId) => {
+                                            setRunLabKey(null);
+                                            setParams(
+                                              {
+                                                reportId: rId,
+                                                resultId: resId,
+                                                view,
+                                              },
+                                              { preventScrollReset: true },
+                                            );
+                                          }}
+                                        />
+                                      )}
+                                    </li>
+                                  );
+                                },
+                              )}
                             </ul>
                           </section>
                         )}

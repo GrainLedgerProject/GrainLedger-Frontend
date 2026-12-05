@@ -37,6 +37,7 @@ import {
   buildTraceFlowGraph,
   traceLotOrder,
   traceRelationLabel,
+  traceStageLabel,
 } from "../model/traceFlow";
 import { ActualLoading, ContainerLotFlow } from "../components/ActualLoading";
 import {
@@ -1597,7 +1598,9 @@ export function ContainerTracePage() {
                                 {lot.code}
                               </button>
                             </th>
-                            <td className="text-xs">{lot.stage ?? "—"}</td>
+                            <td className="text-xs">
+                              {lot.stage ? traceStageLabel(lot.stage, locale) : "—"}
+                            </td>
                             <td className="font-mono text-xs">
                               {lot.producedKg}
                             </td>
