@@ -317,7 +317,6 @@ export const AppHeader: React.FC<AppHeaderProps> = ({ breadcrumbs }) => {
 
                   {/* Navigation Links */}
                   <div className="space-y-1">
-                    <MinimalModeToggle />
                     <Link
                       to="/settings/profile"
                       onClick={() => setIsUserMenuOpen(false)}

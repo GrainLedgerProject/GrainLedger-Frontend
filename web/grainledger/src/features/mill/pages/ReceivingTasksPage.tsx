@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   Truck,
   WarningCircle,
+  X,
 } from "@phosphor-icons/react";
 import {
   ledgerEndpoints,
@@ -29,6 +30,7 @@ import {
 } from "@/api/ledger";
 import { useAuthStore } from "@/app/store/authStore";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
+import { Modal } from "@/shared/ui/Modal";
 import { StatusBadge, type StatusType } from "@/shared/ui/StatusBadge";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
@@ -614,21 +616,31 @@ export function ReceivingTasksPage() {
             </div>
           </section>
 
-          {/* Detail Panel */}
-          {selected && (
-            <section className="record-card">
-              <div className="record-card-header">
+          {/* Procurement / Receiving Detail Modal */}
+          <Modal
+            isOpen={Boolean(selected)}
+            onClose={() => setSelected("")}
+            ariaLabelledBy="receiving-modal-title"
+          >
+            <div className="flex max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-5xl flex-col overflow-hidden rounded-2xl border border-ink-tertiary/25 bg-surface-base shadow-xl animate-ledger-in dark:bg-surface-raised">
+              {/* Modal Header */}
+              <header className="flex shrink-0 items-center justify-between gap-3 border-b border-ink-tertiary/15 bg-surface-raised/70 px-5 py-4 sm:px-6 dark:bg-surface-overlay/40">
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="record-icon-tile" aria-hidden="true">
                     <Scales size={20} weight="bold" />
                   </span>
+
                   <div className="min-w-0">
-                    <h2 className="font-display text-base font-bold text-ink-primary">
+                    <h2
+                      id="receiving-modal-title"
+                      className="font-display text-base font-bold text-ink-primary sm:text-lg"
+                    >
                       {detail.data?.code ??
-                        text("Chi tiết tiếp nhận", "Receiving detail")}
+                        text("Phiếu thu mua", "Procurement slip")}
                     </h2>
+
                     {detail.data && (
-                      <p className="mt-0.5 text-xs text-ink-secondary">
+                      <p className="mt-0.5 truncate text-xs text-ink-secondary">
                         {detail.data.facilityName} ·{" "}
                         {detail.data.receivingLocationName} ·{" "}
                         {detail.data.ownerCompanyName}
@@ -636,29 +648,42 @@ export function ReceivingTasksPage() {
                     )}
                   </div>
                 </div>
-                {detail.data && (
-                  <StatusBadge
-                    status={mapReceivingBadge(detail.data.status)}
-                    size="sm"
-                    label={text(...statuses[detail.data.status])}
-                  />
-                )}
-              </div>
 
-              <div className="space-y-5 p-4 sm:p-5">
+                <div className="flex shrink-0 items-center gap-2">
+                  {detail.data && (
+                    <StatusBadge
+                      status={mapReceivingBadge(detail.data.status)}
+                      size="sm"
+                      label={text(...statuses[detail.data.status])}
+                    />
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => setSelected("")}
+                    aria-label={text("Đóng cửa sổ", "Close modal")}
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-primary dark:hover:bg-surface-overlay"
+                  >
+                    <X size={20} aria-hidden="true" />
+                  </button>
+                </div>
+              </header>
+
+              {/* Modal Content */}
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6">
                 {detail.error && (
-                  <div className="text-xs">
+                  <div className="mb-4 text-xs">
                     <Feedback error={detail.error} />
                   </div>
                 )}
 
                 {detail.isPending && (
-                  <div className="flex justify-center py-6">
+                  <div className="flex justify-center py-10">
                     <GrainLoader
                       size="sm"
                       label={text(
-                        "Đang tải chi tiết tiếp nhận...",
-                        "Loading receiving details...",
+                        "Đang tải chi tiết phiếu thu mua...",
+                        "Loading procurement details...",
                       )}
                     />
                   </div>
@@ -682,8 +707,8 @@ export function ReceivingTasksPage() {
                   />
                 )}
               </div>
-            </section>
-          )}
+            </div>
+          </Modal>
         </>
       )}
     </div>

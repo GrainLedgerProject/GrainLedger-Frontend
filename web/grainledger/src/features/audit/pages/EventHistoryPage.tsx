@@ -1029,7 +1029,7 @@ export const EventHistoryPage: React.FC = () => {
                           </div>
                         </td>
                         <td className="py-3.5 px-4">
-                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/20 text-ink-primary">
+                          <span className="inline-flex w-fit min-w-max shrink-0 whitespace-nowrap">
                             {eventLabel(evt.eventType, i18n.language)}
                           </span>
                         </td>
