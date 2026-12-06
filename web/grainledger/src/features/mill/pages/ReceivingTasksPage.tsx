@@ -18,6 +18,8 @@ import {
   Truck,
   WarningCircle,
   X,
+  CaretUp,
+  CaretUpDown,
 } from "@phosphor-icons/react";
 import {
   ledgerEndpoints,
@@ -39,6 +41,7 @@ import {
   CorrectionEvidenceDownload,
 } from "../components/CorrectionEvidence";
 import { millPaths } from "../paths";
+import { formatDisplayDate } from "@/shared/utils/dayjs";
 
 const scope = ["ledger-receiving"];
 const statuses: Record<ReceivingStatus, [string, string]> = {
@@ -174,6 +177,40 @@ export function ReceivingTasksPage() {
   function filter(patch: Partial<ReceivingQuery>) {
     setSelected("");
     setFilters((current) => ({ ...current, page: 1, ...patch }));
+  }
+
+  function handleSort(column: NonNullable<ReceivingQuery["sortBy"]>) {
+    const isSameColumn = filters.sortBy === column;
+    const nextDirection: ReceivingQuery["sortDirection"] =
+      isSameColumn && filters.sortDirection === "desc" ? "asc" : "desc";
+    filter({ sortBy: column, sortDirection: nextDirection });
+  }
+
+  function renderSortIcon(column: NonNullable<ReceivingQuery["sortBy"]>) {
+    if (filters.sortBy !== column) {
+      return (
+        <CaretUpDown
+          size={13}
+          aria-hidden="true"
+          className="shrink-0 text-ink-tertiary opacity-70"
+        />
+      );
+    }
+    return filters.sortDirection === "asc" ? (
+      <CaretUp
+        size={13}
+        weight="bold"
+        aria-hidden="true"
+        className="shrink-0 text-accent-primary"
+      />
+    ) : (
+      <CaretDown
+        size={13}
+        weight="bold"
+        aria-hidden="true"
+        className="shrink-0 text-accent-primary"
+      />
+    );
   }
 
   const refreshing =
@@ -327,7 +364,7 @@ export function ReceivingTasksPage() {
                 </div>
               )}
 
-              <search className="record-filter grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <search className="record-filter grid gap-3 sm:grid-cols-2 lg:grid-cols-2">
                 <label className={fieldLabelClass}>
                   <span>
                     {text("Cơ sở được phân công", "Assigned facility")}
@@ -435,48 +472,6 @@ export function ReceivingTasksPage() {
                     ))}
                   </select>
                 </label>
-
-                <label className={fieldLabelClass}>
-                  <span>{text("Sắp xếp theo", "Sort by")}</span>
-                  <select
-                    value={filters.sortBy}
-                    onChange={(e) =>
-                      filter({
-                        sortBy: e.target.value as ReceivingQuery["sortBy"],
-                      })
-                    }
-                    className={controlClass}
-                  >
-                    <option value="receivedAt">
-                      {text("Ngày thu mua", "Procurement date")}
-                    </option>
-                    <option value="status">
-                      {text("Trạng thái", "Status")}
-                    </option>
-                    <option value="owner">
-                      {text("Chủ hàng", "Stock owner")}
-                    </option>
-                  </select>
-                </label>
-
-                <label className={fieldLabelClass}>
-                  <span>{text("Thứ tự", "Direction")}</span>
-                  <select
-                    value={filters.sortDirection}
-                    onChange={(e) =>
-                      filter({
-                        sortDirection: e.target
-                          .value as ReceivingQuery["sortDirection"],
-                      })
-                    }
-                    className={controlClass}
-                  >
-                    <option value="desc">
-                      {text("Giảm dần", "Descending")}
-                    </option>
-                    <option value="asc">{text("Tăng dần", "Ascending")}</option>
-                  </select>
-                </label>
               </search>
 
               {!facilityId && !lookups.isPending && (
@@ -517,8 +512,47 @@ export function ReceivingTasksPage() {
                             <th scope="col" className="px-4 py-3 text-left">
                               {text("Phiếu thu mua", "Procurement")}
                             </th>
-                            <th scope="col" className="px-4 py-3 text-left">
-                              {text("Chủ hàng", "Stock owner")}
+                            <th
+                              scope="col"
+                              aria-sort={
+                                filters.sortBy === "owner"
+                                  ? filters.sortDirection === "asc"
+                                    ? "ascending"
+                                    : "descending"
+                                  : "none"
+                              }
+                              className="px-4 py-3 text-left"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleSort("owner")}
+                                className="inline-flex items-center gap-1.5 uppercase tracking-wider transition-colors hover:text-ink-primary"
+                              >
+                                <span>{text("Chủ hàng", "Stock owner")}</span>
+                                {renderSortIcon("owner")}
+                              </button>
+                            </th>
+                            <th
+                              scope="col"
+                              aria-sort={
+                                filters.sortBy === "receivedAt"
+                                  ? filters.sortDirection === "asc"
+                                    ? "ascending"
+                                    : "descending"
+                                  : "none"
+                              }
+                              className="px-4 py-3 text-left"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleSort("receivedAt")}
+                                className="inline-flex items-center gap-1.5 uppercase tracking-wider transition-colors hover:text-ink-primary"
+                              >
+                                <span>
+                                  {text("Ngày thu mua", "Received Date")}
+                                </span>
+                                {renderSortIcon("receivedAt")}
+                              </button>
                             </th>
                             <th scope="col" className="px-4 py-3 text-left">
                               {text("Dự kiến (kg)", "Expected (kg)")}
@@ -526,8 +560,25 @@ export function ReceivingTasksPage() {
                             <th scope="col" className="px-4 py-3 text-left">
                               {text("Thực tế (kg)", "Actual (kg)")}
                             </th>
-                            <th scope="col" className="px-4 py-3 text-left">
-                              {text("Trạng thái", "Status")}
+                            <th
+                              scope="col"
+                              aria-sort={
+                                filters.sortBy === "status"
+                                  ? filters.sortDirection === "asc"
+                                    ? "ascending"
+                                    : "descending"
+                                  : "none"
+                              }
+                              className="px-4 py-3 text-left"
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleSort("status")}
+                                className="inline-flex items-center gap-1.5 uppercase tracking-wider transition-colors hover:text-ink-primary"
+                              >
+                                <span>{text("Trạng thái", "Status")}</span>
+                                {renderSortIcon("status")}
+                              </button>
                             </th>
                           </tr>
                         </thead>
@@ -558,6 +609,12 @@ export function ReceivingTasksPage() {
                                 </th>
                                 <td className="px-4 py-3 text-ink-primary">
                                   {row.ownerCompanyName}
+                                </td>
+                                <td className="px-4 py-3 text-ink-primary">
+                                  {formatDisplayDate(
+                                    row.receivedAt,
+                                    "DD/MM/YYYY HH:mm",
+                                  )}
                                 </td>
                                 <td className="px-4 py-3 text-left font-mono tabular-nums text-ink-secondary">
                                   {row.expectedTotalKg}

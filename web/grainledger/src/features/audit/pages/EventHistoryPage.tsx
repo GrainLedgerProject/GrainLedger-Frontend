@@ -1011,11 +1011,11 @@ export const EventHistoryPage: React.FC = () => {
                           <span className="font-mono text-xs font-bold text-accent-primary bg-accent-primary/10 px-2 py-0.5 rounded-md inline-block">
                             {evt.id}
                           </span>
-                          {evt.kind === "TRACEBACK" && (
+                          {/* {evt.kind === "TRACEBACK" && (
                             <span className="mt-1 block font-mono text-[11px] text-ink-secondary">
                               Trace ID: {evt.id}
                             </span>
-                          )}
+                          )} */}
                         </td>
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-1.5">
@@ -1029,7 +1029,7 @@ export const EventHistoryPage: React.FC = () => {
                           </div>
                         </td>
                         <td className="py-3.5 px-4">
-                          <span className="inline-flex w-fit min-w-max shrink-0 whitespace-nowrap">
+                          <span className="inline-flex items-center rounded-full border bg-functional-stale-bg dark:bg-functional-stale-bg/30 border-functional-stale-border text-accent-warning px-2 py-0.5 text-xs gap-1 select-none">
                             {eventLabel(evt.eventType, i18n.language)}
                           </span>
                         </td>

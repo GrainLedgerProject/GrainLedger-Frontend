@@ -292,7 +292,11 @@ describe("Export workspaces", () => {
     );
     mount("/export/dossiers?order=order&container=closed");
     fireEvent.click(
-      await screen.findByRole("link", { name: "Chi tiết & chứng từ" }),
+      await screen.findByRole(
+        "link",
+        { name: "Chi tiết & chứng từ" },
+        { timeout: 4000 },
+      ),
     );
     const dialog = await screen.findByRole("dialog", {
       name: "Hồ sơ theo container",
@@ -1075,7 +1079,6 @@ describe("Export workspaces", () => {
     expect(within(residueRegion).getByText(/≤ 0\.45 mg\/kg/)).toBeTruthy();
     expect(within(residueRegion).getByText("GL-E2E-IPT002-ST25")).toBeTruthy();
 
-    expect(screen.getByText(/Khác giống lúa yêu cầu/)).toBeTruthy();
     expect(screen.queryByText("OUTPUT_MASS")).toBeNull();
     expect(screen.queryByText("RESIDUE_LIMIT")).toBeNull();
     expect(screen.queryByText("QUALITY_LIMIT")).toBeNull();

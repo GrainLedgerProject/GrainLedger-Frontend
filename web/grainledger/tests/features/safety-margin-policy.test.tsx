@@ -119,7 +119,7 @@ describe("SafetyMarginPolicyPage", () => {
     renderPage();
 
     expect(await screen.findByText("Chính sách theo thị trường")).toBeTruthy();
-    expect(screen.getByText("Đo chất lượng lô thành phẩm")).toBeTruthy();
+    expect(screen.queryByText("Đo chất lượng lô thành phẩm")).toBeNull();
 
     const policySection = screen.getByRole("heading", { name: "Chính sách theo thị trường" }).closest("section")!;
     fireEvent.change(policySection.querySelector('select[name="marketId"]')!, {
@@ -171,5 +171,57 @@ describe("SafetyMarginPolicyPage", () => {
       }),
     );
     expect(await screen.findByText("Đã công bố chính sách v3.")).toBeTruthy();
+  });
+
+  it("lets MILL_OPERATOR inspect finished-lot quality observation tools", async () => {
+    useAuthStore.setState({
+      isAuthenticated: true,
+      user: {
+        id: "user-op",
+        email: "op@example.com",
+        displayName: "Operator",
+        role: "MILL_OPERATOR",
+        organizationId: "org-1",
+        isActive: true,
+        permissions: ["blend.quality-evidence.manage"],
+      },
+    });
+
+    vi.spyOn(catalogsEndpoints, "getMarkets").mockResolvedValue({
+      items: [],
+      page: 1,
+      pageSize: 50,
+      totalCount: 0,
+      hasMore: false,
+    });
+    vi.spyOn(catalogsEndpoints, "getCommodities").mockResolvedValue({
+      items: [],
+      page: 1,
+      pageSize: 50,
+      totalCount: 0,
+      hasMore: false,
+    });
+    vi.spyOn(catalogsEndpoints, "getActiveSubstances").mockResolvedValue({
+      items: [],
+      page: 1,
+      pageSize: 50,
+      totalCount: 0,
+      hasMore: false,
+    });
+    vi.spyOn(catalogsEndpoints, "getQualityAttributes").mockResolvedValue({
+      items: [{ id: "attr-1", code: "MOISTURE", name: "Độ ẩm", unit: "%", isActive: true }],
+      page: 1,
+      pageSize: 50,
+      totalCount: 1,
+      hasMore: false,
+    });
+    vi.spyOn(ledgerEndpoints, "getLookups").mockResolvedValue({
+      facilities: [{ id: "fac-1", name: "Nhà máy Thốt Nốt", version: "1" }],
+    });
+
+    renderPage();
+
+    expect(await screen.findByText("Đo chất lượng lô thành phẩm")).toBeTruthy();
+    expect(screen.queryByText("Chính sách theo thị trường")).toBeNull();
   });
 });

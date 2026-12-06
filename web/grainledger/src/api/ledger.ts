@@ -159,10 +159,18 @@ export interface OwnReceivingThreshold {
   revision: string;
 }
 
-export type ReceivingStatus = "PENDING_ARRIVAL" | "AWAITING_MANAGER_REVIEW" |
-  "REMEASUREMENT_REQUESTED" | "RECEIVED_MATCHED" | "RECEIVED_WITHIN_TOLERANCE" |
-  "RECEIVED_SHORTAGE_APPROVED" | "BLOCKED_UNRESOLVED";
-export type ReceivingReviewAction = "APPROVE_SHORTAGE" | "REQUEST_REMEASUREMENT" | "KEEP_BLOCKED";
+export type ReceivingStatus =
+  | "PENDING_ARRIVAL"
+  | "AWAITING_MANAGER_REVIEW"
+  | "REMEASUREMENT_REQUESTED"
+  | "RECEIVED_MATCHED"
+  | "RECEIVED_WITHIN_TOLERANCE"
+  | "RECEIVED_SHORTAGE_APPROVED"
+  | "BLOCKED_UNRESOLVED";
+export type ReceivingReviewAction =
+  | "APPROVE_SHORTAGE"
+  | "REQUEST_REMEASUREMENT"
+  | "KEEP_BLOCKED";
 export type ReceivingUnit = "KG" | "G" | "T";
 
 interface ReceivingThreshold {
@@ -238,7 +246,14 @@ export interface ReceivingTask {
     threshold: ReceivingThreshold | null;
     items: (ReceivingMeasurementLine & { actualKg: string })[];
   }[];
-  reviews: { id: string; measurementSetId: string; action: ReceivingReviewAction; reason: string; evidenceId: string; recordedAt: string }[];
+  reviews: {
+    id: string;
+    measurementSetId: string;
+    action: ReceivingReviewAction;
+    reason: string;
+    evidenceId: string;
+    recordedAt: string;
+  }[];
 }
 
 export interface ReceivingQuery extends PageQuery {
@@ -305,8 +320,22 @@ export interface CorrectionOperation {
   allowedVarianceKg?: string | null;
   confirmedVersion?: string | null;
   boundCorrectionId?: string | null;
-  inputs: { lotId: string; locationId: string; quantityKg: string; poolRevision?: number | string }[];
-  outputs: { id: string; code?: string; commodityId: string; stage: string; productIdentity?: string; locationId: string; quantityKg: string; originalLotId?: string }[];
+  inputs: {
+    lotId: string;
+    locationId: string;
+    quantityKg: string;
+    poolRevision?: number | string;
+  }[];
+  outputs: {
+    id: string;
+    code?: string;
+    commodityId: string;
+    stage: string;
+    productIdentity?: string;
+    locationId: string;
+    quantityKg: string;
+    originalLotId?: string;
+  }[];
 }
 
 export const ledgerEndpoints = {
@@ -324,7 +353,10 @@ export const ledgerEndpoints = {
     apiFetch<unknown>(`/api/ledger/lots/${encodeURIComponent(id)}`),
   getLocationStock: (id: string, query?: PageQuery) =>
     apiFetch<LocationStockResponse>(
-      withApiQuery(`/api/ledger/locations/${encodeURIComponent(id)}/stock`, query),
+      withApiQuery(
+        `/api/ledger/locations/${encodeURIComponent(id)}/stock`,
+        query,
+      ),
     ),
 
   // Facilities, Locations, Equipment
@@ -406,7 +438,11 @@ export const ledgerEndpoints = {
         body: JSON.stringify(req),
       },
     ),
-  deleteAssignment: (userId: string, facilityId: string, req: LedgerVersionRequest) =>
+  deleteAssignment: (
+    userId: string,
+    facilityId: string,
+    req: LedgerVersionRequest,
+  ) =>
     apiFetch<unknown>(
       `/api/ledger/assignments/${encodeURIComponent(userId)}/${encodeURIComponent(facilityId)}`,
       {
@@ -486,7 +522,8 @@ export const ledgerEndpoints = {
     }),
 
   // Corrections & Reconciliations
-  getCorrections: (query?: PageQuery) => apiFetch<unknown>(withApiQuery("/api/ledger/corrections", query)),
+  getCorrections: (query?: PageQuery) =>
+    apiFetch<unknown>(withApiQuery("/api/ledger/corrections", query)),
   createCorrection: (req: CreateCorrectionRequest) =>
     apiFetch<{ id: string }>("/api/ledger/corrections", {
       method: "POST",
@@ -562,7 +599,9 @@ export const ledgerEndpoints = {
 
   // Receiving tasks & reviews
   getReceivingTasks: (query: ReceivingQuery) =>
-    apiFetch<ApiPage<ReceivingTask>>(withApiQuery("/api/ledger/receiving-tasks", query)),
+    apiFetch<ApiPage<ReceivingTask>>(
+      withApiQuery("/api/ledger/receiving-tasks", query),
+    ),
   getReceiving: (id: string) =>
     apiFetch<ReceivingTask>(`/api/ledger/receiving/${encodeURIComponent(id)}`),
   recordReceivingMeasurement: (id: string, req: ReceivingMeasurementRequest) =>
@@ -593,7 +632,9 @@ export const ledgerEndpoints = {
       method: "POST",
       body: JSON.stringify(req),
     }),
-  createMixedBulkPolicy: (req: MixedBulkPolicy & { identityScopeConfirmed: true }) =>
+  createMixedBulkPolicy: (
+    req: MixedBulkPolicy & { identityScopeConfirmed: true },
+  ) =>
     apiFetch<unknown>("/api/ledger/mixed-bulk-policies", {
       method: "POST",
       body: JSON.stringify(req),
@@ -613,7 +654,9 @@ export const ledgerEndpoints = {
       body: JSON.stringify(req),
     }),
   getEvidence: (id: string) =>
-    apiFetch<Blob>(`/api/ledger/evidence/${encodeURIComponent(id)}`, { responseType: "blob" }),
+    apiFetch<Blob>(`/api/ledger/evidence/${encodeURIComponent(id)}`, {
+      responseType: "blob",
+    }),
 
   // Traceability and residue evaluation
   traceLot: (req: LotTraceRequest) =>
@@ -659,13 +702,24 @@ export const ledgerEndpoints = {
   getReceivingThresholds: () =>
     apiFetch<unknown>("/api/ledger/receiving-thresholds"),
   getReceivingThresholdCompanies: (query?: PageQuery & { search?: string }) =>
-    apiFetch<ApiPage<{ companyId: string; companyName: string; percentage: string; version: string }>>(
-      withApiQuery("/api/ledger/receiving-thresholds/companies", query),
+    apiFetch<
+      ApiPage<{
+        companyId: string;
+        companyName: string;
+        percentage: string;
+        version: string;
+      }>
+    >(withApiQuery("/api/ledger/receiving-thresholds/companies", query)),
+  getReceivingThresholdHistory: (
+    query?: PageQuery & { scope?: ReceivingThresholdScope; companyId?: string },
+  ) =>
+    apiFetch<ApiPage<ReceivingThresholdHistoryItem>>(
+      withApiQuery("/api/ledger/receiving-thresholds/history", query),
     ),
-  getReceivingThresholdHistory: (query?: PageQuery & { scope?: ReceivingThresholdScope; companyId?: string }) =>
-    apiFetch<ApiPage<ReceivingThresholdHistoryItem>>(withApiQuery("/api/ledger/receiving-thresholds/history", query)),
   getOwnCompanyReceivingThreshold: () =>
-    apiFetch<OwnReceivingThreshold>("/api/ledger/receiving-thresholds/own-company"),
+    apiFetch<OwnReceivingThreshold>(
+      "/api/ledger/receiving-thresholds/own-company",
+    ),
   updateDefaultReceivingThreshold: (req: object) =>
     apiFetch<unknown>("/api/ledger/receiving-thresholds/default", {
       method: "PUT",
@@ -701,7 +755,9 @@ export const ledgerEndpoints = {
 
   // Byproduct Variety Mixing Policy
   getByproductVarietyPolicy: () =>
-    apiFetch<ByproductVarietyPolicyResponse>("/api/ledger/byproduct-variety-policy"),
+    apiFetch<ByproductVarietyPolicyResponse>(
+      "/api/ledger/byproduct-variety-policy",
+    ),
   updateByproductVarietyPolicy: (
     stage: ByproductStage,
     req: UpdateByproductVarietyPolicyRequest,
@@ -717,7 +773,9 @@ export const ledgerEndpoints = {
 
 export type ByproductStage = "BRAN" | "HUSK";
 
-export type ByproductVarietyPolicySource = "SYSTEM_DEFAULT" | "COMPANY_OVERRIDE";
+export type ByproductVarietyPolicySource =
+  | "SYSTEM_DEFAULT"
+  | "COMPANY_OVERRIDE";
 
 export interface ByproductVarietyPolicyItem {
   stage: ByproductStage;
@@ -789,7 +847,19 @@ export interface ResidueEvaluation {
     upper: string | null;
     unit: string | null;
     reasons: string[];
-    provenance: { kind: string; sourceLotId: string; reportId?: string; resultId?: string; groupVersionId?: string; selectionId?: string }[];
-    rules: { id: string; version: number; kind: string; evidenceReference: string }[];
+    provenance: {
+      kind: string;
+      sourceLotId: string;
+      reportId?: string;
+      resultId?: string;
+      groupVersionId?: string;
+      selectionId?: string;
+    }[];
+    rules: {
+      id: string;
+      version: number;
+      kind: string;
+      evidenceReference: string;
+    }[];
   }[];
 }

@@ -859,7 +859,7 @@ describe("Tracing & Container HOLD checklist", () => {
       });
 
     mount(<EventHistoryPage />);
-    await screen.findByText(/Trace ID: trace-evt-1/);
+    await screen.findByText("trace-evt-1");
 
     fireEvent.click(screen.getByRole("button", { name: "Lịch sử nghiệp vụ" }));
     expect((await screen.findAllByText("HOLD-REF-88")).length).toBeGreaterThan(0);

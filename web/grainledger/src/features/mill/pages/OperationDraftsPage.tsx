@@ -937,14 +937,10 @@ export function OperationDraftsPage() {
                       <dl className="grid gap-3 sm:grid-cols-3">
                         <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/50 p-3.5 dark:bg-surface-overlay/30">
                           <dt className="text-xs font-medium text-ink-secondary">
-                            {text(
-                              "Công đoạn & Phiên bản",
-                              "Operation & Version",
-                            )}
+                            {text("Công đoạn", "Operation")}
                           </dt>
                           <dd className="mt-1 font-display text-sm font-bold text-ink-primary">
-                            {selected.kind} · {selected.version} ·{" "}
-                            {selected.status}
+                            {selected.kind} · {selected.status}
                           </dd>
                           <p className="mt-0.5 text-[11px] text-ink-tertiary">
                             {formatCodeLabel(

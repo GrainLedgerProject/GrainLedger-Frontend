@@ -20,7 +20,7 @@ it.each([
     user: { id: "operator", role: "MILL_OPERATOR", isActive: true, email: "operator@example.test", displayName: "Operator", permissions: ["conversions.write"] },
   });
   vi.spyOn(ledgerEndpoints, "getLots").mockResolvedValue({ items: [
-    { id: "lot", code: "LOT-01", ownerId: "owner", commodityId: "commodity", productIdentity: "DRIED_PADDY",
+    { id: "lot", code: "DRY-01", ownerId: "owner", commodityId: "commodity", productIdentity: "DRIED_PADDY",
       positions: [{ facilityId: "facility", locationId: "input", quantityKg: "10", availableKg: "10", poolRevision: 4 }] },
   ] });
   vi.spyOn(ledgerEndpoints, "getSetup").mockResolvedValue({
@@ -66,7 +66,7 @@ it("allows choosing distinct storage locations per milling fraction and guards s
     items: [
       {
         id: "lot",
-        code: "LOT-01",
+        code: "DRY-01",
         ownerId: "owner",
         commodityId: "commodity",
         productIdentity: "DRIED_PADDY",
