@@ -8,6 +8,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     include: ["tests/**/*.test.{ts,tsx}"],
+    exclude: ["node_modules", "dist", "e2e/**"],
     setupFiles: ["tests/setup.ts"],
     clearMocks: true,
     restoreMocks: true,

@@ -156,6 +156,7 @@ describe("Frontend report 1 & gap report fixes", () => {
   });
 
   it("preserves SILO and COMPARTMENT location kinds in FacilityConfigPage editor", async () => {
+    await i18n.changeLanguage("vi");
     useAuthStore.setState({
       isAuthenticated: true,
       accessToken: "mock",
@@ -210,6 +211,7 @@ describe("Frontend report 1 & gap report fixes", () => {
   });
 
   it("requires explicit user-entered delete reason in ReceivingThresholdsPage", async () => {
+    await i18n.changeLanguage("vi");
     vi.spyOn(ledgerEndpoints, "getReceivingThresholds").mockResolvedValue({
       systemDefault: { percentage: "1.0", version: "v1" },
       companyOverrides: [

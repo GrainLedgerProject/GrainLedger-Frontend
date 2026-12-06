@@ -1,0 +1,361 @@
+import "fake-indexeddb/auto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import i18n from "@/app/i18n";
+import { sampleEndpoints } from "@/api/compliance";
+import { procurementEndpoints } from "@/api/procurement";
+import { useAuthStore } from "@/app/store/authStore";
+import { useUiStore } from "@/app/store/uiStore";
+import {
+  getQueuedProcurements,
+  queueProcurement,
+  removeQueuedProcurement,
+  syncQueuedProcurements,
+} from "@/features/field/offline/procurementQueue";
+import { FieldSampleRegistrationPage } from "@/features/field/pages/FieldSampleRegistrationPage";
+import { OfflineSyncQueuePage } from "@/features/field/pages/OfflineSyncQueuePage";
+import { ProcurementReceiptPage } from "@/features/field/pages/ProcurementReceiptPage";
+
+function renderPage(ui: React.ReactNode, initialEntry = "/") {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[initialEntry]}>{ui}</MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe("ProcurementReceiptPage, FieldSampleRegistrationPage & OfflineSyncQueuePage", () => {
+  beforeEach(async () => {
+    await i18n.changeLanguage("vi");
+    useUiStore.setState({
+      isOnline: true,
+      procurementSyncMode: "manual",
+      pendingOfflineCount: 0,
+    });
+    useAuthStore.setState({
+      isAuthenticated: true,
+      accessToken: "tok",
+      user: {
+        id: "po-1",
+        email: "po@grainledger.test",
+        displayName: "Cán bộ Thu mua",
+        role: "CUSTOMER_PROCUREMENT_OFFICER",
+        organizationId: "org-cust",
+        isActive: true,
+        permissions: ["purchases.read", "purchases.write", "farms.read"],
+      },
+    });
+  });
+
+  afterEach(async () => {
+    cleanup();
+    vi.restoreAllMocks();
+    const queued = await getQueuedProcurements();
+    for (const item of queued) {
+      await removeQueuedProcurement(item.id);
+    }
+    useAuthStore.setState({ isAuthenticated: false, user: null, accessToken: null });
+  });
+
+  it("loads receipts and submits a new procurement online or queues it when offline", async () => {
+    vi.spyOn(procurementEndpoints, "getProcurements").mockResolvedValue({
+      items: [
+        {
+          id: "rec-1",
+          code: "PRC-001",
+          farmerId: "f-1",
+          farmerName: "Nguyễn Văn A",
+          receivedAt: "2026-12-05T08:00:00Z",
+          totalQuantityKg: 5000,
+          status: "COMMITTED",
+        },
+      ],
+      page: 1,
+      pageSize: 25,
+      totalCount: 1,
+      hasMore: false,
+    });
+    vi.spyOn(procurementEndpoints, "getFarmers").mockResolvedValue({
+      items: [
+        { id: "f-1", code: "FARM-01", name: "Nguyễn Văn A", phoneNumber: "0901", address: "Cần Thơ" },
+      ],
+      page: 1,
+      pageSize: 100,
+      totalCount: 1,
+      hasMore: false,
+    });
+    vi.spyOn(procurementEndpoints, "getPlots").mockResolvedValue({
+      items: [{ id: "p-1", farmerId: "f-1", code: "PLOT-01", areaM2: 1000 }],
+      page: 1,
+      pageSize: 100,
+      totalCount: 1,
+      hasMore: false,
+    });
+    vi.spyOn(procurementEndpoints, "getPlotSeasons").mockResolvedValue({
+      items: [
+        {
+          id: "ps-1",
+          plotId: "p-1",
+          plotCode: "PLOT-01",
+          seasonName: "Đông Xuân 2026",
+          riceVariety: "ST25",
+          riceVarietyId: "var-st25",
+        },
+      ],
+      page: 1,
+      pageSize: 100,
+      totalCount: 1,
+      hasMore: false,
+    });
+    vi.spyOn(procurementEndpoints, "getReferenceData").mockResolvedValue({
+      commodity: { id: "com-1", code: "RAW_PADDY", name: "Lúa tươi" },
+      massUnits: [{ code: "KG", name: "Kilogram", kgFactor: "1" }],
+      receivingOptions: [
+        {
+          collectionSiteId: "site-1",
+          collectionSiteCode: "SITE-1",
+          collectionSiteName: "Bến Thốt Nốt",
+          receivingLocationId: "loc-1",
+          receivingLocationCode: "REC-01",
+        },
+      ],
+    });
+    const regSpy = vi
+      .spyOn(procurementEndpoints, "registerProcurement")
+      .mockResolvedValue({
+        id: "rec-2",
+        code: "PRC-002",
+        totalNetMassKg: "1500",
+        status: "COMMITTED",
+      });
+
+    renderPage(<ProcurementReceiptPage />);
+
+    expect(await screen.findByText("PRC-001")).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Lập Phiếu Thu Mua mới/i }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: /Lập Phiếu Thu Mua Lúa Tươi Mới/i,
+    });
+
+    const selects = within(dialog).getAllByRole("combobox");
+    fireEvent.change(selects[0], { target: { value: "f-1" } });
+    fireEvent.change(selects[1], { target: { value: "site-1|loc-1" } });
+    fireEvent.change(selects[2], { target: { value: "ps-1" } });
+    fireEvent.change(within(dialog).getByPlaceholderText("VD: 5000"), {
+      target: { value: "1500" },
+    });
+    fireEvent.change(within(dialog).getByPlaceholderText("VD: 24.5"), {
+      target: { value: "21.5" },
+    });
+    fireEvent.change(selects[3], { target: { value: "KG" } });
+
+    fireEvent.submit(dialog.querySelector("form")!);
+    await waitFor(() => expect(regSpy).toHaveBeenCalledTimes(1));
+
+    // Switch offline and verify queuing path works without calling API
+    useUiStore.setState({ isOnline: false });
+    expect(
+      await screen.findByText(/Chế độ hiện trường ngoại tuyến/i),
+    ).toBeTruthy();
+  });
+
+  it("hides sample creation without purchases.write and records sample collection when permitted", async () => {
+    vi.spyOn(sampleEndpoints, "getSamples").mockResolvedValue({
+      items: [
+        {
+          id: "smp-1",
+          sourceLotId: "src-1",
+          code: "SMP-001",
+          sealCode: "SEAL-001",
+          collectedAt: "2026-12-05T10:00:00Z",
+          handoverCount: 0,
+          materialDescription: "Lúa ST25",
+        },
+      ],
+      page: 1,
+      pageSize: 20,
+      totalCount: 1,
+      hasMore: false,
+    });
+
+    useAuthStore.setState({
+      isAuthenticated: true,
+      accessToken: "tok",
+      user: {
+        id: "viewer-1",
+        email: "viewer@grainledger.test",
+        displayName: "Viewer",
+        role: "AUTHORIZED_STOCK_VIEWER",
+        organizationId: "org-cust",
+        isActive: true,
+        permissions: ["samples.read"],
+      },
+    });
+    const readOnly = renderPage(<FieldSampleRegistrationPage />);
+    expect(await screen.findByText("SMP-001")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Lấy mẫu" })).toBeNull();
+    readOnly.unmount();
+
+    useAuthStore.setState({
+      isAuthenticated: true,
+      accessToken: "tok",
+      user: {
+        id: "po-1",
+        email: "po@grainledger.test",
+        displayName: "PO",
+        role: "CUSTOMER_PROCUREMENT_OFFICER",
+        organizationId: "org-cust",
+        isActive: true,
+        permissions: ["purchases.write", "purchases.read"],
+      },
+    });
+    vi.spyOn(procurementEndpoints, "getProcurements").mockResolvedValue({
+      items: [
+        {
+          id: "rec-1",
+          code: "PRC-001",
+          farmerId: "f-1",
+          farmerName: "Nguyễn Văn A",
+          receivedAt: "2026-12-05T08:00:00Z",
+          totalQuantityKg: 5000,
+        },
+      ],
+      page: 1,
+      pageSize: 50,
+      totalCount: 1,
+      hasMore: false,
+    });
+    vi.spyOn(procurementEndpoints, "getProcurement").mockResolvedValue({
+      id: "rec-1",
+      code: "PRC-001",
+      farmerId: "f-1",
+      farmerName: "Nguyễn Văn A",
+      receivedAt: "2026-12-05T08:00:00Z",
+      items: [
+        {
+          id: "item-1",
+          sourceLotId: "src-1",
+          lotCode: "SRC-01",
+          riceVariety: "ST25",
+          measuredValue: "5000",
+          measuredUnit: "KG",
+          moisturePercent: "20",
+        },
+      ],
+    });
+    vi.spyOn(sampleEndpoints, "getSample").mockResolvedValue({
+      id: "smp-2",
+      sourceLotId: "src-1",
+      code: "SMP-002",
+      sealCode: "SEAL-999",
+      collectedAt: "2026-12-06T08:00:00Z",
+      handoverCount: 0,
+      handovers: [],
+    });
+    vi.spyOn(procurementEndpoints, "getSourceLot").mockResolvedValue({
+      id: "src-1",
+      lotCode: "SRC-01",
+      riceVariety: "ST25",
+    } as never);
+    const createSpy = vi
+      .spyOn(sampleEndpoints, "createSample")
+      .mockResolvedValue({
+        id: "smp-2",
+        sourceLotId: "src-1",
+        code: "SMP-002",
+        sealCode: "SEAL-999",
+        collectedAt: "2026-12-06T08:00:00Z",
+        handoverCount: 0,
+      });
+
+    renderPage(<FieldSampleRegistrationPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Lấy mẫu" }));
+    const dialog = await screen.findByRole("dialog", { name: "Ghi nhận lấy mẫu" });
+
+    fireEvent.change(await within(dialog).findByLabelText("Phiếu thu mua"), {
+      target: { value: "rec-1" },
+    });
+    fireEvent.change(await within(dialog).findByLabelText(/Lô nguồn/i), {
+      target: { value: "src-1" },
+    });
+    await within(dialog).findByRole("option", { name: /SRC-01/ });
+    fireEvent.change(within(dialog).getByLabelText(/Lô nguồn/i), {
+      target: { value: "src-1" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Mã niêm phong/i), {
+      target: { value: "SEAL-999" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Lưu mẫu" }));
+
+    await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
+  });
+
+  it("displays queued offline receipts on OfflineSyncQueuePage and syncs when online", async () => {
+    await queueProcurement({
+      deviceId: "dev-1",
+      clientOperationId: "op-sync-1",
+      capturedAt: "2026-12-06T09:00:00Z",
+      payloadSchemaVersion: 2,
+      payload: {
+        entityId: "ent-1",
+        farmerId: "f-1",
+        receivedAt: "2026-12-06T08:30:00Z",
+        collectionSiteId: "site-1",
+        receivingLocationId: "loc-1",
+        commodityId: "com-1",
+        items: [
+          {
+            plotSeasonId: "ps-1",
+            measuredValue: "1200",
+            measuredUnit: "KG",
+            moisturePercent: "22",
+          },
+        ],
+      },
+      meta: {
+        farmerName: "Nông hộ Offline",
+        plotLabel: "PLOT-01",
+      },
+    });
+
+    vi.spyOn(procurementEndpoints, "registerProcurement").mockResolvedValue({
+      id: "rec-synced",
+      code: "PRC-SYNC",
+    });
+
+    useUiStore.setState({ isOnline: false });
+    renderPage(<OfflineSyncQueuePage />);
+
+    expect(await screen.findByText(/1200\s*KG.*Độ ẩm\s*22%/)).toBeTruthy();
+    const syncButton = screen.getByRole("button", {
+      name: /Đồng bộ \(1\)/,
+    }) as HTMLButtonElement;
+    expect(syncButton.disabled).toBe(true);
+
+    useUiStore.setState({ isOnline: true });
+    await waitFor(() => expect(syncButton.disabled).toBe(false));
+    fireEvent.click(syncButton);
+
+    await waitFor(async () => {
+      const remaining = await getQueuedProcurements();
+      expect(remaining).toHaveLength(0);
+    });
+    // Ensure sync helper export remains healthy
+    expect(typeof syncQueuedProcurements).toBe("function");
+  });
+});

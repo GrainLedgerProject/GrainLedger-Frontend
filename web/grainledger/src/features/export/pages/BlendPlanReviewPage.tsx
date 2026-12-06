@@ -728,7 +728,10 @@ export function BlendPlanReviewContent({
                               </div>
                               <span className="font-mono text-ink-primary">
                                 {formatFindingActual(finding.actual)} /{" "}
-                                {formatFindingLimit(finding.code, finding.limit)}{" "}
+                                {formatFindingLimit(
+                                  finding.code,
+                                  finding.limit,
+                                )}{" "}
                                 {finding.unit ?? ""}
                               </span>
                             </li>
@@ -870,7 +873,7 @@ export function BlendPlanReviewContent({
                     </ExportTable>
                   </div>
                 ) : null}
-                {assessment?.varietyExclusions?.length ? (
+                {/* {assessment?.varietyExclusions?.length ? (
                   <details className="rounded-xl border border-functional-stale-border bg-functional-stale-bg/30 p-3 text-xs">
                     <summary className="cursor-pointer font-semibold text-ink-primary">
                       {text(
@@ -892,7 +895,7 @@ export function BlendPlanReviewContent({
                       ))}
                     </ul>
                   </details>
-                ) : null}
+                ) : null} */}
               </ExportSection>
             )}
             {current && (

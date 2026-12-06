@@ -208,4 +208,85 @@ describe("StockOverviewPage", () => {
       "/stock?facilityId=fac-1",
     );
   });
+
+  it("filters stock lots and totals by rice variety including mixed lots", async () => {
+    vi.spyOn(ledgerEndpoints, "getLookups").mockResolvedValue(lookupsFixture);
+    vi.spyOn(ledgerEndpoints, "getLots").mockResolvedValue({
+      items: [
+        {
+          ...lotOne,
+          id: "lot-st25",
+          code: "DRY-ST25-01",
+          riceVarietyId: "var-st25",
+          riceVariety: "ST25",
+          varietyStatus: "SINGLE",
+        },
+        {
+          ...lotOne,
+          id: "lot-om18",
+          code: "DRY-OM18-01",
+          riceVarietyId: "var-om18",
+          riceVariety: "OM18",
+          varietyStatus: "SINGLE",
+          positions: [
+            {
+              facilityId: "fac-1",
+              locationId: "loc-1",
+              quantityKg: "3000",
+              availableKg: "3000",
+            },
+          ],
+          restrictions: [],
+        },
+        {
+          ...lotOne,
+          id: "lot-mixed",
+          code: "BLD-MIX-01",
+          stage: "BLENDED_RICE",
+          riceVarietyId: null,
+          riceVariety: null,
+          varietyStatus: "MIXED",
+          positions: [
+            {
+              facilityId: "fac-1",
+              locationId: "loc-1",
+              quantityKg: "2000",
+              availableKg: "2000",
+            },
+          ],
+          restrictions: [],
+        },
+      ],
+      page: 1,
+      pageSize: 30,
+      totalCount: 3,
+      hasMore: false,
+    });
+
+    renderStock("/stock");
+
+    await screen.findByRole("button", { name: "DRY-ST25-01" });
+    expect(screen.getByRole("button", { name: "DRY-OM18-01" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "BLD-MIX-01" })).toBeTruthy();
+
+    const varietySelect = screen.getByLabelText("Giống lúa") as HTMLSelectElement;
+    fireEvent.change(varietySelect, { target: { value: "var-st25" } });
+
+    expect(screen.getByTestId("location-echo").textContent).toBe(
+      "/stock?riceVariety=var-st25",
+    );
+    expect(screen.getByRole("button", { name: "DRY-ST25-01" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "DRY-OM18-01" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "BLD-MIX-01" })).toBeNull();
+
+    fireEvent.change(varietySelect, { target: { value: "__MIXED__" } });
+    expect(screen.getByRole("button", { name: "BLD-MIX-01" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "DRY-ST25-01" })).toBeNull();
+
+    fireEvent.change(varietySelect, { target: { value: "" } });
+    expect(screen.getByTestId("location-echo").textContent).toBe("/stock");
+    expect(screen.getByRole("button", { name: "DRY-ST25-01" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "DRY-OM18-01" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "BLD-MIX-01" })).toBeTruthy();
+  });
 });

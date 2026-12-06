@@ -1,8 +1,11 @@
 import { useId, useState } from "react";
 import Decimal from "decimal.js";
 import {
+  CaretDown,
   CaretLeft,
   CaretRight,
+  CaretUp,
+  CaretUpDown,
   Eye,
   LockSimple,
   MagnifyingGlass,
@@ -46,6 +49,23 @@ const stages = [
   "BAGGED_RICE",
 ];
 
+type LotSortColumn = "code" | "owner" | "stage" | "quantity";
+
+const MIXED_VARIETY_FILTER = "__MIXED__";
+const UNKNOWN_VARIETY_FILTER = "__UNKNOWN__";
+
+function getVarietyFilterKey(item: {
+  riceVarietyId?: string | null;
+  riceVariety?: string | null;
+  varietyStatus?: string | null;
+}): string {
+  const varietyId = item.riceVarietyId?.trim();
+  const varietyName = item.riceVariety?.trim();
+  if (varietyId || varietyName) return varietyId || varietyName!;
+  if (item.varietyStatus === "MIXED") return MIXED_VARIETY_FILTER;
+  return UNKNOWN_VARIETY_FILTER;
+}
+
 export function StockOverviewPage() {
   const { i18n } = useTranslation();
   const text = useWorkflowText();
@@ -68,6 +88,7 @@ export function StockOverviewPage() {
   const locationId = params.get("locationId") ?? "";
   const ownerId = params.get("ownerId") ?? "";
   const stage = params.get("stage") ?? "";
+  const riceVariety = params.get("riceVariety") ?? "";
   const sortBy = params.get("sortBy") ?? "";
   const sortDirection = params.get("sortDirection") === "asc" ? "asc" : "desc";
 
@@ -126,6 +147,40 @@ export function StockOverviewPage() {
     setLocPage(1);
   }
 
+  function handleSort(column: LotSortColumn) {
+    const isSameColumn = sortBy === column;
+    const nextDirection =
+      isSameColumn && sortDirection === "desc" ? "asc" : "desc";
+    change({ sortBy: column, sortDirection: nextDirection });
+  }
+
+  function renderSortIcon(column: LotSortColumn) {
+    if (sortBy !== column) {
+      return (
+        <CaretUpDown
+          size={13}
+          aria-hidden="true"
+          className="shrink-0 text-ink-tertiary opacity-70"
+        />
+      );
+    }
+    return sortDirection === "asc" ? (
+      <CaretUp
+        size={13}
+        weight="bold"
+        aria-hidden="true"
+        className="shrink-0 text-accent-primary"
+      />
+    ) : (
+      <CaretDown
+        size={13}
+        weight="bold"
+        aria-hidden="true"
+        className="shrink-0 text-accent-primary"
+      />
+    );
+  }
+
   function closeModal() {
     setModalLot(null);
     if (routeLotId) {
@@ -133,25 +188,63 @@ export function StockOverviewPage() {
     }
   }
 
-  const rows = (lots.data ?? []).map((lot) => {
-    const positions = lot.positions.filter(
-      (p) =>
-        (!facilityId || p.facilityId === facilityId) &&
-        (!locationId || p.locationId === locationId),
-    );
-    return {
-      lot,
-      positions,
-      quantity: positions.reduce(
-        (sum, p) => sum.plus(p.quantityKg),
-        new Exact(0),
-      ),
-      available: positions.reduce(
-        (sum, p) => sum.plus(p.availableKg),
-        new Exact(0),
-      ),
-    };
-  });
+  const riceVarietyOptions = (() => {
+    const map = new Map<string, string>();
+    for (const lot of lots.data ?? []) {
+      const key = getVarietyFilterKey(lot);
+      if (map.has(key)) continue;
+      if (key === MIXED_VARIETY_FILTER) {
+        map.set(key, text("Hỗn hợp", "Mixed"));
+      } else if (key === UNKNOWN_VARIETY_FILTER) {
+        map.set(key, text("Chưa xác định", "Unspecified"));
+      } else {
+        map.set(key, lot.riceVariety?.trim() || key);
+      }
+    }
+    if (riceVariety && !map.has(riceVariety)) {
+      if (riceVariety === MIXED_VARIETY_FILTER) {
+        map.set(riceVariety, text("Hỗn hợp", "Mixed"));
+      } else if (riceVariety === UNKNOWN_VARIETY_FILTER) {
+        map.set(riceVariety, text("Chưa xác định", "Unspecified"));
+      } else {
+        map.set(riceVariety, riceVariety);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([value, label]) => ({ value, label }))
+      .sort((a, b) => {
+        const rank = (v: string) =>
+          v === MIXED_VARIETY_FILTER ? 1 : v === UNKNOWN_VARIETY_FILTER ? 2 : 0;
+        const diff = rank(a.value) - rank(b.value);
+        return diff !== 0 ? diff : a.label.localeCompare(b.label, i18n.language);
+      });
+  })();
+
+  const rows = (lots.data ?? [])
+    .filter((lot) => !riceVariety || getVarietyFilterKey(lot) === riceVariety)
+    .map((lot) => {
+      const positions = lot.positions.filter(
+        (p) =>
+          (!facilityId || p.facilityId === facilityId) &&
+          (!locationId || p.locationId === locationId),
+      );
+      return {
+        lot,
+        positions,
+        quantity: positions.reduce(
+          (sum, p) => sum.plus(p.quantityKg),
+          new Exact(0),
+        ),
+        available: positions.reduce(
+          (sum, p) => sum.plus(p.availableKg),
+          new Exact(0),
+        ),
+      };
+    });
+
+  const filteredLocationItems = (locationStock.data?.items ?? []).filter(
+    (item) => !riceVariety || getVarietyFilterKey(item) === riceVariety,
+  );
 
   const total = rows.reduce((sum, row) => sum.plus(row.quantity), new Exact(0));
   const available = rows.reduce(
@@ -176,8 +269,8 @@ export function StockOverviewPage() {
       )}
       title={text("Tồn kho sổ cái", "Ledger stock")}
       description={text(
-        "Tra cứu tồn kho khả dụng, vị trí lưu trữ và hồ sơ chi tiết từng lô theo chủ hàng, cơ sở và giai đoạn.",
-        "Inspect on-hand and available stock balances, storage positions, and lot profiles by owner, facility, and stage.",
+        "Tra cứu tồn kho khả dụng, vị trí lưu trữ và hồ sơ chi tiết từng lô theo chủ hàng, cơ sở, giai đoạn và giống lúa.",
+        "Inspect on-hand and available stock balances, storage positions, and lot profiles by owner, facility, stage, and rice variety.",
       )}
       actions={
         <RecordRefresh
@@ -207,9 +300,9 @@ export function StockOverviewPage() {
           </h2>
         </header>
         <div className="p-4 sm:p-5">
-          <search className="record-filter grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <search className="record-filter grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <form
-              className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-4"
+              className="flex flex-wrap items-end gap-2 sm:col-span-2 lg:col-span-5"
               onSubmit={(e) => {
                 e.preventDefault();
                 change({
@@ -315,39 +408,19 @@ export function StockOverviewPage() {
               </select>
             </label>
             <label className="space-y-1.5 text-xs font-semibold text-ink-secondary">
-              <span>{text("Sắp xếp theo", "Sort by")}</span>
+              <span>{text("Giống lúa", "Rice variety")}</span>
               <select
-                aria-label={text("Sắp xếp theo", "Sort by")}
-                value={sortBy}
-                onChange={(e) =>
-                  change({
-                    sortBy: e.target.value,
-                    sortDirection: e.target.value ? sortDirection : "",
-                  })
-                }
+                value={riceVariety}
+                onChange={(e) => change({ riceVariety: e.target.value })}
               >
-                <option value="">{text("Mặc định", "Default")}</option>
-                <option value="code">{text("Mã lô", "Lot code")}</option>
-                <option value="stage">{text("Công đoạn", "Stage")}</option>
-                <option value="owner">{text("Chủ sở hữu", "Owner")}</option>
-                <option value="quantity">
-                  {text("Khối lượng", "Quantity")}
-                </option>
+                <option value="">{text("Tất cả", "All")}</option>
+                {riceVarietyOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
               </select>
             </label>
-            {sortBy && (
-              <label className="space-y-1.5 text-xs font-semibold text-ink-secondary">
-                <span>{text("Thứ tự", "Direction")}</span>
-                <select
-                  aria-label={text("Thứ tự sắp xếp", "Sort direction")}
-                  value={sortDirection}
-                  onChange={(e) => change({ sortDirection: e.target.value })}
-                >
-                  <option value="asc">{text("Tăng dần", "Ascending")}</option>
-                  <option value="desc">{text("Giảm dần", "Descending")}</option>
-                </select>
-              </label>
-            )}
           </search>
         </div>
       </section>
@@ -465,15 +538,20 @@ export function StockOverviewPage() {
                   "Loading location stock…",
                 )}
               />
-              {locationStock.data && locationStock.data.items.length === 0 && (
+              {locationStock.data && filteredLocationItems.length === 0 && (
                 <RecordEmpty icon={<Package size={32} />}>
-                  {text(
-                    "Vị trí này hiện chưa có tồn kho.",
-                    "No inventory stored in this location.",
-                  )}
+                  {riceVariety
+                    ? text(
+                        "Không có tồn kho thuộc giống lúa đã chọn tại vị trí này.",
+                        "No inventory for the selected rice variety in this location.",
+                      )
+                    : text(
+                        "Vị trí này hiện chưa có tồn kho.",
+                        "No inventory stored in this location.",
+                      )}
                 </RecordEmpty>
               )}
-              {locationStock.data && locationStock.data.items.length > 0 && (
+              {locationStock.data && filteredLocationItems.length > 0 && (
                 <>
                   <RecordTable labelledBy={locationStockHeadingId}>
                     <thead>
@@ -492,7 +570,7 @@ export function StockOverviewPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {locationStock.data.items.map((item) => (
+                      {filteredLocationItems.map((item) => (
                         <tr key={item.lotId}>
                           <th scope="row" className="whitespace-nowrap">
                             <button
@@ -614,12 +692,83 @@ export function StockOverviewPage() {
                 <RecordTable labelledBy={lotsHeadingId}>
                   <thead>
                     <tr>
-                      <th scope="col">{text("Lô", "Lot")}</th>
-                      <th scope="col">{text("Chủ hàng", "Owner")}</th>
-                      <th scope="col">{text("Giai đoạn", "Stage")}</th>
+                      <th
+                        scope="col"
+                        aria-sort={
+                          sortBy === "code"
+                            ? sortDirection === "asc"
+                              ? "ascending"
+                              : "descending"
+                            : "none"
+                        }
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSort("code")}
+                          className="inline-flex items-center gap-1.5 transition-colors hover:text-ink-primary"
+                        >
+                          <span>{text("Lô", "Lot")}</span>
+                          {renderSortIcon("code")}
+                        </button>
+                      </th>
+                      <th
+                        scope="col"
+                        aria-sort={
+                          sortBy === "owner"
+                            ? sortDirection === "asc"
+                              ? "ascending"
+                              : "descending"
+                            : "none"
+                        }
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSort("owner")}
+                          className="inline-flex items-center gap-1.5 transition-colors hover:text-ink-primary"
+                        >
+                          <span>{text("Chủ hàng", "Owner")}</span>
+                          {renderSortIcon("owner")}
+                        </button>
+                      </th>
+                      <th
+                        scope="col"
+                        aria-sort={
+                          sortBy === "stage"
+                            ? sortDirection === "asc"
+                              ? "ascending"
+                              : "descending"
+                            : "none"
+                        }
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSort("stage")}
+                          className="inline-flex items-center gap-1.5 transition-colors hover:text-ink-primary"
+                        >
+                          <span>{text("Giai đoạn", "Stage")}</span>
+                          {renderSortIcon("stage")}
+                        </button>
+                      </th>
                       <th scope="col">{text("Giống lúa", "Rice variety")}</th>
-                      <th scope="col" className="text-end">
-                        {text("Tồn (kg)", "On hand (kg)")}
+                      <th
+                        scope="col"
+                        aria-sort={
+                          sortBy === "quantity"
+                            ? sortDirection === "asc"
+                              ? "ascending"
+                              : "descending"
+                            : "none"
+                        }
+                        className="text-end"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSort("quantity")}
+                          className="inline-flex items-center justify-end gap-1.5 transition-colors hover:text-ink-primary"
+                        >
+                          <span>{text("Tồn (kg)", "On hand (kg)")}</span>
+                          {renderSortIcon("quantity")}
+                        </button>
                       </th>
                       <th scope="col" className="text-end">
                         {text("Khả dụng (kg)", "Available (kg)")}

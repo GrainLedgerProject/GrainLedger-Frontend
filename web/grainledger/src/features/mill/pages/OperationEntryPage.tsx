@@ -166,6 +166,7 @@ const DRAFT_KEY = "SC15_OPERATION_ENTRY";
 
 export const OperationEntryPage: React.FC = () => {
   const { t, i18n } = useTranslation();
+  const isEnglish = i18n.language.startsWith("en");
   const queryClient = useContext(QueryClientContext);
   const { setHasUnsavedDrafts, user } = useAuthStore();
   const canWrite =
@@ -245,6 +246,7 @@ export const OperationEntryPage: React.FC = () => {
   const [selectedPositionLocId, setSelectedPositionLocId] = useState<string>(
     () => initialDraft?.selectedPositionLocId || "",
   );
+  const [riceTypeFilter, setRiceTypeFilter] = useState<string>("ALL");
   const [draftRestoreWarnings, setDraftRestoreWarnings] = useState<string[]>(
     [],
   );
@@ -255,13 +257,91 @@ export const OperationEntryPage: React.FC = () => {
     initialDraft?.equipmentId || "",
   );
 
+  const matchesProcessStage = useCallback(
+    (
+      lot: LotOption,
+      stageType: "DRYING" | "MILLING" | "BLENDING" | "BAGGING",
+    ): boolean => {
+      const code = (lot.code || "").trim().toUpperCase();
+      if (stageType === "DRYING") return code.startsWith("RAW");
+      if (stageType === "MILLING") return code.startsWith("DRY");
+      return true;
+    },
+    [],
+  );
+
+  const getLotRiceType = useCallback(
+    (lot: LotOption): { key: string; label: string } => {
+      if (lot.riceVariety) {
+        return {
+          key: `variety:${lot.riceVarietyId || lot.riceVariety}`,
+          label: lot.riceVariety,
+        };
+      }
+      if (lot.varietyStatus === "MIXED") {
+        return {
+          key: "variety:__MIXED__",
+          label: isEnglish ? "Mixed variety" : "Hỗn hợp giống",
+        };
+      }
+      if (lot.commodityName) {
+        return {
+          key: `commodity:${lot.commodityId || lot.commodityName}`,
+          label: lot.commodityName,
+        };
+      }
+      return {
+        key: "other:__UNKNOWN__",
+        label: isEnglish ? "Other" : "Khác",
+      };
+    },
+    [isEnglish],
+  );
+
+  const stageEligibleLots = useMemo(
+    () => lots.filter((lot) => matchesProcessStage(lot, processType)),
+    [lots, processType, matchesProcessStage],
+  );
+
+  const riceTypeOptions = useMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; label: string; count: number }
+    >();
+    for (const lot of stageEligibleLots) {
+      const info = getLotRiceType(lot);
+      const existing = map.get(info.key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        map.set(info.key, { ...info, count: 1 });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      a.label.localeCompare(b.label, isEnglish ? "en" : "vi"),
+    );
+  }, [stageEligibleLots, getLotRiceType, isEnglish]);
+
+  const effectiveRiceTypeFilter =
+    riceTypeFilter === "ALL" ||
+    riceTypeOptions.some((opt) => opt.key === riceTypeFilter)
+      ? riceTypeFilter
+      : "ALL";
+
+  const filteredLots = useMemo(() => {
+    if (effectiveRiceTypeFilter === "ALL") return stageEligibleLots;
+    return stageEligibleLots.filter(
+      (lot) => getLotRiceType(lot).key === effectiveRiceTypeFilter,
+    );
+  }, [stageEligibleLots, effectiveRiceTypeFilter, getLotRiceType]);
+
   // Active chosen lot from fetched lots
   const rawActiveLot = useMemo(() => {
     if (!selectedInputLot) return undefined;
-    return lots.find(
+    return stageEligibleLots.find(
       (l) => l.id === selectedInputLot || l.code === selectedInputLot,
     );
-  }, [lots, selectedInputLot]);
+  }, [stageEligibleLots, selectedInputLot]);
   const activePosition = useMemo(() => {
     if (!rawActiveLot?.positions?.length) return null;
     return (
@@ -582,18 +662,22 @@ export const OperationEntryPage: React.FC = () => {
 
           setLots(mappedLots);
 
+          const eligibleLots = mappedLots.filter((lot) =>
+            matchesProcessStage(lot, processType),
+          );
+
           const restoredLotId = pendingRestoredLotRef.current;
           pendingRestoredLotRef.current = "";
           const restoredLotMissing = Boolean(
             restoredLotId &&
-            !mappedLots.some(
+            !eligibleLots.some(
               (l) => l.id === restoredLotId || l.code === restoredLotId,
             ),
           );
 
           // Keep selection valid if existing is found; warn and require re-selection if restored draft lot disappeared
           setSelectedInputLot((prev) => {
-            const matched = mappedLots.find(
+            const matched = eligibleLots.find(
               (l) => l.id === prev || l.code === prev,
             );
             if (matched) {
@@ -602,12 +686,12 @@ export const OperationEntryPage: React.FC = () => {
             if (restoredLotMissing && prev === restoredLotId) {
               return "";
             }
-            return mappedLots[0]?.id || "";
+            return eligibleLots[0]?.id || "";
           });
           if (restoredLotMissing) {
             setDraftRestoreWarnings((prev) => [
               ...prev.filter((w) => !w.includes("lô đầu vào")),
-              i18n.language.startsWith("en")
+              isEnglish
                 ? "The previously saved input lot in your draft is no longer available. Please select a valid lot."
                 : "Lô đầu vào trong bản nháp đã lưu không còn khả dụng. Vui lòng chọn lại lô đầu vào.",
             ]);
@@ -627,7 +711,7 @@ export const OperationEntryPage: React.FC = () => {
             pendingRestoredLotRef.current = "";
             setDraftRestoreWarnings((prev) => [
               ...prev.filter((w) => !w.includes("lô đầu vào")),
-              i18n.language.startsWith("en")
+              isEnglish
                 ? "The previously saved input lot in your draft is no longer available. Please select a valid lot."
                 : "Lô đầu vào trong bản nháp đã lưu không còn khả dụng. Vui lòng chọn lại lô đầu vào.",
             ]);
@@ -642,7 +726,7 @@ export const OperationEntryPage: React.FC = () => {
         setLoadingLots(false);
       }
     },
-    [getDraft, i18n.language, saveDraft],
+    [getDraft, isEnglish, matchesProcessStage, processType, saveDraft],
   );
 
   useEffect(() => {
@@ -668,7 +752,7 @@ export const OperationEntryPage: React.FC = () => {
       setEquipmentId("");
       setDraftRestoreWarnings((prev) => [
         ...prev,
-        i18n.language.startsWith("en")
+        isEnglish
           ? "The previously saved equipment in your draft is no longer valid for this lot/facility. Please select equipment again."
           : "Thiết bị trong bản nháp đã lưu không còn hợp lệ với lô/cơ sở hiện tại. Vui lòng chọn lại thiết bị.",
       ]);
@@ -680,7 +764,7 @@ export const OperationEntryPage: React.FC = () => {
   }, [
     activeLot?.facilityId,
     getDraft,
-    i18n.language,
+    isEnglish,
     loadingLots,
     reference.equipment,
     referenceTime,
@@ -736,6 +820,7 @@ export const OperationEntryPage: React.FC = () => {
     setHasUnsavedDrafts(false);
     setEquipmentId("");
     setSelectedPositionLocId("");
+    setRiceTypeFilter("ALL");
     setBlendCommodityId("");
     setDraftRestoreWarnings([]);
     pendingRestoredLotRef.current = "";
@@ -770,7 +855,7 @@ export const OperationEntryPage: React.FC = () => {
     }
     if (isFreshPaddyForMilling) {
       setApiErrorMessage(
-        i18n.language.startsWith("en")
+        isEnglish
           ? "Fresh paddy cannot enter MILLING directly. Run DRYING first or select a dried paddy lot."
           : "Không thể đưa lúa tươi trực tiếp vào công đoạn Xay xát. Vui lòng sấy khô (DRYING) trước hoặc chọn lô lúa đã sấy.",
       );
@@ -778,7 +863,7 @@ export const OperationEntryPage: React.FC = () => {
     }
     if (!policy) {
       setApiErrorMessage(
-        i18n.language.startsWith("en")
+        isEnglish
           ? "No active tolerance policy exists for this facility and process stage. Contact Mill Admin to configure one."
           : "Chưa có chính sách dung sai đang hiệu lực cho công đoạn và cơ sở này. Vui lòng liên hệ Quản trị nhà máy cấu hình trước khi ghi sổ.",
       );
@@ -1018,7 +1103,7 @@ export const OperationEntryPage: React.FC = () => {
             >
               <Stack size={15} weight="bold" aria-hidden="true" />
               <span>
-                {i18n.language.startsWith("en")
+                {isEnglish
                   ? "Multi-lot operations and drafts"
                   : "Công đoạn nhiều lô và bản nháp"}
               </span>
@@ -1218,7 +1303,37 @@ export const OperationEntryPage: React.FC = () => {
                       | "BLENDING"
                       | "BAGGING";
                     setProcessType(nextType);
-                    handleFieldChange({ processType: nextType });
+
+                    const nextEligible = lots.filter((lot) =>
+                      matchesProcessStage(lot, nextType),
+                    );
+                    const stillEligible = nextEligible.some(
+                      (l) =>
+                        l.id === selectedInputLot ||
+                        l.code === selectedInputLot,
+                    );
+
+                    if (!stillEligible) {
+                      const fallbackLot = nextEligible[0];
+                      const nextId = fallbackLot?.id || "";
+                      const nextMass =
+                        fallbackLot?.availableKg &&
+                        toDecimal(fallbackLot.availableKg).gt(0)
+                          ? fallbackLot.availableKg
+                          : "";
+                      setRiceTypeFilter("ALL");
+                      setSelectedInputLot(nextId);
+                      setSelectedPositionLocId("");
+                      setInputMassKg(nextMass);
+                      handleFieldChange({
+                        processType: nextType,
+                        selectedInputLot: nextId,
+                        selectedPositionLocId: "",
+                        inputMassKg: nextMass,
+                      });
+                    } else {
+                      handleFieldChange({ processType: nextType });
+                    }
                   }}
                   className={`p-3.5 rounded-xl text-left border transition-all ${
                     processType === p.type
@@ -1258,8 +1373,69 @@ export const OperationEntryPage: React.FC = () => {
               </span>
             </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
+              {/* Filter loại gạo */}
+              <div className="sm:col-span-4">
+                <label
+                  htmlFor="lot-rice-type-filter"
+                  className="block text-xs font-semibold text-ink-secondary mb-1"
+                >
+                  {t("mill.operations.filterRiceType", "Lọc theo loại gạo")}
+                </label>
+                <select
+                  id="lot-rice-type-filter"
+                  value={effectiveRiceTypeFilter}
+                  disabled={loadingLots || stageEligibleLots.length === 0}
+                  onChange={(e) => {
+                    const nextFilter = e.target.value;
+                    setRiceTypeFilter(nextFilter);
+
+                    const nextFiltered =
+                      nextFilter === "ALL"
+                        ? stageEligibleLots
+                        : stageEligibleLots.filter(
+                            (lot) => getLotRiceType(lot).key === nextFilter,
+                          );
+
+                    const stillVisible = nextFiltered.some(
+                      (l) =>
+                        l.id === selectedInputLot ||
+                        l.code === selectedInputLot,
+                    );
+                    if (!stillVisible) {
+                      const fallbackLot = nextFiltered[0];
+                      const nextId = fallbackLot?.id || "";
+                      const nextMass =
+                        fallbackLot?.availableKg &&
+                        toDecimal(fallbackLot.availableKg).gt(0)
+                          ? fallbackLot.availableKg
+                          : "";
+                      setSelectedInputLot(nextId);
+                      setSelectedPositionLocId("");
+                      setInputMassKg(nextMass);
+                      handleFieldChange({
+                        selectedInputLot: nextId,
+                        selectedPositionLocId: "",
+                        inputMassKg: nextMass,
+                      });
+                    }
+                  }}
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
+                >
+                  <option value="ALL">
+                    {t("mill.operations.allRiceTypes", "Tất cả loại gạo")} (
+                    {stageEligibleLots.length})
+                  </option>
+                  {riceTypeOptions.map((opt) => (
+                    <option key={opt.key} value={opt.key}>
+                      {opt.label} ({opt.count})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Chọn Lô trong Silo */}
+              <div className="sm:col-span-5">
                 <div className="flex items-center justify-between mb-1">
                   <label
                     htmlFor="lot-silo-select"
@@ -1289,7 +1465,7 @@ export const OperationEntryPage: React.FC = () => {
                     );
                     setSelectedInputLot(nextId);
                     setSelectedPositionLocId("");
-                    const found = lots.find(
+                    const found = stageEligibleLots.find(
                       (l) => l.id === nextId || l.code === nextId,
                     );
                     const nextMass =
@@ -1309,32 +1485,46 @@ export const OperationEntryPage: React.FC = () => {
                   }}
                   className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
                 >
-                  {lots.length === 0 ? (
-                    <option value="">Không có lô khả dụng</option>
+                  {filteredLots.length === 0 ? (
+                    <option value="">
+                      {stageEligibleLots.length === 0
+                        ? "Không có lô phù hợp cho công đoạn này"
+                        : t(
+                            "mill.operations.noLotsForRiceType",
+                            "Không có lô thuộc loại gạo này",
+                          )}
+                    </option>
                   ) : !selectedInputLot ? (
                     <option value="">
-                      {i18n.language.startsWith("en")
+                      {isEnglish
                         ? "— Select input lot —"
                         : "— Chọn lô đầu vào —"}
                     </option>
                   ) : null}
-                  {lots.map((lot) => (
+                  {filteredLots.map((lot) => (
                     <option key={lot.id} value={lot.id}>
                       {lot.code} — {lot.locationName || "Silo"} —{" "}
-                      {lot.commodityName || lot.stage} — Khả dụng:{" "}
+                      {lot.commodityName || lot.stage}
+                      {lot.riceVariety
+                        ? ` (${lot.riceVariety})`
+                        : lot.varietyStatus === "MIXED"
+                          ? " (Hỗn hợp giống)"
+                          : ""}{" "}
+                      — Khả dụng:{" "}
                       {toDecimal(lot.availableKg || "0")
                         .toNumber()
                         .toLocaleString("vi-VN")}{" "}
                       kg {lot.isHold ? "⚠️ [PHONG TOẢ HOLD]" : ""}
                       {processType === "MILLING" && isFreshPaddyLot(lot)
-                        ? ` (${i18n.language.startsWith("en") ? "Fresh paddy - dry first" : "Lúa tươi - cần sấy trước"})`
+                        ? ` (${isEnglish ? "Fresh paddy - dry first" : "Lúa tươi - cần sấy trước"})`
                         : ""}
                     </option>
                   ))}
                 </select>
               </div>
 
-              <div>
+              {/* Khối lượng đưa vào chế biến */}
+              <div className="sm:col-span-3">
                 <label
                   htmlFor="input-mass-field"
                   className="block text-xs font-semibold text-ink-secondary mb-1"
@@ -1934,21 +2124,21 @@ export const OperationEntryPage: React.FC = () => {
             >
               {!canWrite && (
                 <p>
-                  {i18n.language.startsWith("en")
+                  {isEnglish
                     ? "Read-only mode: recording operations requires MILL_OPERATOR role with ledger write permission (conversions.write). Contact an administrator if you need write access."
                     : "Chế độ chỉ xem: thao tác ghi sổ công đoạn chỉ dành cho vai trò Vận hành nhà máy (MILL_OPERATOR) có quyền ghi sổ cái (conversions.write)."}
                 </p>
               )}
               {isFreshPaddyForMilling && (
                 <p>
-                  {i18n.language.startsWith("en")
+                  {isEnglish
                     ? "Selected input lot is fresh paddy. Switch stage to DRYING first or select a dried paddy lot for MILLING."
                     : "Lô đầu vào đang chọn là lúa tươi. Hãy chuyển sang công đoạn Sấy khô hoặc chọn lô đã sấy trước khi Xay xát."}
                 </p>
               )}
               {missingPolicy && (
                 <p>
-                  {i18n.language.startsWith("en")
+                  {isEnglish
                     ? "No active mass-balance policy is configured for this facility and stage. Ask Mill Admin to add a policy before submitting."
                     : "Chưa có chính sách dung sai cho công đoạn và cơ sở này. Hãy liên hệ Quản trị nhà máy thiết lập chính sách trước khi ghi sổ."}
                 </p>
@@ -1972,21 +2162,21 @@ export const OperationEntryPage: React.FC = () => {
                 !canWrite ||
                 isSubmitting ||
                 loadingLots ||
-                lots.length === 0 ||
+                stageEligibleLots.length === 0 ||
                 missingPolicy ||
                 isFreshPaddyForMilling
               }
               title={
                 !canWrite
-                  ? i18n.language.startsWith("en")
+                  ? isEnglish
                     ? "Requires MILL_OPERATOR write permission"
                     : "Cần quyền ghi sổ cái của MILL_OPERATOR"
                   : isFreshPaddyForMilling
-                    ? i18n.language.startsWith("en")
+                    ? isEnglish
                       ? "Fresh paddy cannot enter milling"
                       : "Không thể xay trực tiếp lúa tươi"
                     : missingPolicy
-                      ? i18n.language.startsWith("en")
+                      ? isEnglish
                         ? "Missing active policy for this stage"
                         : "Thiếu chính sách dung sai cho công đoạn này"
                       : undefined

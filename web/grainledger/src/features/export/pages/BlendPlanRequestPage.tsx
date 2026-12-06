@@ -873,12 +873,6 @@ function PreviewPlan({
             <option value="RETAIN_HEAD_RICE">
               {text("Giữ lại gạo nguyên", "Retain head rice")}
             </option>
-            <option value="MAX_RESIDUE_HEADROOM">
-              {text("Tăng biên an toàn dư lượng", "Maximize residue headroom")}
-            </option>
-            <option value="MIN_MOISTURE">
-              {text("Giảm độ ẩm", "Minimize moisture")}
-            </option>
           </select>
         </label>
         {objective === "MIN_MOISTURE" && (
@@ -1028,7 +1022,7 @@ function PreviewPlan({
             </div>
           )}
 
-          {!!result.varietyExclusions?.length && (
+          {/* {!!result.varietyExclusions?.length && (
             <div className="rounded-xl border border-functional-stale-border bg-functional-stale-bg/40 p-3 text-xs space-y-1.5">
               <p className="font-semibold text-ink-primary">
                 {text(
@@ -1050,7 +1044,7 @@ function PreviewPlan({
                 ))}
               </ul>
             </div>
-          )}
+          )} */}
 
           {result.expiresAt && (
             <div
