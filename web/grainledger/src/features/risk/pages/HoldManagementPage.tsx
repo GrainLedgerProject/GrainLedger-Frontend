@@ -244,7 +244,10 @@ export const HoldManagementPage: React.FC = () => {
           <h2 className="text-2xl font-display font-bold text-ink-primary">
             {t("risk.hold.title", "Lệnh Giữ Phong Toả An Toàn (HOLD Orders)")}
           </h2>
-          <p className="text-xs text-ink-secondary mt-0.5">
+          <p
+            data-ui-detail="secondary"
+            className="text-xs text-ink-secondary mt-0.5"
+          >
             {t(
               "risk.hold.subtitle",
               "Ngăn chặn xuất xưởng khi phát hiện vi phạm MRL hoặc sai lệch chất lượng. Tuyệt đối không cho phép RELEASE tự do mà phải có quy trình cách ly vật lý.",
