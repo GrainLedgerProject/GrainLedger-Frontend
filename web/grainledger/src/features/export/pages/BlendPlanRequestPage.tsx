@@ -1220,7 +1220,7 @@ function PreviewPlan({
               </div>
             )}
 
-          <BlendDiagnostics result={enrichedResult ?? result} />
+          {/* <BlendDiagnostics result={enrichedResult ?? result} /> */}
           {isAdjustmentFailureFallback && preview.data && (
             <div
               role="alert"

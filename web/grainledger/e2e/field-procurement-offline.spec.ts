@@ -19,7 +19,7 @@ test.describe("Field procurement & offline sync journey", () => {
     const farmerDialog = page.getByRole("dialog");
     await farmerDialog.locator('input[type="text"]').first().fill("Lê Thị Bình");
     await farmerDialog.getByRole("button", { name: /Lưu|Đăng ký|Tạo/i }).click();
-    await expect(page.getByText("Lê Thị Bình")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Lê Thị Bình" })).toBeVisible();
 
     // 2. Capture online receipt
     await page.goto("/field/receipts/new");
