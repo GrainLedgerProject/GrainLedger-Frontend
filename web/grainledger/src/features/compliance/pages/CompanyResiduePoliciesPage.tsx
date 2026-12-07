@@ -238,13 +238,19 @@ function CompanyPoliciesWorkspace({
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-ink-tertiary/15 pb-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-accent-primary">
+          <p
+            data-ui-detail="secondary"
+            className="text-xs font-semibold uppercase tracking-wider text-accent-primary"
+          >
             {t("apiAudit.policy.tag")}
           </p>
           <h2 className="font-display text-2xl font-bold text-ink-primary">
             {t("apiAudit.policy.title")}
           </h2>
-          <p className="mt-1 text-xs text-ink-secondary">
+          <p
+            data-ui-detail="secondary"
+            className="mt-1 text-xs text-ink-secondary"
+          >
             {t("apiAudit.policy.subtitle")}
           </p>
         </div>

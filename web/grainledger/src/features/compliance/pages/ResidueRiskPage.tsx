@@ -225,7 +225,10 @@ export function ResidueRiskPage() {
               "Residue change re-evaluations & risk events",
             )}
           </h1>
-          <p className="mt-0.5 text-xs text-ink-secondary">
+          <p
+            data-ui-detail="secondary"
+            className="mt-0.5 text-xs text-ink-secondary"
+          >
             {text(
               "Theo dõi các lô hàng, phương án và container bị tác động khi hồ sơ dư lượng hoặc kết quả lab thay đổi.",
               "Track affected lots, plans, and containers when residue rules or lab results change.",

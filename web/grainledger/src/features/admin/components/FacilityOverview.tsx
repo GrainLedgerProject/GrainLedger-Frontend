@@ -1,4 +1,12 @@
-import { ArrowsClockwise, Buildings, CheckCircle, MagnifyingGlass, Warehouse, WarningCircle, Wrench } from "@phosphor-icons/react";
+import {
+  ArrowsClockwise,
+  Buildings,
+  CheckCircle,
+  MagnifyingGlass,
+  Warehouse,
+  WarningCircle,
+  Wrench,
+} from "@phosphor-icons/react";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import type { FacilityConfigModel } from "../hooks/useFacilityConfig";
 
@@ -23,7 +31,10 @@ export function FacilityOverview(props: FacilityConfigModel["overview"]) {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-ink-tertiary/15 pb-4">
         <div>
-          <span className="text-xs font-semibold uppercase tracking-wider text-accent-primary">
+          <span
+            data-ui-detail="secondary"
+            className="text-xs font-semibold uppercase tracking-wider text-accent-primary"
+          >
             {t(
               "admin.facility.tag",
               "CẤU HÌNH NHÀ MÁY, SILO & THIẾT BỊ VẬN HÀNH",
@@ -32,7 +43,10 @@ export function FacilityOverview(props: FacilityConfigModel["overview"]) {
           <h1 className="text-2xl font-display font-bold text-ink-primary mt-1">
             {t("admin.facility.title", "Cơ sở Vật chất & Vị trí Lưu trữ Silo")}
           </h1>
-          <p className="text-xs text-ink-secondary mt-0.5">
+          <p
+            data-ui-detail="secondary"
+            className="text-xs text-ink-secondary mt-0.5"
+          >
             {t(
               "admin.facility.subtitle",
               "Sơ đồ cấu hình cơ sở chế biến, danh sách Silo kho lưu trữ và dây chuyền thiết bị hạch toán dòng chảy cân bằng khối lượng (Mass Balance).",
@@ -55,7 +69,10 @@ export function FacilityOverview(props: FacilityConfigModel["overview"]) {
           </button>
           {!canConfigure && (
             <span className="inline-flex items-center px-3 py-1.5 rounded-full border border-ink-tertiary/20 bg-surface-raised text-ink-secondary font-semibold text-xs">
-              {text("Chế độ chỉ đọc (platform.read)", "Read-only mode (platform.read)")}
+              {text(
+                "Chế độ chỉ đọc (platform.read)",
+                "Read-only mode (platform.read)",
+              )}
             </span>
           )}
           {canConfigure && (
@@ -65,7 +82,12 @@ export function FacilityOverview(props: FacilityConfigModel["overview"]) {
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-accent-primary text-white font-semibold text-xs hover:bg-accent-primary-dim transition-all shadow-xs disabled:opacity-50"
             >
               <Buildings size={15} />
-              <span>{t("admin.facilities.addFacility", text("Thêm Nhà máy", "Add Facility"))}</span>
+              <span>
+                {t(
+                  "admin.facilities.addFacility",
+                  text("Thêm Nhà máy", "Add Facility"),
+                )}
+              </span>
             </button>
           )}
           {/* <button
@@ -104,7 +126,10 @@ export function FacilityOverview(props: FacilityConfigModel["overview"]) {
             {stats.totalFacilities}
           </div>
           <p className="text-[11px] text-ink-tertiary">
-            {text("Đang được kích hoạt trên hệ thống", "Active on the platform")}
+            {text(
+              "Đang được kích hoạt trên hệ thống",
+              "Active on the platform",
+            )}
           </p>
         </div>
 
@@ -119,8 +144,8 @@ export function FacilityOverview(props: FacilityConfigModel["overview"]) {
             {stats.totalLocations}
           </div>
           <p className="text-[11px] text-ink-tertiary">
-            {stats.storeCount} {text("Kho", "Stores")} · {stats.siloCount}{" "}
-            Silo · {stats.compartmentCount} {text("Ngăn", "Compartments")} ·{" "}
+            {stats.storeCount} {text("Kho", "Stores")} · {stats.siloCount} Silo
+            · {stats.compartmentCount} {text("Ngăn", "Compartments")} ·{" "}
             {stats.isolationCount} {text("Cách ly", "Isolation")}
           </p>
         </div>
@@ -206,10 +231,16 @@ export function FacilityOverview(props: FacilityConfigModel["overview"]) {
           />
           <input
             type="text"
-            aria-label={text("Tìm tên Silo, kho hoặc thiết bị", "Search silos, stores or equipment")}
+            aria-label={text(
+              "Tìm tên Silo, kho hoặc thiết bị",
+              "Search silos, stores or equipment",
+            )}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder={text("Tìm tên Silo, kho hoặc thiết bị...", "Search silos, stores or equipment...")}
+            placeholder={text(
+              "Tìm tên Silo, kho hoặc thiết bị...",
+              "Search silos, stores or equipment...",
+            )}
             className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 text-xs text-ink-primary placeholder:text-ink-tertiary dark:bg-surface-raised"
           />
         </div>

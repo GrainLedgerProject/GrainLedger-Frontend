@@ -12,6 +12,7 @@ import i18n from "@/app/i18n";
 import { useAuthStore } from "@/app/store/authStore";
 import { adminEndpoints } from "@/api/admin";
 import { ledgerEndpoints } from "@/api/ledger";
+import { adminPaths } from "@/features/admin/paths";
 import { CustomerOrganizationsPage } from "@/features/admin/pages/CustomerOrganizationsPage";
 import {
   OwnReceivingThresholdPage,
@@ -193,6 +194,9 @@ describe("CustomerOrganizationsPage & ReceivingThresholdReadPages", () => {
     renderWithQuery(<ReceivingThresholdHistoryPage />);
 
     expect(await screen.findByText("Thỏa thuận quý IV")).toBeTruthy();
+    const backLink = screen.getByRole("link", { name: /Ngưỡng tiếp nhận/i });
+    expect(backLink.getAttribute("href")).toBe(adminPaths.receivingThresholds);
+
     const scopeSelect = document.getElementById("threshold-history-scope") as HTMLSelectElement;
     const companySelect = document.getElementById("threshold-history-company") as HTMLSelectElement;
 
@@ -203,5 +207,28 @@ describe("CustomerOrganizationsPage & ReceivingThresholdReadPages", () => {
         expect.objectContaining({ scope: "SYSTEM_DEFAULT", companyId: undefined }),
       ),
     );
+
+    const clearButton = screen.getByRole("button", { name: "Xóa bộ lọc" });
+    fireEvent.click(clearButton);
+    await waitFor(() => expect(scopeSelect.value).toBe(""));
+
+    const reloadButton = screen.getByRole("button", { name: /Tải lại/i });
+    fireEvent.click(reloadButton);
+    await waitFor(() => expect(histSpy.mock.calls.length).toBeGreaterThanOrEqual(4));
+  });
+
+  it("renders empty state in ReceivingThresholdHistoryPage when no history items exist", async () => {
+    vi.spyOn(adminEndpoints, "getOrganizations").mockResolvedValue([]);
+    vi.spyOn(ledgerEndpoints, "getReceivingThresholdHistory").mockResolvedValue({
+      items: [],
+      page: 1,
+      pageSize: 20,
+      totalCount: 0,
+      hasMore: false,
+    });
+
+    renderWithQuery(<ReceivingThresholdHistoryPage />);
+
+    expect(await screen.findByText("Chưa có thay đổi ngưỡng trong phạm vi này.")).toBeTruthy();
   });
 });
