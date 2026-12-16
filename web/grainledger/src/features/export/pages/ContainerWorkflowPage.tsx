@@ -5,7 +5,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { useAuthStore } from "@/app/store/authStore";
 import { ledgerEndpoints } from "@/api/ledger";
-import { riskPaths } from "@/features/risk/paths";
 import { containerExecutionEndpoints } from "@/api/containerExecution";
 import { planningEndpoints } from "@/api/planning";
 import { collectPages } from "@/api/query";
@@ -19,6 +18,10 @@ import { ContainerDossierPanel } from "../components/ContainerDossierPanel";
 import { ContainerProductionPanel } from "../components/ContainerProductionPanel";
 import { ContainerControls } from "../components/ContainerControls";
 import { ContainerHoldForm } from "../components/ContainerHoldForm";
+import {
+  buildContainerTraceRoute,
+  canAccessContainerTrace,
+} from "../model/containerTraceLink";
 import { useContainerWorkspace } from "../hooks/useContainerWorkspace";
 import { ExportWorkspaceNav } from "../components/ExportWorkspaceUI";
 import {
@@ -39,6 +42,7 @@ import {
   CaretRight,
   ChartPieSlice,
   ClockCounterClockwise,
+  Crosshair,
   DownloadSimple,
   FileText,
   LockSimple,
@@ -128,8 +132,7 @@ export function ContainerWorkflowContent({
   const canAssess = user?.permissions.includes("residue.evaluate") ?? false;
   const canReview = user?.role === "CUSTOMER_MANAGER" && user.permissions.includes("blend.approve");
   const canHold = user?.role === "CUSTOMER_MANAGER" && user.permissions.includes("holds.manage");
-  const canTrace = (user?.role === "CUSTOMER_MANAGER" || user?.role === "MILL_ADMIN")
-    && (user.permissions.includes("trace.read.tenant") || user.permissions.includes("trace.read.all"));
+  const canTrace = canAccessContainerTrace(user);
   const { execution, refresh } = useContainerWorkspace(id);
   const plans = useQuery({
     queryKey: ["container-plans", id],
@@ -267,9 +270,26 @@ export function ContainerWorkflowContent({
       {c && readiness && (
         <>
           {canTrace && (
-            <Link className="inline-flex text-sm font-semibold text-accent-primary hover:underline" to={riskPaths.containerTrace + "?container=" + encodeURIComponent(c.id)}>
-              {text("Truy xuất nguồn của thực xếp", "Trace actual loaded stock")}
-            </Link>
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent-primary/25 bg-accent-primary/5 px-4 py-3 text-xs">
+              <div className="space-y-0.5">
+                <p className="font-semibold text-ink-primary">
+                  {text("Truy xuất nguồn gốc", "Origin traceability")}
+                </p>
+                <p className="text-ink-secondary">
+                  {text(
+                    "Liên kết dẫn đến truy xuất vận hành hiện tại của container.",
+                    "Opens the container's current operational trace.",
+                  )}
+                </p>
+              </div>
+              <Link
+                className="inline-flex items-center gap-1.5 rounded-xl bg-accent-primary px-3.5 py-2 font-semibold text-white shadow-xs transition-colors hover:bg-accent-primary/90"
+                to={buildContainerTraceRoute(c.id)}
+              >
+                <Crosshair size={14} aria-hidden="true" />
+                <span>{text("Mở truy xuất nguồn gốc", "Open origin trace")}</span>
+              </Link>
+            </div>
           )}
           {/* Container Overview Card */}
           <section aria-label={c.code} className={`${panelClass}`}>

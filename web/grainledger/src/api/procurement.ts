@@ -326,10 +326,19 @@ export const procurementEndpoints = {
     }),
 
   // Spray Declarations
-  getSprayDeclarations: (query?: PageQuery & { plotSeasonId?: string }) =>
-    apiFetch<Omit<ApiPage<SprayDeclarationSummary>, "totalCount">>(withApiQuery("/api/spray-declarations", query)),
-  getSprayDeclaration: (id: string) =>
-    apiFetch<SprayDeclarationDetail>(`/api/spray-declarations/${encodeURIComponent(id)}`),
+  getSprayDeclarations: (
+    query?: PageQuery & { plotSeasonId?: string },
+    options?: { signal?: AbortSignal },
+  ) =>
+    apiFetch<Omit<ApiPage<SprayDeclarationSummary>, "totalCount">>(
+      withApiQuery("/api/spray-declarations", query),
+      options,
+    ),
+  getSprayDeclaration: (id: string, options?: { signal?: AbortSignal }) =>
+    apiFetch<SprayDeclarationDetail>(
+      `/api/spray-declarations/${encodeURIComponent(id)}`,
+      options,
+    ),
   recordSprayDeclaration: (req: RecordSprayDeclarationRequest) =>
     apiFetch<unknown>("/api/spray-declarations", {
       method: "POST",

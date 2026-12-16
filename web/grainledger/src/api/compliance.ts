@@ -2,11 +2,14 @@ import { apiFetch } from "./client";
 import { withApiQuery } from "./query";
 
 export const sampleEndpoints = {
-  getSamples: (params?: Record<string, string | number>) => {
+  getSamples: (
+    params?: Record<string, string | number>,
+    options?: { signal?: AbortSignal },
+  ) => {
     const qs = params
       ? "?" + new URLSearchParams(params as Record<string, string>).toString()
       : "";
-    return apiFetch<SamplePage<SampleRecord>>(`/api/samples${qs}`);
+    return apiFetch<SamplePage<SampleRecord>>(`/api/samples${qs}`, options);
   },
   getSample: (id: string) =>
     apiFetch<SampleRecord>(`/api/samples/${encodeURIComponent(id)}`),
@@ -47,11 +50,14 @@ export interface SampleHandoverRecord extends Omit<SampleHandoverInput, "entityI
 }
 
 export const labReportEndpoints = {
-  getLabReports: (params?: Record<string, string | number>) => {
+  getLabReports: (
+    params?: Record<string, string | number>,
+    options?: { signal?: AbortSignal },
+  ) => {
     const qs = params
       ? "?" + new URLSearchParams(params as Record<string, string>).toString()
       : "";
-    return apiFetch<LabReportListResponse>(`/api/lab-reports${qs}`);
+    return apiFetch<LabReportListResponse>(`/api/lab-reports${qs}`, options);
   },
   getLabReport: (id: string) =>
     apiFetch<LabReportResponse>(`/api/lab-reports/${encodeURIComponent(id)}`),

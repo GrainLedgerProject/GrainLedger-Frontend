@@ -35,6 +35,7 @@ import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { authPaths } from "../paths";
+import { sanitizeInternalReturnUrl } from "../utils/returnUrl";
 import { GoogleAuthButton } from "../components/GoogleAuthButton";
 
 export const SignInPage: React.FC = () => {
@@ -50,10 +51,7 @@ export const SignInPage: React.FC = () => {
   const location = useLocation();
 
   const searchParams = new URLSearchParams(location.search);
-  const target = searchParams.get("returnUrl") || "";
-  const returnUrl = target.startsWith("/") && !target.startsWith("//") && !target.includes("\\") &&
-    !target.startsWith("/sign-in") && [...target].every(char => char >= " " && char.charCodeAt(0) !== 127)
-    ? target : "";
+  const returnUrl = sanitizeInternalReturnUrl(searchParams.get("returnUrl"));
   const googleFailed = searchParams.has("authError") || searchParams.get("google") === "complete";
   const googleReturnUrl = `/sign-in?google=complete&returnUrl=${encodeURIComponent(returnUrl)}`;
 

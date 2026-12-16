@@ -932,7 +932,7 @@ export function buildTraceFlowGraph({
     }
     const newMean =
       col.reduce((acc, id) => acc + (centerY.get(id) ?? 0), 0) / col.length;
-    const shift = (origMean - newMean) * 0.5;
+    const shift = origMean - newMean;
     for (const id of col) {
       centerY.set(id, centerY.get(id)! + shift);
     }
@@ -954,7 +954,7 @@ export function buildTraceFlowGraph({
             const avg =
               preds.reduce((acc, p) => acc + (centerY.get(p) ?? 0), 0) /
               preds.length;
-            centerY.set(id, centerY.get(id)! * 0.3 + avg * 0.7);
+            centerY.set(id, avg);
           }
         }
         resolveColumnOverlaps(bestLayers[r]);
@@ -967,11 +967,29 @@ export function buildTraceFlowGraph({
             const avg =
               succs.reduce((acc, s) => acc + (centerY.get(s) ?? 0), 0) /
               succs.length;
-            centerY.set(id, centerY.get(id)! * 0.3 + avg * 0.7);
+            centerY.set(id, avg);
           }
         }
         resolveColumnOverlaps(bestLayers[r]);
       }
+    }
+  }
+
+  for (let pass = 0; pass < 4; pass++) {
+    for (let r = 0; r <= maxRank; r++) {
+      for (const id of bestLayers[r]) {
+        const neighbors = [
+          ...(layerPrev.get(id) ?? []),
+          ...(layerNext.get(id) ?? []),
+        ];
+        if (neighbors.length > 0) {
+          const avg =
+            neighbors.reduce((acc, nb) => acc + (centerY.get(nb) ?? 0), 0) /
+            neighbors.length;
+          centerY.set(id, avg);
+        }
+      }
+      resolveColumnOverlaps(bestLayers[r]);
     }
   }
 

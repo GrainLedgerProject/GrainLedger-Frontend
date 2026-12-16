@@ -5,26 +5,23 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowsClockwise,
-  CaretLeft,
-  CaretRight,
+  CaretDown,
+  CaretUp,
   Cube,
   Flask,
-  FlowArrow,
   GitBranch,
   LockSimple,
   MagnifyingGlass,
-  MapPin,
-  Package,
-  Scales,
   ShieldWarning,
-  Table as TableIcon,
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
+import { ApiError } from "@/api/client";
 import {
   containerExecutionEndpoints,
   type ContainerTrace,
@@ -32,28 +29,30 @@ import {
 import { exportEndpoints } from "@/api/exports";
 import { ledgerEndpoints, type SetupApiResponse } from "@/api/ledger";
 import { useAuthStore } from "@/app/store/authStore";
-import { ExportTable } from "@/features/export/components/ExportWorkspaceUI";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
-import { Decimal } from "@/shared/utils/decimalMass";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
-import { riskPaths } from "../paths";
-import {
-  buildTraceFlowGraph,
-  traceLotOrder,
-  traceRelationLabel,
-  traceStageLabel,
-} from "../model/traceFlow";
-import { ActualLoading, ContainerLotFlow } from "../components/ActualLoading";
 import {
   PlaceHoldModal,
   type HoldSelectableLot,
 } from "../components/PlaceHoldModal";
 import { ResidueBounds } from "../components/ResidueBounds";
-import { TraceFlowchart } from "../components/TraceFlowchart";
-import { TraceSourceEvidence } from "../components/TraceSourceEvidence";
-import { createPortal } from "react-dom";
+import { TraceAuditDetails } from "../components/TraceAuditDetails";
+import {
+  TraceJourneySection,
+  TraceMilestoneStrip,
+} from "../components/TraceJourneySection";
+import { TraceSafetySummaryCard } from "../components/TraceSafetySummaryCard";
+import { TraceSourceTable } from "../components/TraceSourceTable";
+import { useTraceExportMarket } from "../hooks/useTraceExportMarket";
+import { useTraceSafetySummary } from "../hooks/useTraceSafetySummary";
+import { buildTraceFlowGraph, traceLotOrder } from "../model/traceFlow";
+import {
+  buildContainerSourceSummary,
+  formatCompactKg,
+} from "../model/traceSourceSummary";
+import { riskPaths } from "../paths";
 
 interface SearchableOption {
   value: string;
@@ -109,9 +108,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
 
   const filteredOptions = useMemo(() => {
     const keyword = search.trim().toLocaleLowerCase();
-
     if (!keyword) return options;
-
     return options.filter((option) =>
       option.label.toLocaleLowerCase().includes(keyword),
     );
@@ -156,14 +153,12 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
 
     const handleOutsideClick = (event: MouseEvent) => {
       const target = event.target as Node;
-
       if (
         wrapperRef.current?.contains(target) ||
         dropdownRef.current?.contains(target)
       ) {
         return;
       }
-
       setOpen(false);
     };
 
@@ -199,7 +194,6 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
         maxHeight: dropdownPosition.maxHeight,
       }}
     >
-      {/* Search inside dropdown */}
       <div className="shrink-0 border-b border-ink-tertiary/15 bg-surface-base p-2 dark:bg-surface-raised">
         <div className="relative">
           <svg
@@ -235,7 +229,6 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
         </div>
       </div>
 
-      {/* Options */}
       <div
         role="listbox"
         aria-label={placeholder}
@@ -261,7 +254,6 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
               }`}
             >
               <span className="min-w-0 break-words">{option.label}</span>
-
               {value === option.value && (
                 <span className="shrink-0 text-accent-primary">✓</span>
               )}
@@ -282,7 +274,6 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
 
   return (
     <div ref={wrapperRef} id={id} className="relative w-full">
-      {/* Select trigger */}
       <button
         ref={triggerRef}
         type="button"
@@ -293,7 +284,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
           if (!open) updateDropdownPosition();
           setOpen((current) => !current);
         }}
-        className="flex w-full items-center justify-between gap-2 rounded-full border border-ink-tertiary/25 bg-surface-base px-3 py-2.5 text-left text-xs text-ink-primary transition-colors hover:border-accent-primary/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary disabled:cursor-not-allowed disabled:opacity-50 dark:bg-surface-raised"
+        className="flex w-full items-center justify-between gap-2 rounded-full border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-left text-xs text-ink-primary transition-colors hover:border-accent-primary/50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary disabled:cursor-not-allowed disabled:opacity-50 dark:bg-surface-raised"
       >
         <span
           className={`min-w-0 flex-1 truncate ${
@@ -321,7 +312,6 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
         </svg>
       </button>
 
-      {/* Render outside parent overflow/stacking contexts */}
       {open && typeof document !== "undefined"
         ? createPortal(dropdown, document.body)
         : null}
@@ -331,7 +321,34 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
 
 const uuidPattern = "[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
 const containerIdPattern = new RegExp(`^${uuidPattern}$`);
-const ancestryPageSize = 10;
+
+function mapContainerStatusLabel(
+  status: string | undefined,
+  text: (vi: string, en: string) => string,
+): { badge: "COMPLIANT" | "IN_PROGRESS" | "PENDING"; label: string } {
+  switch (status) {
+    case "CLOSED":
+      return {
+        badge: "COMPLIANT",
+        label: text("Đã đóng niêm", "Closed"),
+      };
+    case "LOADING":
+      return {
+        badge: "IN_PROGRESS",
+        label: text("Đang xếp hàng", "Loading"),
+      };
+    case "PLANNED":
+      return {
+        badge: "PENDING",
+        label: text("Đã lên kế hoạch", "Planned"),
+      };
+    default:
+      return {
+        badge: "PENDING",
+        label: status || text("Chưa rõ", "Unknown"),
+      };
+  }
+}
 
 export function ContainerTracePage() {
   const text = useWorkflowText();
@@ -344,19 +361,27 @@ export function ContainerTracePage() {
   );
   const canPlaceHold = Boolean(
     user?.role === "CUSTOMER_MANAGER" &&
-    user.permissions.includes("holds.manage"),
+      user.permissions.includes("holds.manage"),
   );
   const canBrowseOrders = Boolean(
     user?.permissions.includes("export-orders.read"),
   );
-  const canReadSourceEvidence = Boolean(
+  const canReadSpray = Boolean(
+    user?.permissions.some((p) => p === "farms.read" || p === "farms.write"),
+  );
+  const canReadSamples = Boolean(
     user?.permissions.some((p) =>
       ["purchases.write", "farms.read", "lab.read", "lab.write"].includes(p),
     ),
   );
+  const canReadLab = Boolean(
+    user?.permissions.some((p) => p === "lab.read" || p === "lab.write"),
+  );
+
   const [pickerOrderId, setPickerOrderId] = useState("");
   const [orderSearch, setOrderSearch] = useState("");
   const trimmedOrderSearch = orderSearch.trim();
+
   const orderPicker = useInfiniteQuery({
     queryKey: [
       "container-trace-orders",
@@ -392,7 +417,12 @@ export function ContainerTracePage() {
   const totalPickerOrders = orderPicker.data?.pages.at(-1)?.totalCount;
 
   const containerPicker = useInfiniteQuery({
-    queryKey: ["container-trace-order-containers", pickerOrderId],
+    queryKey: [
+      "container-trace-order-containers",
+      user?.id,
+      user?.organizationId,
+      pickerOrderId,
+    ],
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
       exportEndpoints.getContainers(pickerOrderId, {
@@ -421,27 +451,32 @@ export function ContainerTracePage() {
 
   const [input, setInput] = useState(containerId);
   const [prevContainerId, setPrevContainerId] = useState(containerId);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [journeyOpen, setJourneyOpen] = useState(false);
+  const [selectedResidueLotId, setSelectedResidueLotId] = useState<string>("");
+  const [holdModalOpen, setHoldModalOpen] = useState(false);
+
   if (containerId !== prevContainerId) {
     setPrevContainerId(containerId);
     setInput(containerId);
+    setPickerOpen(false);
+    setJourneyOpen(false);
+    setSelectedResidueLotId("");
   }
-  const [viewMode, setViewMode] = useState<"table" | "flowchart">("table");
-  const [ancestryLotsPage, setAncestryLotsPage] = useState(1);
-  const [ancestryEdgesPage, setAncestryEdgesPage] = useState(1);
-  const [selectedResidueLotId, setSelectedResidueLotId] = useState<string>("");
-  const [expandedSourceLotId, setExpandedSourceLotId] = useState<string | null>(
-    null,
-  );
-  const [holdModalOpen, setHoldModalOpen] = useState(false);
 
   const setup = useQuery({
-    queryKey: ["trace-container-lookups"],
+    queryKey: ["trace-container-lookups", user?.id, user?.organizationId],
     queryFn: () => ledgerEndpoints.getLookups() as Promise<SetupApiResponse>,
     enabled: Boolean(allowed),
   });
 
   const trace = useQuery({
-    queryKey: ["actual-container-trace", user?.id, containerId],
+    queryKey: [
+      "actual-container-trace",
+      user?.id,
+      user?.organizationId,
+      containerId,
+    ],
     queryFn: async () => {
       const next: ContainerTrace =
         await containerExecutionEndpoints.trace(containerId);
@@ -459,9 +494,11 @@ export function ContainerTracePage() {
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
+    staleTime: Infinity,
   });
 
   const record = trace.data;
+  const scopeKey = `${user?.id ?? "anon"}:${user?.organizationId ?? "none"}:${containerId}:${record?.traceId ?? ""}`;
 
   const facilityNames = useMemo(
     () => new Map((setup.data?.facilities ?? []).map((f) => [f.id, f.name])),
@@ -497,129 +534,21 @@ export function ContainerTracePage() {
       ),
     [orderedAncestryLots],
   );
-  const heldLotCount = heldLineageLots.length;
-
-  const sourceLotIdSet = useMemo(
-    () => new Set(record?.sourceContributions.map((s) => s.sourceLotId) ?? []),
-    [record?.sourceContributions],
-  );
-  const heldSourceLotCount = useMemo(
-    () => heldLineageLots.filter((lot) => sourceLotIdSet.has(lot.id)).length,
-    [heldLineageLots, sourceLotIdSet],
-  );
-  const inheritedHeldLotCount = useMemo(
-    () =>
-      heldLineageLots.filter(
-        (lot) =>
-          !lot.directHold &&
-          !lot.directHoldIds?.length &&
-          (Boolean(lot.effectiveHold) || Boolean(lot.effectiveHoldIds?.length)),
-      ).length,
-    [heldLineageLots],
-  );
-
-  /** Number of HOLD orders placed directly on the container (not on ancestor lots). */
   const containerHoldCount = record?.holds?.length ?? 0;
-  /** Unique HOLD order count when hold IDs are present on both container & lineage lots. */
-  const uniqueHoldSummary = useMemo(() => {
-    const ids = new Set<string>();
-    for (const h of record?.holds ?? []) {
-      if (h.id) ids.add(h.id);
-    }
-    let allHeldLotsHaveIds = true;
-    for (const lot of heldLineageLots) {
-      const lotHoldIds = [
-        ...(lot.directHoldIds ?? []),
-        ...(lot.effectiveHoldIds ?? []),
-      ];
-      if (lotHoldIds.length === 0) {
-        allHeldLotsHaveIds = false;
-      } else {
-        for (const id of lotHoldIds) ids.add(id);
-      }
-    }
-    const exactOrderCountAvailable = allHeldLotsHaveIds;
-    return {
-      uniqueOrderCount: ids.size,
-      exactOrderCountAvailable,
-      hasAnyHold: containerHoldCount > 0 || heldLineageLots.length > 0,
-    };
-  }, [record?.holds, heldLineageLots, containerHoldCount]);
-  /** Combined fallback scope when held lots omit individual hold IDs. */
-  const totalHoldScope = heldLotCount + containerHoldCount;
+  const hasAnyHold = containerHoldCount > 0 || heldLineageLots.length > 0;
 
-  const plotTotals = useMemo(() => {
-    if (!record) return [];
-    const totalLoaded = new Decimal(record.loadedKg || "0");
-    const groups = new Map<
-      string,
-      {
-        plotKey: string;
-        plotLabel: string;
-        procurementCodes: Set<string>;
-        varieties: Set<string>;
-        farmerNames: Set<string>;
-        sourceLotIds: string[];
-        mass: Decimal;
-      }
-    >();
-
-    for (const src of record.sourceContributions) {
-      const prov = src.provenance;
-      const plotCode = prov?.currentReferenceLabels?.plotCode;
-      const plotKey = prov?.plotId ?? plotCode ?? "__UNSPECIFIED__";
-      const plotLabel =
-        plotCode && prov?.plotId
-          ? `${plotCode} (${prov.plotId.slice(0, 8)})`
-          : (plotCode ??
-            prov?.plotId ??
-            text(
-              "Chưa gán thửa ruộng (thiếu dữ liệu nguồn)",
-              "Unassigned plot (provenance unavailable)",
-            ));
-      const entry = groups.get(plotKey) ?? {
-        plotKey,
-        plotLabel,
-        procurementCodes: new Set<string>(),
-        varieties: new Set<string>(),
-        farmerNames: new Set<string>(),
-        sourceLotIds: [],
-        mass: new Decimal(0),
-      };
-      if (prov?.procurementCode)
-        entry.procurementCodes.add(prov.procurementCode);
-      if (prov?.riceVariety) entry.varieties.add(prov.riceVariety);
-      if (prov?.currentReferenceLabels?.farmerName) {
-        entry.farmerNames.add(prov.currentReferenceLabels.farmerName);
-      }
-      entry.sourceLotIds.push(src.sourceLotId);
-      entry.mass = entry.mass.plus(src.quantityKg || "0");
-      groups.set(plotKey, entry);
-    }
-
-    return Array.from(groups.values())
-      .map((item) => ({
-        ...item,
-        totalKg: item.mass.toDecimalPlaces(6).toFixed(),
-        percentage: totalLoaded.gt(0)
-          ? item.mass.div(totalLoaded).times(100).toDecimalPlaces(2).toFixed()
-          : "0.00",
-      }))
-      .sort((a, b) => new Decimal(b.totalKg).cmp(a.totalKg));
-  }, [record, text]);
-
-  const identifiedPlotCount = useMemo(() => {
-    if (!record) return 0;
-    if (Array.isArray(record.plotContributions)) {
-      return record.plotContributions.length;
-    }
-    return plotTotals.filter((p) => p.plotKey !== "__UNSPECIFIED__").length;
-  }, [record, plotTotals]);
-
-  const unassignedPlotMassKg = useMemo(
+  const sourceSummary = useMemo(
     () =>
-      plotTotals.find((p) => p.plotKey === "__UNSPECIFIED__")?.totalKg ?? null,
-    [plotTotals],
+      record
+        ? buildContainerSourceSummary({
+            loadedKg: record.loadedKg,
+            findings: record.findings,
+            sourceContributions: record.sourceContributions ?? [],
+            graphLots: record.graph?.lots,
+            locale,
+          })
+        : null,
+    [record, locale],
   );
 
   const actualContainerSummaries = useMemo(() => {
@@ -658,6 +587,53 @@ export function ContainerTracePage() {
     focusContainerSummary?.code || record?.code || input || containerId;
   const focusContainerStatus = focusContainerSummary?.status || record?.status;
   const effectiveAsOf = record?.asOf ?? record?.graph?.asOf;
+
+  const exportMarket = useTraceExportMarket({
+    mode: "container",
+    enabled: Boolean(record),
+    userId: user?.id,
+    organizationId: user?.organizationId,
+    canReadOrders: canBrowseOrders,
+    containerId,
+    knownOrderId: record?.orderId ?? null,
+  });
+
+  const safetySummary = useTraceSafetySummary({
+    scopeKey,
+    userId: user?.id,
+    organizationId: user?.organizationId,
+    plotSeasonIds: sourceSummary?.uniquePlotSeasonIds ?? [],
+    sourceRecordIds: sourceSummary?.uniqueSourceRecordIds ?? [],
+    canReadSpray,
+    canReadSamples,
+    canReadLab,
+    enabled: Boolean(record && sourceSummary),
+  });
+
+  const closedDossierQuery = useQuery({
+    queryKey: [
+      "trace-container-dossier",
+      user?.id,
+      user?.organizationId,
+      containerId,
+    ],
+    queryFn: async () => {
+      try {
+        return await containerExecutionEndpoints.getDossier(containerId);
+      } catch {
+        return null;
+      }
+    },
+    enabled: Boolean(
+      allowed &&
+        canBrowseOrders &&
+        record &&
+        focusContainerStatus === "CLOSED" &&
+        containerId,
+    ),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
 
   const flowLayout = useMemo(() => {
     if (!record?.graph) return null;
@@ -721,63 +697,28 @@ export function ContainerTracePage() {
     return Array.from(ids);
   }, [selectedResidueLotId, record, orderedAncestryLots]);
 
-  const ancestryLotsTotalPages = Math.max(
-    1,
-    Math.ceil(orderedAncestryLots.length / ancestryPageSize),
-  );
-  const currentLotsPage = Math.min(ancestryLotsPage, ancestryLotsTotalPages);
-  const visibleAncestryLots = orderedAncestryLots.slice(
-    (currentLotsPage - 1) * ancestryPageSize,
-    currentLotsPage * ancestryPageSize,
-  );
-
-  const ancestryEdges = record?.graph?.edges ?? [];
-  const ancestryEdgesTotalPages = Math.max(
-    1,
-    Math.ceil(ancestryEdges.length / ancestryPageSize),
-  );
-  const currentEdgesPage = Math.min(ancestryEdgesPage, ancestryEdgesTotalPages);
-  const visibleAncestryEdges = ancestryEdges.slice(
-    (currentEdgesPage - 1) * ancestryPageSize,
-    currentEdgesPage * ancestryPageSize,
-  );
-
   const isValidParam = Boolean(
     containerId && containerIdPattern.test(containerId),
   );
   const refreshing = trace.isFetching || setup.isFetching;
+  const showFullSelector = !record || pickerOpen;
+  const statusMeta = mapContainerStatusLabel(focusContainerStatus, text);
+  const traceForbidden =
+    trace.error instanceof ApiError && trace.error.status === 403;
 
   return (
-    <div className="space-y-6 pb-8">
-      <header className="flex flex-col gap-4 border-b border-ink-tertiary/15 pb-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="space-y-4 pb-8">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-tertiary/15 pb-3">
         <div className="min-w-0">
-          <span
-            data-ui-detail="secondary"
-            className="text-xs font-semibold uppercase tracking-wider text-accent-primary"
-          >
-            {text(
-              "TRUY VẾT PHẢ HỆ & ĐÓNG GÓP NGUỒN",
-              "PROVENANCE & CONTRIBUTION TRACE",
-            )}
-          </span>
-          <h1 className="mt-1 font-display text-2xl font-bold text-ink-primary">
+          <h1 className="font-display text-xl font-bold text-ink-primary sm:text-2xl">
             {text("Truy xuất nguồn container", "Container source trace")}
           </h1>
-          <p
-            data-ui-detail="secondary"
-            className="mt-0.5 text-xs text-ink-secondary"
-          >
-            {text(
-              "Truy ngược khối lượng thực xếp của container về các lô nguồn, thửa ruộng thu mua, chứng từ lab và ngưỡng dư lượng.",
-              "Trace a container's actual loaded mass back to source lots, procurement plots, lab evidence, and residue bounds.",
-            )}
-          </p>
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Link
             to={riskPaths.traceback}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-ink-tertiary/20 bg-surface-base px-3.5 py-2 text-xs font-semibold text-accent-primary transition-colors hover:bg-surface-raised dark:bg-surface-raised dark:hover:bg-surface-overlay"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-ink-tertiary/20 bg-surface-base px-3.5 py-1.5 text-xs font-semibold text-accent-primary transition-colors hover:bg-surface-raised dark:bg-surface-raised dark:hover:bg-surface-overlay"
           >
             <GitBranch size={15} aria-hidden="true" />
             <span>{text("Truy xuất lô hàng", "Trace lots")}</span>
@@ -785,7 +726,7 @@ export function ContainerTracePage() {
           {user?.role !== "MILL_ADMIN" && (
             <Link
               to={riskPaths.holds}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-ink-tertiary/20 bg-surface-base px-3.5 py-2 text-xs font-semibold text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-primary dark:bg-surface-raised dark:hover:bg-surface-overlay"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-ink-tertiary/20 bg-surface-base px-3.5 py-1.5 text-xs font-semibold text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-primary dark:bg-surface-raised dark:hover:bg-surface-overlay"
             >
               <ShieldWarning size={15} aria-hidden="true" />
               <span>{text("Quản lý HOLD", "HOLD management")}</span>
@@ -807,7 +748,7 @@ export function ContainerTracePage() {
                 "Tải lại truy vết container",
                 "Reload container trace",
               )}
-              className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border border-ink-tertiary/20 bg-surface-base text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-primary disabled:opacity-50 dark:bg-surface-raised dark:hover:bg-surface-overlay"
+              className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-ink-tertiary/20 bg-surface-base text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-primary disabled:opacity-50 dark:bg-surface-raised dark:hover:bg-surface-overlay"
             >
               <ArrowsClockwise
                 size={16}
@@ -844,267 +785,311 @@ export function ContainerTracePage() {
         </section>
       ) : (
         <>
-          <section className="record-card">
-            <div className="record-card-header">
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="record-icon-tile" aria-hidden="true">
-                  <Cube size={20} weight="bold" />
-                </span>
-                <div className="min-w-0">
-                  <h2 className="font-display text-base font-bold text-ink-primary">
-                    {text("Chọn container", "Select a container")}
-                  </h2>
-                  <p className="mt-0.5 text-xs text-ink-secondary">
-                    {text(
-                      "Nhập UUID container cần kiểm tra phả hệ nguồn gốc và chứng cứ thực xếp.",
-                      "Enter a container UUID to inspect source lineage and actual loading evidence.",
-                    )}
-                  </p>
-                </div>
-              </div>
-              <StatusBadge
-                status={
-                  record
-                    ? "COMPLIANT"
-                    : trace.isFetching
-                      ? "IN_PROGRESS"
-                      : "STALE"
-                }
-                size="sm"
-                label={
-                  record
-                    ? text("Đã truy vết", "Traced")
-                    : trace.isFetching
-                      ? text("Đang truy vết", "Tracing")
-                      : text("Chờ tra cứu", "Ready to trace")
-                }
-              />
-            </div>
-
-            <div className="p-4 sm:p-5 space-y-3">
-              {canBrowseOrders &&
-                (pickerOrders.length > 0 || Boolean(trimmedOrderSearch)) && (
-                  <div className="space-y-3 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 dark:bg-surface-overlay/20">
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2 text-xs font-semibold text-ink-secondary">
-                          <label htmlFor="trace-order-picker">
-                            {text(
-                              "Chọn nhanh theo đơn xuất khẩu",
-                              "Quick pick by export order",
-                            )}
-                          </label>
-                          <span className="font-mono text-[11px] font-normal text-ink-tertiary">
-                            {pickerOrders.length}
-                            {totalPickerOrders != null
-                              ? ` / ${totalPickerOrders}`
-                              : orderPicker.hasNextPage
-                                ? "+"
-                                : ""}
-                          </span>
-                        </div>
-
-                        <SearchableSelect
-                          id="trace-order-picker"
-                          value={pickerOrderId}
-                          searchValue={orderSearch}
-                          onSearchChange={setOrderSearch}
-                          placeholder={text(
-                            "-- Chọn đơn xuất khẩu --",
-                            "-- Select export order --",
-                          )}
-                          searchPlaceholder={text(
-                            "Tìm mã đơn xuất khẩu...",
-                            "Search export order...",
-                          )}
-                          options={pickerOrders.map((ord) => ({
-                            value: ord.id,
-                            label: `${ord.code} · ${ord.requiredMassKg} kg (${ord.shippingFrom} → ${ord.shippingTo})`,
-                          }))}
-                          onChange={setPickerOrderId}
-                        />
-
-                        {orderPicker.hasNextPage && (
-                          <button
-                            type="button"
-                            disabled={orderPicker.isFetchingNextPage}
-                            onClick={() => void orderPicker.fetchNextPage()}
-                            className="text-[11px] font-semibold text-accent-primary hover:underline disabled:opacity-50"
-                          >
-                            {orderPicker.isFetchingNextPage
-                              ? text(
-                                  "Đang tải thêm đơn…",
-                                  "Loading more orders…",
-                                )
-                              : text("Tải thêm đơn hàng", "Load more orders")}
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2 text-xs font-semibold text-ink-secondary">
-                          <label htmlFor="trace-container-picker">
-                            {text(
-                              "Chọn container theo mã",
-                              "Pick container by code",
-                            )}
-                          </label>
-                          {pickerOrderId && (
-                            <span className="font-mono text-[11px] font-normal text-ink-tertiary">
-                              {pickerContainers.length}
-                              {totalPickerContainers != null
-                                ? ` / ${totalPickerContainers}`
-                                : containerPicker.hasNextPage
-                                  ? "+"
-                                  : ""}
-                            </span>
-                          )}
-                        </div>
-
-                        <SearchableSelect
-                          id="trace-container-picker"
-                          disabled={!pickerOrderId || containerPicker.isPending}
-                          value={
-                            pickerContainers.some((c) => c.id === input)
-                              ? input
-                              : ""
-                          }
-                          placeholder={
-                            !pickerOrderId
-                              ? text(
-                                  "-- Chọn đơn trước --",
-                                  "-- Select order first --",
-                                )
-                              : containerPicker.isPending
-                                ? text(
-                                    "Đang tải container…",
-                                    "Loading containers…",
-                                  )
-                                : text(
-                                    "-- Chọn container để truy vết --",
-                                    "-- Select container to trace --",
-                                  )
-                          }
-                          searchPlaceholder={text(
-                            "Tìm mã container...",
-                            "Search container code...",
-                          )}
-                          options={pickerContainers.map((c) => ({
-                            value: c.id,
-                            label: `${c.internalCode} · ${c.status} · ${c.targetMassKg} kg`,
-                          }))}
-                          onChange={(selectedId) => {
-                            if (!selectedId) return;
-
-                            setInput(selectedId);
-                            setAncestryLotsPage(1);
-                            setAncestryEdgesPage(1);
-                            setParams({ container: selectedId });
-                          }}
-                        />
-
-                        {containerPicker.hasNextPage && (
-                          <button
-                            type="button"
-                            disabled={containerPicker.isFetchingNextPage}
-                            onClick={() => void containerPicker.fetchNextPage()}
-                            className="text-[11px] font-semibold text-accent-primary hover:underline disabled:opacity-50"
-                          >
-                            {containerPicker.isFetchingNextPage
-                              ? text(
-                                  "Đang tải thêm container…",
-                                  "Loading more containers…",
-                                )
-                              : text(
-                                  "Tải thêm container",
-                                  "Load more containers",
-                                )}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-              <form
-                className="record-form grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  setAncestryLotsPage(1);
-                  setAncestryEdgesPage(1);
-                  if (input.trim() === containerId) void trace.refetch();
-                  else setParams({ container: input.trim() });
-                }}
-              >
-                <label>
-                  <span>
-                    {text("Định danh container (UUID)", "Container ID (UUID)")}
-                  </span>
-                  <div className="relative">
-                    <MagnifyingGlass
-                      size={16}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
-                    />
-                    <input
-                      required
-                      pattern={uuidPattern}
-                      value={input}
-                      placeholder="11111111-1111-4111-8111-111111111111"
-                      onChange={(event) => setInput(event.target.value)}
-                      className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-9 ps-10 font-mono text-xs text-ink-primary placeholder:text-ink-tertiary dark:bg-surface-raised"
-                    />
-                    {input && (
-                      <button
-                        type="button"
-                        aria-label={text(
-                          "Xóa mã container",
-                          "Clear container ID",
-                        )}
-                        onClick={() => setInput("")}
-                        className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded-full p-1 text-ink-tertiary hover:bg-surface-overlay hover:text-ink-primary"
-                      >
-                        <X size={14} aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                </label>
-
+          {/* Compact toolbar when a container result is loaded */}
+          {record && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-ink-tertiary/20 bg-surface-base px-4 py-2.5 shadow-xs dark:bg-surface-raised">
+              <div className="flex flex-wrap items-center gap-2 text-xs">
                 <button
-                  type="submit"
-                  disabled={trace.isFetching}
-                  className="record-button record-primary min-h-12 rounded-full px-6"
+                  type="button"
+                  aria-expanded={pickerOpen}
+                  onClick={() => setPickerOpen((open) => !open)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-accent-primary/30 bg-accent-primary/10 px-3 py-1.5 font-semibold text-accent-primary hover:bg-accent-primary/15"
                 >
-                  <MagnifyingGlass size={16} weight="bold" aria-hidden="true" />
+                  {pickerOpen ? (
+                    <CaretUp size={13} aria-hidden="true" />
+                  ) : (
+                    <CaretDown size={13} aria-hidden="true" />
+                  )}
                   <span>
-                    {trace.isFetching
-                      ? text("Đang truy xuất...", "Tracing...")
-                      : text("Truy xuất", "Trace")}
+                    {pickerOpen
+                      ? text("Thu gọn chọn container", "Hide container selector")
+                      : text("Đổi container", "Change container")}
                   </span>
                 </button>
-              </form>
+                <span className="font-mono font-semibold text-ink-primary">
+                  {focusContainerCode}
+                </span>
+              </div>
 
-              {containerId && !containerIdPattern.test(containerId) && (
-                <div
-                  role="alert"
-                  className="flex items-center gap-2 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg px-3.5 py-2.5 text-xs text-accent-danger"
+              {canPlaceHold && (
+                <button
+                  type="button"
+                  onClick={() => setHoldModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-accent-danger px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-accent-danger/90"
                 >
-                  <WarningCircle
-                    size={16}
+                  <ShieldWarning
+                    size={14}
                     weight="fill"
-                    className="shrink-0"
                     aria-hidden="true"
                   />
                   <span>
-                    {text(
-                      "Định danh container không hợp lệ.",
-                      "The container ID is invalid.",
-                    )}
+                    {text("Đặt HOLD kèm chứng cứ", "Place HOLD with evidence")}
                   </span>
-                </div>
+                </button>
               )}
             </div>
-          </section>
+          )}
+
+          {/* Container Selector Panel */}
+          {showFullSelector && (
+            <section className="record-card">
+              <div className="record-card-header">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="record-icon-tile" aria-hidden="true">
+                    <Cube size={20} weight="bold" />
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="font-display text-base font-bold text-ink-primary">
+                      {text("Chọn container", "Select a container")}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-ink-secondary">
+                      {text(
+                        "Chọn nhanh theo đơn xuất khẩu và mã container.",
+                        "Quickly pick by export order and container code.",
+                      )}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3 p-4 sm:p-5">
+                {canBrowseOrders &&
+                  (pickerOrders.length > 0 || Boolean(trimmedOrderSearch)) && (
+                    <div className="space-y-3 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 dark:bg-surface-overlay/20">
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-ink-secondary">
+                            <label htmlFor="trace-order-picker">
+                              {text(
+                                "Chọn theo đơn xuất khẩu",
+                                "Pick by export order",
+                              )}
+                            </label>
+                            <span className="font-mono text-[11px] font-normal text-ink-tertiary">
+                              {pickerOrders.length}
+                              {totalPickerOrders != null
+                                ? ` / ${totalPickerOrders}`
+                                : orderPicker.hasNextPage
+                                  ? "+"
+                                  : ""}
+                            </span>
+                          </div>
+
+                          <SearchableSelect
+                            id="trace-order-picker"
+                            value={pickerOrderId}
+                            searchValue={orderSearch}
+                            onSearchChange={setOrderSearch}
+                            placeholder={text(
+                              "-- Chọn đơn xuất khẩu --",
+                              "-- Select export order --",
+                            )}
+                            searchPlaceholder={text(
+                              "Tìm mã đơn xuất khẩu...",
+                              "Search export order...",
+                            )}
+                            options={pickerOrders.map((ord) => ({
+                              value: ord.id,
+                              label: `${ord.code} · ${ord.requiredMassKg} kg (${ord.shippingFrom} → ${ord.shippingTo})`,
+                            }))}
+                            onChange={setPickerOrderId}
+                          />
+
+                          {orderPicker.hasNextPage && (
+                            <button
+                              type="button"
+                              disabled={orderPicker.isFetchingNextPage}
+                              onClick={() => void orderPicker.fetchNextPage()}
+                              className="text-[11px] font-semibold text-accent-primary hover:underline disabled:opacity-50"
+                            >
+                              {orderPicker.isFetchingNextPage
+                                ? text(
+                                    "Đang tải thêm đơn…",
+                                    "Loading more orders…",
+                                  )
+                                : text("Tải thêm đơn hàng", "Load more orders")}
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2 text-xs font-semibold text-ink-secondary">
+                            <label htmlFor="trace-container-picker">
+                              {text(
+                                "Chọn container theo mã",
+                                "Pick container by code",
+                              )}
+                            </label>
+                            {pickerOrderId && (
+                              <span className="font-mono text-[11px] font-normal text-ink-tertiary">
+                                {pickerContainers.length}
+                                {totalPickerContainers != null
+                                  ? ` / ${totalPickerContainers}`
+                                  : containerPicker.hasNextPage
+                                    ? "+"
+                                    : ""}
+                              </span>
+                            )}
+                          </div>
+
+                          <SearchableSelect
+                            id="trace-container-picker"
+                            disabled={!pickerOrderId || containerPicker.isPending}
+                            value={
+                              pickerContainers.some((c) => c.id === input)
+                                ? input
+                                : ""
+                            }
+                            placeholder={
+                              !pickerOrderId
+                                ? text(
+                                    "-- Chọn đơn trước --",
+                                    "-- Select order first --",
+                                  )
+                                : containerPicker.isPending
+                                  ? text(
+                                      "Đang tải container…",
+                                      "Loading containers…",
+                                    )
+                                  : text(
+                                      "-- Chọn container để truy vết --",
+                                      "-- Select container to trace --",
+                                    )
+                            }
+                            searchPlaceholder={text(
+                              "Tìm mã container...",
+                              "Search container code...",
+                            )}
+                            options={pickerContainers.map((c) => ({
+                              value: c.id,
+                              label: `${c.internalCode} · ${c.status} · ${c.targetMassKg} kg`,
+                            }))}
+                            onChange={(selectedId) => {
+                              if (!selectedId) return;
+                              setInput(selectedId);
+                              setPickerOpen(false);
+                              setParams({ container: selectedId });
+                            }}
+                          />
+
+                          {containerPicker.hasNextPage && (
+                            <button
+                              type="button"
+                              disabled={containerPicker.isFetchingNextPage}
+                              onClick={() => void containerPicker.fetchNextPage()}
+                              className="text-[11px] font-semibold text-accent-primary hover:underline disabled:opacity-50"
+                            >
+                              {containerPicker.isFetchingNextPage
+                                ? text(
+                                    "Đang tải thêm container…",
+                                    "Loading more containers…",
+                                  )
+                                : text(
+                                    "Tải thêm container",
+                                    "Load more containers",
+                                  )}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                <details className="border-t border-ink-tertiary/10 pt-2 text-xs">
+                  <summary className="cursor-pointer font-semibold text-ink-secondary hover:text-ink-primary">
+                    {text(
+                      "Nhập nâng cao (UUID container)",
+                      "Advanced input (Container UUID)",
+                    )}
+                  </summary>
+                  <form
+                    className="record-form mt-2 grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const cleaned = input.trim();
+                      setPickerOpen(false);
+                      if (cleaned === containerId) void trace.refetch();
+                      else setParams({ container: cleaned });
+                    }}
+                  >
+                    <label>
+                      <span>
+                        {text(
+                          "Định danh container (UUID)",
+                          "Container ID (UUID)",
+                        )}
+                      </span>
+                      <div className="relative">
+                        <MagnifyingGlass
+                          size={16}
+                          aria-hidden="true"
+                          className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
+                        />
+                        <input
+                          required
+                          pattern={uuidPattern}
+                          value={input}
+                          placeholder="11111111-1111-4111-8111-111111111111"
+                          onChange={(event) => setInput(event.target.value)}
+                          className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-9 ps-10 font-mono text-xs text-ink-primary placeholder:text-ink-tertiary dark:bg-surface-raised"
+                        />
+                        {input && (
+                          <button
+                            type="button"
+                            aria-label={text(
+                              "Xóa mã container",
+                              "Clear container ID",
+                            )}
+                            onClick={() => setInput("")}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-ink-tertiary hover:bg-surface-overlay hover:text-ink-primary"
+                          >
+                            <X size={14} aria-hidden="true" />
+                          </button>
+                        )}
+                      </div>
+                    </label>
+
+                    <button
+                      type="submit"
+                      disabled={trace.isFetching}
+                      className="record-button record-primary min-h-11 rounded-full px-5"
+                    >
+                      <MagnifyingGlass
+                        size={15}
+                        weight="bold"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {trace.isFetching
+                          ? text("Đang truy xuất...", "Tracing...")
+                          : text("Truy xuất", "Trace")}
+                      </span>
+                    </button>
+                  </form>
+                </details>
+
+                {containerId && !containerIdPattern.test(containerId) && (
+                  <div
+                    role="alert"
+                    className="flex items-center gap-2 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg px-3.5 py-2.5 text-xs text-accent-danger"
+                  >
+                    <WarningCircle
+                      size={16}
+                      weight="fill"
+                      className="shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {text(
+                        "Định danh container không hợp lệ.",
+                        "The container ID is invalid.",
+                      )}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
 
           {trace.error && (
             <div
@@ -1117,9 +1102,26 @@ export function ContainerTracePage() {
                 className="mt-0.5 shrink-0"
                 aria-hidden="true"
               />
-              <div className="text-sm min-w-0 flex-1 [&>div]:bg-transparent [&>div]:p-0">
-                <Feedback error={trace.error} />
-              </div>
+              {traceForbidden ? (
+                <div className="space-y-0.5 text-xs">
+                  <p className="font-semibold">
+                    {text(
+                      "Không có quyền truy xuất container này (403).",
+                      "Access denied for this container trace (403).",
+                    )}
+                  </p>
+                  <p>
+                    {text(
+                      "Container thuộc doanh nghiệp khác hoặc tài khoản thiếu quyền đọc dữ liệu nguồn.",
+                      "This container belongs to another company or your account lacks source trace access.",
+                    )}
+                  </p>
+                </div>
+              ) : (
+                <div className="min-w-0 flex-1 text-sm [&>div]:bg-transparent [&>div]:p-0">
+                  <Feedback error={trace.error} />
+                </div>
+              )}
             </div>
           )}
 
@@ -1134,180 +1136,29 @@ export function ContainerTracePage() {
             </div>
           )}
 
-          {record && (
-            <div className="space-y-6">
+          {record && sourceSummary && (
+            <div className="space-y-4">
               {!record.complete && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2.5 rounded-xl border border-accent-warning/40 bg-functional-stale-bg p-3.5 text-xs text-accent-warning"
+                  className="flex items-start gap-2.5 rounded-xl border border-accent-warning/40 bg-functional-stale-bg p-3 text-xs text-accent-warning"
                 >
                   <WarningCircle
-                    size={18}
+                    size={16}
                     weight="fill"
                     className="mt-0.5 shrink-0"
                     aria-hidden="true"
                   />
-                  <div className="space-y-1">
+                  <div className="space-y-0.5">
                     <p className="font-semibold">
                       {text(
                         "Truy vết container chưa đầy đủ (dữ liệu hiện có vẫn được hiển thị bên dưới).",
                         "Container trace is incomplete (available partial data is still shown below).",
                       )}
                     </p>
-                    {record.findings && record.findings.length > 0 && (
-                      <p className="font-mono text-[11px]">
-                        {record.findings.join(" · ")}
-                      </p>
-                    )}
                   </div>
                 </div>
               )}
-
-              {/* Summary KPI cards */}
-              <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-                <div className="space-y-1 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 shadow-xs dark:bg-surface-raised">
-                  <div className="flex items-center justify-between text-ink-secondary">
-                    <span className="text-xs font-medium">
-                      {text("Khối lượng thực xếp", "Actual loaded mass")}
-                    </span>
-                    <Scales
-                      size={16}
-                      className="text-accent-primary"
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <div className="font-display text-2xl font-bold text-ink-primary">
-                    <span className="font-mono">{record.loadedKg}</span>{" "}
-                    <span className="text-sm font-semibold text-ink-secondary">
-                      kg
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-ink-tertiary">
-                    {record.targetKg
-                      ? text(
-                          `Mục tiêu: ${record.targetKg} kg · Còn lại: ${record.remainingKg ?? "0"} kg`,
-                          `Target: ${record.targetKg} kg · Remaining: ${record.remainingKg ?? "0"} kg`,
-                        )
-                      : text(
-                          "Tổng khối lượng thực xếp ghi nhận",
-                          "Recorded actual loaded weight",
-                        )}
-                  </p>
-                </div>
-
-                <div className="space-y-1 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 shadow-xs dark:bg-surface-raised">
-                  <div className="flex items-center justify-between text-ink-secondary">
-                    <span className="text-xs font-medium">
-                      {text("Thửa ruộng nguồn", "Source plots")}
-                    </span>
-                    <MapPin
-                      size={16}
-                      className="text-accent-primary"
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <div className="font-display text-2xl font-bold text-ink-primary">
-                    {identifiedPlotCount}
-                  </div>
-                  <p className="text-[11px] text-ink-tertiary">
-                    {text(
-                      `${record.sourceContributions.length} lô nguồn đóng góp`,
-                      `${record.sourceContributions.length} contributing source lots`,
-                    )}
-                    {unassignedPlotMassKg &&
-                      ` · ${text(
-                        `${unassignedPlotMassKg} kg chưa gán thửa`,
-                        `${unassignedPlotMassKg} kg unassigned plot`,
-                      )}`}
-                  </p>
-                </div>
-
-                <div className="space-y-1 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 shadow-xs dark:bg-surface-raised">
-                  <div className="flex items-center justify-between text-ink-secondary">
-                    <span className="text-xs font-medium">
-                      {text("Lô trong phả hệ", "Ancestry lots")}
-                    </span>
-                    <GitBranch
-                      size={16}
-                      className="text-accent-primary"
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <div className="font-display text-2xl font-bold text-ink-primary">
-                    {orderedAncestryLots.length}
-                  </div>
-                  <p className="text-[11px] text-ink-tertiary">
-                    {text(
-                      `${ancestryEdges.length} liên kết chuyển hóa`,
-                      `${ancestryEdges.length} material edges`,
-                    )}
-                  </p>
-                </div>
-
-                <div className="space-y-1 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 shadow-xs dark:bg-surface-raised">
-                  <div className="flex items-center justify-between text-ink-secondary">
-                    <span className="text-xs font-medium">
-                      {uniqueHoldSummary.exactOrderCountAvailable
-                        ? text("Lệnh HOLD liên quan", "Related HOLD orders")
-                        : text("Phạm vi HOLD liên quan", "Related HOLD scope")}
-                    </span>
-                    <ShieldWarning
-                      size={16}
-                      className={
-                        uniqueHoldSummary.hasAnyHold
-                          ? "text-accent-danger"
-                          : "text-accent-primary"
-                      }
-                      aria-hidden="true"
-                    />
-                  </div>
-                  <div className="flex items-center justify-between gap-2 pt-0.5">
-                    <span className="font-display text-2xl font-bold text-ink-primary">
-                      {uniqueHoldSummary.exactOrderCountAvailable
-                        ? uniqueHoldSummary.uniqueOrderCount
-                        : totalHoldScope}
-                    </span>
-                    <StatusBadge
-                      status={
-                        uniqueHoldSummary.hasAnyHold ? "HOLD" : "COMPLIANT"
-                      }
-                      size="sm"
-                      label={
-                        uniqueHoldSummary.hasAnyHold
-                          ? text("Có HOLD", "Has HOLD")
-                          : text("An toàn", "Clear")
-                      }
-                    />
-                  </div>
-                  <p className="text-[11px] text-ink-tertiary">
-                    {uniqueHoldSummary.hasAnyHold ? (
-                      <>
-                        {containerHoldCount > 0 && (
-                          <span className="block font-semibold text-accent-danger">
-                            {text(
-                              `${containerHoldCount} lệnh HOLD trên container`,
-                              `${containerHoldCount} container HOLD order${containerHoldCount > 1 ? "s" : ""}`,
-                            )}
-                          </span>
-                        )}
-                        {heldLotCount > 0 && (
-                          <span className="block">
-                            {text(
-                              `${heldLotCount} lô trong phả hệ bị HOLD (${heldSourceLotCount} lô nguồn đóng góp${inheritedHeldLotCount > 0 ? `, ${inheritedHeldLotCount} lô kế thừa` : ""})`,
-                              `${heldLotCount} lineage lot${heldLotCount > 1 ? "s" : ""} held (${heldSourceLotCount} contributing source${inheritedHeldLotCount > 0 ? `, ${inheritedHeldLotCount} inherited` : ""})`,
-                            )}
-                          </span>
-                        )}
-                      </>
-                    ) : (
-                      text(
-                        "Không phát hiện HOLD trực tiếp hay lô bị HOLD",
-                        "No direct or lineage HOLDs detected",
-                      )
-                    )}
-                  </p>
-                </div>
-              </div>
 
               {!!record.holds?.length && (
                 <section
@@ -1315,9 +1166,9 @@ export function ContainerTracePage() {
                     "Chi tiết lệnh HOLD trên container",
                     "Container HOLD details",
                   )}
-                  className="rounded-2xl border border-functional-hold-border bg-functional-hold-bg/40 p-4 space-y-2.5"
+                  className="space-y-2 rounded-2xl border border-functional-hold-border bg-functional-hold-bg/40 p-3.5"
                 >
-                  <div className="flex items-center gap-2 text-xs font-bold text-accent-danger uppercase tracking-wider">
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-accent-danger">
                     <ShieldWarning size={16} aria-hidden="true" />
                     <span>
                       {text(
@@ -1349,400 +1200,189 @@ export function ContainerTracePage() {
                 </section>
               )}
 
-              {/* Main Trace Overview & Action Toolbar Card */}
-              <section className="record-card">
-                <div className="record-card-header">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="record-icon-tile" aria-hidden="true">
-                      <Package size={20} weight="bold" />
+              {/* Quick Trace Summary + Unified Source Table */}
+              <section
+                aria-label={text(
+                  "Tóm tắt Truy xuất nhanh",
+                  "Quick Trace Summary",
+                )}
+                className="space-y-3 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 shadow-xs dark:bg-surface-raised"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
+                      {text("Tóm tắt Truy xuất nhanh", "Quick Trace Summary")}
                     </span>
-                    <div className="min-w-0">
-                      <h2 className="font-display text-base font-bold text-ink-primary">
-                        {text(
-                          "Nguồn từ khối lượng thực xếp",
-                          "Sources from actual loading",
-                        )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="font-mono text-lg font-bold text-ink-primary">
+                        {focusContainerCode}
                       </h2>
-                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
-                        {focusContainerCode && (
-                          <span className="rounded-full border border-accent-primary/25 bg-functional-balanced-bg px-2.5 py-0.5 font-mono text-[11px] font-bold text-accent-primary">
-                            {focusContainerCode}
-                          </span>
-                        )}
-                        {focusContainerStatus && (
-                          <StatusBadge
-                            status={
-                              containerHoldCount > 0
-                                ? "HOLD"
-                                : focusContainerStatus === "CLOSED"
-                                  ? "COMPLIANT"
-                                  : "PENDING"
-                            }
-                            size="sm"
-                            label={focusContainerStatus}
-                          />
-                        )}
-                        {record.traceId && (
-                          <span className="rounded-full border border-ink-tertiary/20 bg-surface-raised px-2.5 py-0.5 font-mono text-[11px] font-semibold text-ink-primary dark:bg-surface-overlay">
-                            Trace ID: {record.traceId}
-                          </span>
-                        )}
-                        {effectiveAsOf && (
-                          <span>
-                            {text("Tại thời điểm:", "As of:")}{" "}
-                            {new Date(effectiveAsOf).toLocaleString()}
-                          </span>
-                        )}
-                      </div>
+                      {record.containerNumber && (
+                        <span className="rounded-md border border-ink-tertiary/20 bg-surface-raised px-2 py-0.5 font-mono text-xs font-semibold text-ink-secondary">
+                          {record.containerNumber}
+                        </span>
+                      )}
+                      {focusContainerStatus && (
+                        <StatusBadge
+                          status={statusMeta.badge}
+                          size="sm"
+                          label={statusMeta.label}
+                        />
+                      )}
                     </div>
                   </div>
 
+                  {/* Independent HOLD status badges */}
                   <div className="flex flex-wrap items-center gap-2">
-                    {flowLayout && (
-                      <div
-                        role="tablist"
-                        aria-label={text(
-                          "Chế độ hiển thị truy vết",
-                          "Trace display mode",
+                    {containerHoldCount > 0 && (
+                      <StatusBadge
+                        status="HOLD"
+                        size="sm"
+                        label={text(
+                          `HOLD trực tiếp (${containerHoldCount})`,
+                          `Direct HOLD (${containerHoldCount})`,
                         )}
-                        className="inline-flex rounded-full border border-ink-tertiary/20 bg-surface-raised p-1 dark:bg-surface-overlay"
-                      >
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={viewMode === "table"}
-                          onClick={() => setViewMode("table")}
-                          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                            viewMode === "table"
-                              ? "bg-accent-primary text-white shadow-xs"
-                              : "text-ink-secondary hover:text-ink-primary"
-                          }`}
-                        >
-                          <TableIcon size={14} aria-hidden="true" />
-                          <span>{text("Dạng bảng", "Table")}</span>
-                        </button>
-                        <button
-                          type="button"
-                          role="tab"
-                          aria-selected={viewMode === "flowchart"}
-                          onClick={() => setViewMode("flowchart")}
-                          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${
-                            viewMode === "flowchart"
-                              ? "bg-accent-primary text-white shadow-xs"
-                              : "text-ink-secondary hover:text-ink-primary"
-                          }`}
-                        >
-                          <FlowArrow size={14} aria-hidden="true" />
-                          <span>{text("Sơ đồ dòng", "Flowchart")}</span>
-                        </button>
-                      </div>
+                      />
                     )}
-
-                    {canPlaceHold && (
-                      <button
-                        type="button"
-                        onClick={() => setHoldModalOpen(true)}
-                        className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent-danger px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-accent-danger/90"
-                      >
-                        <ShieldWarning
-                          size={15}
-                          weight="fill"
-                          aria-hidden="true"
-                        />
-                        <span>
-                          {text(
-                            "Đặt HOLD kèm chứng cứ",
-                            "Place HOLD with evidence",
-                          )}
-                        </span>
-                      </button>
+                    {heldLineageLots.length > 0 && (
+                      <StatusBadge
+                        status="STALE"
+                        size="sm"
+                        label={text(
+                          `HOLD liên quan đến lô (${heldLineageLots.length})`,
+                          `Related lot HOLD (${heldLineageLots.length})`,
+                        )}
+                      />
+                    )}
+                    {!hasAnyHold && (
+                      <span className="rounded-full border border-ink-tertiary/20 bg-surface-raised px-2.5 py-0.5 text-xs font-medium text-ink-secondary">
+                        {text("Không ghi nhận HOLD", "No HOLD recorded")}
+                      </span>
                     )}
                   </div>
                 </div>
 
-                <div className="space-y-5 p-4 sm:p-5">
-                  {viewMode === "flowchart" && flowLayout && (
-                    <TraceFlowchart
-                      layout={flowLayout}
-                      selectedLotId={selectedResidueLotId || undefined}
-                      onSelectLot={(lotId) => setSelectedResidueLotId(lotId)}
-                      onSwitchToTable={() => setViewMode("table")}
-                    />
-                  )}
+                <dl className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 px-3 py-2">
+                    <dt className="text-[11px] text-ink-secondary">
+                      {text("Thực xếp / Mục tiêu", "Actual loaded / Target")}
+                    </dt>
+                    <dd className="mt-0.5 font-mono text-sm font-bold text-ink-primary">
+                      {formatCompactKg(record.loadedKg, locale)}
+                      {record.targetKg
+                        ? ` / ${formatCompactKg(record.targetKg, locale)}`
+                        : ""}{" "}
+                      kg
+                    </dd>
+                  </div>
 
-                  {viewMode === "table" && (
-                    <>
-                      {/* Plot-level totals summary */}
-                      {plotTotals.length > 0 && (
-                        <div className="space-y-2">
-                          <ExportTable
-                            caption={text(
-                              "Tổng hợp đóng góp theo thửa ruộng",
-                              "Plot-level contributions",
-                            )}
-                            columns={[
-                              text("Thửa ruộng", "Plot"),
-                              text(
-                                "Nông hộ / Phiếu thu mua / Giống",
-                                "Farmer / Receipt / Variety",
-                              ),
-                              text("Số lô nguồn", "Source lots"),
-                              text("Tổng khối lượng (kg)", "Total mass (kg)"),
-                              text("Tỷ lệ (%)", "Share (%)"),
-                            ]}
-                          >
-                            {plotTotals.map((plot) => (
-                              <tr key={plot.plotKey}>
-                                <th
-                                  scope="row"
-                                  className="font-mono text-xs font-semibold text-ink-primary"
-                                >
-                                  {plot.plotLabel}
-                                </th>
-                                <td className="text-xs text-ink-secondary">
-                                  {[
-                                    ...plot.farmerNames,
-                                    ...plot.procurementCodes,
-                                    ...plot.varieties,
-                                  ].join(" · ") || "—"}
-                                </td>
-                                <td className="font-mono text-xs">
-                                  {plot.sourceLotIds.length}
-                                </td>
-                                <td className="font-mono text-xs font-semibold text-ink-primary">
-                                  {plot.totalKg}
-                                </td>
-                                <td className="font-mono text-xs font-semibold text-accent-primary">
-                                  {plot.percentage}%
-                                </td>
-                              </tr>
-                            ))}
-                          </ExportTable>
-                        </div>
-                      )}
+                  <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 px-3 py-2">
+                    <dt className="text-[11px] text-ink-secondary">
+                      {sourceSummary.varieties.fromSources
+                        ? text(
+                            "Giống ghi nhận tại nguồn",
+                            "Source-recorded variety",
+                          )
+                        : text("Giống lúa", "Rice variety")}
+                    </dt>
+                    <dd className="mt-0.5 font-semibold text-ink-primary">
+                      {sourceSummary.varieties.labels.length > 0
+                        ? sourceSummary.varieties.labels.join(", ")
+                        : sourceSummary.varieties.isMixed
+                          ? text("Hỗn hợp nhiều giống", "Mixed varieties")
+                          : "—"}
+                    </dd>
+                  </div>
 
-                      {/* Per source lot contributions */}
-                      <div className="space-y-3">
-                        <ExportTable
-                          caption={text(
-                            "Đóng góp theo từng lô nguồn vào container",
-                            "Container source lot contributions",
+                  <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 px-3 py-2 sm:col-span-2">
+                    <dt className="text-[11px] text-ink-secondary">
+                      {text("Thị trường xuất khẩu", "Export market")}
+                    </dt>
+                    <dd className="mt-0.5 font-semibold text-ink-primary">
+                      {exportMarket.status === "resolved" ? (
+                        exportMarket.destinations
+                          .map((d) => `${d.marketLabel} (${d.orderCode})`)
+                          .join(" · ")
+                      ) : exportMarket.status === "forbidden" ? (
+                        <span className="text-ink-secondary">
+                          {text(
+                            "Thiếu quyền đọc đơn xuất khẩu",
+                            "Missing export order read permission",
                           )}
-                          columns={[
-                            text("Lô nguồn", "Source lot"),
-                            text("Thực xếp (kg)", "Loaded mass (kg)"),
-                            text("Tỷ lệ (%)", "Share (%)"),
-                            text(
-                              "Phiếu thu mua / Thửa ruộng",
-                              "Receipt / Plot",
-                            ),
-                            text("Chứng cứ nguồn", "Source evidence"),
-                          ]}
-                        >
-                          {record.sourceContributions.length === 0 ? (
-                            <tr>
-                              <td
-                                colSpan={5}
-                                className="py-6 text-center text-xs text-ink-secondary"
-                              >
-                                {record.findings?.includes("NO_ACTUAL_LOADING")
-                                  ? text(
-                                      "Container chưa có dữ liệu thực xếp nên chưa phát sinh đóng góp từ lô nguồn.",
-                                      "No actual loading has been recorded for this container yet.",
-                                    )
-                                  : orderedAncestryLots.length > 0
-                                    ? text(
-                                        `Thông tin đóng góp lô nguồn bị giới hạn hoặc chưa ghi nhận. Hiện có ${orderedAncestryLots.length} lô phả hệ chi tiết ở bảng bên dưới.`,
-                                        `Source lot contributions are restricted or unavailable. ${orderedAncestryLots.length} lineage lots are listed in the ancestry tables below.`,
-                                      )
-                                    : text(
-                                        "Không có đóng góp lô nguồn được ghi nhận.",
-                                        "No source lot contributions recorded.",
-                                      )}
-                              </td>
-                            </tr>
-                          ) : (
-                            record.sourceContributions.map((source) => {
-                              const sourceRecordId =
-                                source.provenance?.sourceRecordId;
-                              const isOpen =
-                                Boolean(sourceRecordId) &&
-                                expandedSourceLotId === sourceRecordId;
-                              return (
-                                <tr key={source.sourceLotId}>
-                                  <td className="font-mono text-xs font-semibold text-ink-primary">
-                                    {lots.get(source.sourceLotId) ||
-                                      source.sourceLotId}
-                                  </td>
-                                  <td className="font-mono text-xs">
-                                    {source.quantityKg}
-                                  </td>
-                                  <td className="font-mono text-xs font-semibold text-accent-primary">
-                                    {source.percentage
-                                      ? `${source.percentage}%`
-                                      : "—"}
-                                  </td>
-                                  <td className="text-xs text-ink-secondary">
-                                    {[
-                                      source.provenance?.procurementCode,
-                                      source.provenance?.currentReferenceLabels
-                                        ?.plotCode ?? source.provenance?.plotId,
-                                      source.provenance?.riceVariety,
-                                    ]
-                                      .filter(Boolean)
-                                      .join(" · ") ||
-                                      source.status ||
-                                      "—"}
-                                  </td>
-                                  <td>
-                                    {sourceRecordId && canReadSourceEvidence ? (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setExpandedSourceLotId(
-                                            isOpen ? null : sourceRecordId,
-                                          )
-                                        }
-                                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                                          isOpen
-                                            ? "border-accent-primary bg-accent-primary text-white"
-                                            : "border-ink-tertiary/20 bg-surface-raised text-accent-primary hover:border-accent-primary/40 hover:bg-surface-overlay"
-                                        }`}
-                                      >
-                                        <Flask size={13} aria-hidden="true" />
-                                        <span>
-                                          {isOpen
-                                            ? text(
-                                                "Ẩn chứng cứ",
-                                                "Hide evidence",
-                                              )
-                                            : text(
-                                                "Mẫu & kết quả lab",
-                                                "Samples & lab",
-                                              )}
-                                        </span>
-                                      </button>
-                                    ) : (
-                                      <span className="text-xs text-ink-tertiary">
-                                        —
-                                      </span>
-                                    )}
-                                  </td>
-                                </tr>
-                              );
-                            })
+                        </span>
+                      ) : exportMarket.status === "loading" ? (
+                        <span className="text-ink-secondary">
+                          {text(
+                            "Đang đọc đơn xuất khẩu...",
+                            "Loading export order...",
                           )}
-                        </ExportTable>
-
-                        {expandedSourceLotId &&
-                          (() => {
-                            const activeSource =
-                              record.sourceContributions.find(
-                                (s) =>
-                                  s.provenance?.sourceRecordId ===
-                                  expandedSourceLotId,
-                              );
-                            return (
-                              <TraceSourceEvidence
-                                sourceLotId={expandedSourceLotId}
-                                sourceLotCode={
-                                  (activeSource &&
-                                    lots.get(activeSource.sourceLotId)) ??
-                                  activeSource?.provenance?.procurementCode ??
-                                  undefined
-                                }
-                              />
-                            );
-                          })()}
-                      </div>
-
-                      {Boolean(record.graph?.custodyEvents?.length) && (
-                        <div className="space-y-2">
-                          <ExportTable
-                            caption={text(
-                              "Sự kiện lưu ký và điều chuyển kho",
-                              "Custody and location transfer events",
-                            )}
-                            columns={[
-                              text("Lô hàng", "Lot"),
-                              text("Nghiệp vụ", "Action"),
-                              text("Vị trí", "Locations"),
-                              text("Khối lượng (kg)", "Mass (kg)"),
-                              text("Thời gian", "Occurred at"),
-                            ]}
-                          >
-                            {record.graph!.custodyEvents!.map((evt) => {
-                              const evtLotId =
-                                evt.lotId ?? evt.primaryOutputLotId ?? "";
-                              const fromLoc = evt.fromLocationId
-                                ? (locationNames.get(evt.fromLocationId) ??
-                                  evt.fromLocationId)
-                                : null;
-                              const toLocId =
-                                evt.toLocationId ?? evt.locationId;
-                              const toLoc = toLocId
-                                ? (locationNames.get(toLocId) ?? toLocId)
-                                : null;
-                              return (
-                                <tr key={evt.id}>
-                                  <th
-                                    scope="row"
-                                    className="font-mono text-xs font-semibold text-ink-primary"
-                                  >
-                                    {evtLotId
-                                      ? (lots.get(evtLotId) ?? evtLotId)
-                                      : "—"}
-                                  </th>
-                                  <td className="text-xs">
-                                    {traceRelationLabel(
-                                      evt.kind ?? evt.action,
-                                      locale,
-                                    )}
-                                  </td>
-                                  <td className="text-xs text-ink-secondary">
-                                    {fromLoc && toLoc
-                                      ? `${fromLoc} → ${toLoc}`
-                                      : (toLoc ?? fromLoc ?? "—")}
-                                  </td>
-                                  <td className="font-mono text-xs">
-                                    {evt.quantityKg ?? "—"}
-                                  </td>
-                                  <td className="font-mono text-xs text-ink-secondary">
-                                    {evt.occurredAt
-                                      ? new Date(
-                                          evt.occurredAt,
-                                        ).toLocaleString()
-                                      : "—"}
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </ExportTable>
-                        </div>
+                        </span>
+                      ) : (
+                        <span className="text-ink-secondary">
+                          {text("Chưa có thông tin", "No order info")}
+                        </span>
                       )}
-                    </>
-                  )}
-                </div>
+                    </dd>
+                  </div>
+                </dl>
+
+                {/* Unified Source Table (always visible above the fold) */}
+                <TraceSourceTable
+                  key={scopeKey}
+                  summary={sourceSummary}
+                  complete={record.complete}
+                />
+
+                <TraceMilestoneStrip
+                  summary={sourceSummary}
+                  sprayDeclarationCount={safetySummary.spray.declarationCount}
+                  lots={record.graph?.lots ?? []}
+                  edges={record.graph?.edges ?? []}
+                  operations={record.graph?.operations ?? []}
+                  loadingEdges={record.graph?.loadingEdges ?? []}
+                  actualContainers={actualContainerSummaries}
+                  dossier={closedDossierQuery.data}
+                  onOpenJourney={() => {
+                    setJourneyOpen(true);
+                    document
+                      .getElementById("container-trace-journey")
+                      ?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+                  }}
+                />
               </section>
 
-              {!!record.graph?.lots.length && (
-                <ContainerLotFlow
-                  key={`flow:${containerId}`}
-                  names={lots}
-                  edges={record.graph.edges}
-                  loading={record.graph.loadingEdges ?? []}
-                />
-              )}
+              {/* Cultivation & Safety Summary */}
+              <TraceSafetySummaryCard safety={safetySummary} />
 
-              {viewMode === "table" && !!record.graph?.loadingEdges?.length && (
-                <ActualLoading
-                  edges={record.graph.loadingEdges}
-                  names={lots}
-                  locations={locationNames}
-                  containers={actualContainerSummaries}
-                />
-              )}
+              {/* Lot Journey (Table / Flowchart + Loading Details + Closure Snapshot) */}
+              <TraceJourneySection
+                sectionId="container-trace-journey"
+                open={journeyOpen}
+                onToggleOpen={setJourneyOpen}
+                summary={sourceSummary}
+                sprayDeclarationCount={safetySummary.spray.declarationCount}
+                lots={orderedAncestryLots}
+                edges={record.graph?.edges ?? []}
+                operations={record.graph?.operations ?? []}
+                custodyEvents={record.graph?.custodyEvents ?? []}
+                loadingEdges={record.graph?.loadingEdges ?? []}
+                actualContainers={actualContainerSummaries}
+                containerMetadata={{
+                  containerNumber: record.containerNumber,
+                  sealNumber: record.sealNumber,
+                }}
+                dossier={closedDossierQuery.data}
+                flowLayout={flowLayout}
+                selectedResidueLotId={selectedResidueLotId || undefined}
+                onSelectLot={(lotId) => setSelectedResidueLotId(lotId)}
+                facilityNames={facilityNames}
+                locationNames={locationNames}
+                names={lots}
+                showContainerLotFlow
+                containerFlowKey={`flow:${containerId}`}
+              />
 
+              {/* Residue Bounds Evaluation */}
               {allResidueLotIds.length > 0 && (
                 <LoadedLotResidue
                   key={`residue:${containerId}`}
@@ -1753,274 +1393,28 @@ export function ContainerTracePage() {
                 />
               )}
 
-              {/* Paginated Historical Ancestry Lots */}
-              {viewMode === "table" && orderedAncestryLots.length > 0 && (
-                <section className="record-card">
-                  <div className="record-card-header">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="record-icon-tile" aria-hidden="true">
-                        <GitBranch size={20} weight="bold" />
-                      </span>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-display text-base font-bold text-ink-primary">
-                          {text(
-                            "Danh sách lô tổ tiên lịch sử",
-                            "Historical ancestry lots",
-                          )}
-                        </h3>
-                        <StatusBadge
-                          status="ACTIVE"
-                          size="sm"
-                          label={`${orderedAncestryLots.length}`}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 text-xs text-ink-secondary">
-                      <button
-                        type="button"
-                        aria-label={text(
-                          "Trang trước lô tổ tiên",
-                          "Previous ancestry lots page",
-                        )}
-                        disabled={currentLotsPage <= 1}
-                        onClick={() => setAncestryLotsPage(currentLotsPage - 1)}
-                        className="inline-flex min-h-9 items-center gap-1 rounded-full border border-ink-tertiary/20 bg-surface-base px-3 py-1 font-semibold text-ink-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40 dark:bg-surface-overlay"
-                      >
-                        <CaretLeft size={13} aria-hidden="true" />
-                        <span>{text("Trước", "Prev")}</span>
-                      </button>
-                      <span className="font-mono font-semibold text-ink-primary">
-                        {currentLotsPage} / {ancestryLotsTotalPages}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={text(
-                          "Trang sau lô tổ tiên",
-                          "Next ancestry lots page",
-                        )}
-                        disabled={currentLotsPage >= ancestryLotsTotalPages}
-                        onClick={() => setAncestryLotsPage(currentLotsPage + 1)}
-                        className="inline-flex min-h-9 items-center gap-1 rounded-full border border-ink-tertiary/20 bg-surface-base px-3 py-1 font-semibold text-ink-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40 dark:bg-surface-overlay"
-                      >
-                        <span>{text("Sau", "Next")}</span>
-                        <CaretRight size={13} aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="p-4 sm:p-5">
-                    <ExportTable
-                      caption={text(
-                        "Các lô trong phả hệ container",
-                        "Container ancestry lots",
-                      )}
-                      columns={[
-                        text("Mã lô", "Lot code"),
-                        text("Công đoạn", "Stage"),
-                        text("Sản lượng (kg)", "Produced (kg)"),
-                        text(
-                          "Tồn / Khả dụng (kg)",
-                          "Physical / Available (kg)",
-                        ),
-                        text("Trạng thái HOLD", "HOLD status"),
-                      ]}
-                    >
-                      {visibleAncestryLots.map((lot) => {
-                        const held =
-                          Boolean(lot.restrictions?.length) ||
-                          Boolean(lot.directHold) ||
-                          Boolean(lot.effectiveHold) ||
-                          Boolean(lot.directHoldIds?.length) ||
-                          Boolean(lot.effectiveHoldIds?.length);
-                        const physicalKg =
-                          lot.quantityKg ??
-                          (lot.positions?.length
-                            ? lot.positions
-                                .reduce(
-                                  (sum, p) =>
-                                    sum.plus(new Decimal(p.quantityKg || "0")),
-                                  new Decimal(0),
-                                )
-                                .toString()
-                            : undefined);
-                        const availKg =
-                          lot.availableKg ??
-                          (lot.positions?.some((p) => p.availableKg != null)
-                            ? lot.positions
-                                .reduce(
-                                  (sum, p) =>
-                                    sum.plus(new Decimal(p.availableKg || "0")),
-                                  new Decimal(0),
-                                )
-                                .toString()
-                            : undefined);
-                        return (
-                          <tr key={lot.id}>
-                            <th
-                              scope="row"
-                              className="font-mono text-xs font-semibold"
-                            >
-                              <button
-                                type="button"
-                                onClick={() => setSelectedResidueLotId(lot.id)}
-                                className="text-accent-primary hover:underline"
-                              >
-                                {lot.code}
-                              </button>
-                            </th>
-                            <td className="text-xs">
-                              {lot.stage
-                                ? traceStageLabel(lot.stage, locale)
-                                : "—"}
-                            </td>
-                            <td className="font-mono text-xs">
-                              {lot.producedKg}
-                            </td>
-                            <td className="font-mono text-xs">
-                              {physicalKg ?? "—"} / {availKg ?? "—"}
-                            </td>
-                            <td>
-                              {held ? (
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <StatusBadge
-                                    status="HOLD"
-                                    label={
-                                      lot.restrictions?.join(", ") ||
-                                      (lot.directHoldIds?.length
-                                        ? text("HOLD trực tiếp", "Direct HOLD")
-                                        : text(
-                                            "HOLD kế thừa",
-                                            "Inherited HOLD",
-                                          ))
-                                    }
-                                    size="sm"
-                                  />
-                                  <Link
-                                    to={`${riskPaths.traceback}?lotId=${encodeURIComponent(lot.id)}&direction=forward`}
-                                    className="text-[11px] font-semibold text-accent-primary hover:underline"
-                                  >
-                                    {text("Mở lô →", "Open lot →")}
-                                  </Link>
-                                </div>
-                              ) : (
-                                <span className="text-xs text-ink-tertiary">
-                                  —
-                                </span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </ExportTable>
-                  </div>
-                </section>
-              )}
-
-              {/* Paginated Historical Material Relationships */}
-              {viewMode === "table" && ancestryEdges.length > 0 && (
-                <section className="record-card">
-                  <div className="record-card-header">
-                    <div className="flex min-w-0 items-center gap-3">
-                      <span className="record-icon-tile" aria-hidden="true">
-                        <FlowArrow size={20} weight="bold" />
-                      </span>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-display text-base font-bold text-ink-primary">
-                          {text(
-                            "Liên kết vật tư lịch sử giữa các lô",
-                            "Historical material relationships",
-                          )}
-                        </h3>
-                        <StatusBadge
-                          status="ACTIVE"
-                          size="sm"
-                          label={`${ancestryEdges.length}`}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 text-xs text-ink-secondary">
-                      <button
-                        type="button"
-                        aria-label={text(
-                          "Trang trước liên kết vật tư",
-                          "Previous material edges page",
-                        )}
-                        disabled={currentEdgesPage <= 1}
-                        onClick={() =>
-                          setAncestryEdgesPage(currentEdgesPage - 1)
-                        }
-                        className="inline-flex min-h-9 items-center gap-1 rounded-full border border-ink-tertiary/20 bg-surface-base px-3 py-1 font-semibold text-ink-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40 dark:bg-surface-overlay"
-                      >
-                        <CaretLeft size={13} aria-hidden="true" />
-                        <span>{text("Trước", "Prev")}</span>
-                      </button>
-                      <span className="font-mono font-semibold text-ink-primary">
-                        {currentEdgesPage} / {ancestryEdgesTotalPages}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={text(
-                          "Trang sau liên kết vật tư",
-                          "Next material edges page",
-                        )}
-                        disabled={currentEdgesPage >= ancestryEdgesTotalPages}
-                        onClick={() =>
-                          setAncestryEdgesPage(currentEdgesPage + 1)
-                        }
-                        className="inline-flex min-h-9 items-center gap-1 rounded-full border border-ink-tertiary/20 bg-surface-base px-3 py-1 font-semibold text-ink-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-40 dark:bg-surface-overlay"
-                      >
-                        <span>{text("Sau", "Next")}</span>
-                        <CaretRight size={13} aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="p-4 sm:p-5">
-                    <ExportTable
-                      caption={text(
-                        "Quan hệ nguồn gốc",
-                        "Ancestry relationships",
-                      )}
-                      columns={[
-                        text("Lô đầu vào", "Input lot"),
-                        text("Loại nghiệp vụ", "Relation"),
-                        text("Lô đầu ra", "Output lot"),
-                        text("Đầu vào (kg)", "Input (kg)"),
-                        text("Đầu ra (kg)", "Output (kg)"),
-                      ]}
-                    >
-                      {visibleAncestryEdges.map((edge, index) => (
-                        <tr
-                          key={`${edge.inputLotId}:${edge.outputLotId}:${index}`}
-                        >
-                          <td className="font-mono text-xs font-semibold text-ink-primary">
-                            {lots.get(edge.inputLotId) || edge.inputLotId}
-                          </td>
-                          <td className="text-xs">
-                            <span className="inline-flex items-center rounded-md border border-ink-tertiary/20 bg-surface-raised px-2 py-0.5 text-[11px] font-semibold text-ink-secondary dark:bg-surface-overlay">
-                              {traceRelationLabel(
-                                edge.relationType ?? edge.kind,
-                                locale,
-                              )}
-                            </span>
-                          </td>
-                          <td className="font-mono text-xs font-semibold text-accent-primary">
-                            {lots.get(edge.outputLotId) || edge.outputLotId}
-                          </td>
-                          <td className="font-mono text-xs">
-                            {edge.inputConsumedKg}
-                          </td>
-                          <td className="font-mono text-xs">
-                            {edge.outputProducedKg || "—"}
-                          </td>
-                        </tr>
-                      ))}
-                    </ExportTable>
-                  </div>
-                </section>
-              )}
+              {/* Technical Audit Details */}
+              <TraceAuditDetails
+                scopeKey={scopeKey}
+                traceId={record.traceId}
+                subjectLabel={text("UUID container", "Container UUID")}
+                subjectUuid={containerId}
+                exactTargetMassKg={record.loadedKg}
+                asOf={effectiveAsOf}
+                schemaVersion={record.schemaVersion}
+                findings={record.findings}
+                lots={orderedAncestryLots}
+                edges={record.graph?.edges ?? []}
+                operations={record.graph?.operations ?? []}
+                custodyEvents={record.graph?.custodyEvents ?? []}
+                corrections={record.graph?.corrections}
+                zeroAllocations={sourceSummary.zeroAllocations}
+                names={lots}
+                facilityNames={facilityNames}
+                locationNames={locationNames}
+                selectedLotId={selectedResidueLotId}
+                onSelectLot={(lotId) => setSelectedResidueLotId(lotId)}
+              />
 
               <PlaceHoldModal
                 isOpen={holdModalOpen}
@@ -2028,7 +1422,7 @@ export function ContainerTracePage() {
                 onSuccess={async () => {
                   await trace.refetch();
                 }}
-                traceId={record.traceId}
+                traceId={record.traceId ?? ""}
                 selectableLots={holdSelectableLots}
                 initialLot={
                   holdSelectableLots.find(
@@ -2039,12 +1433,7 @@ export function ContainerTracePage() {
                 }
                 containerContext={{
                   containerId,
-                  containerCode:
-                    actualContainerSummaries.find(
-                      (c) => c.containerId === containerId,
-                    )?.code ||
-                    input ||
-                    containerId,
+                  containerCode: focusContainerCode,
                 }}
               />
             </div>

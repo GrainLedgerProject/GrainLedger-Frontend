@@ -7,11 +7,18 @@ import {
 } from "@/api/containerExecution";
 import { ApiError } from "@/api/client";
 import { ledgerEndpoints } from "@/api/ledger";
+import { useAuthStore } from "@/app/store/authStore";
 import { Feedback } from "@/shared/ui/Workflow";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { useContainerCommand } from "../hooks/useContainerCommand";
 import { ContainerCommandFeedback } from "./ContainerCommandFeedback";
+import {
+  canAccessContainerTrace,
+} from "../model/containerTraceLink";
+import {
+  ContainerTraceQrCard,
+} from "./ContainerTraceQrCard";
 import { saveExportFile } from "../model/saveExportFile";
 import { assessmentStatusLabel } from "../model/blendCodeLabels";
 import {
@@ -48,6 +55,8 @@ export function ContainerDossierPanel({
   saved: () => Promise<void>;
 }) {
   const text = useWorkflowText();
+  const user = useAuthStore((s) => s.user);
+  const canOpenContainerTrace = canAccessContainerTrace(user);
   const dossier = useQuery({
     queryKey: ["container-dossier", c.id],
     queryFn: () => containerExecutionEndpoints.getDossier(c.id),
@@ -126,6 +135,8 @@ export function ContainerDossierPanel({
 
   return (
     <>
+      {canOpenContainerTrace && <ContainerTraceQrCard container={c} />}
+
       {/* Issued Dossier Panel */}
       <section
         aria-label={text("Hồ sơ đã phát hành", "Issued dossier")}

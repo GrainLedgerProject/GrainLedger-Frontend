@@ -295,6 +295,7 @@ export interface TraceSourceProvenance {
 
 export interface ContainerTrace {
   id?: string;
+  orderId?: string | null;
   code?: string;
   status?: string;
   targetKg?: string;
@@ -337,6 +338,9 @@ export interface ContainerTrace {
       ownerId?: string | null;
       commodityId?: string | null;
       stage?: string;
+      riceVariety?: string | null;
+      riceVarietyId?: string | null;
+      varietyStatus?: string | null;
       producedKg: string;
       remainingKg?: string;
       quantityKg?: string;
@@ -369,6 +373,11 @@ export interface ContainerTrace {
       facilityId?: string | null;
       equipmentId?: string | null;
       occurredAt?: string | null;
+      recordedAt?: string | null;
+      actorId?: string | null;
+      actorName?: string | null;
+      fromParty?: string | null;
+      toParty?: string | null;
     }[];
     custodyEvents?: {
       id: string;
@@ -382,6 +391,11 @@ export interface ContainerTrace {
       quantityKg?: string;
       revision?: string | number | null;
       occurredAt?: string | null;
+      recordedAt?: string | null;
+      actorId?: string | null;
+      actorName?: string | null;
+      fromParty?: string | null;
+      toParty?: string | null;
     }[];
     actualContainers?: {
       containerId: string;

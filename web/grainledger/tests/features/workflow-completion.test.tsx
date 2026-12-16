@@ -246,7 +246,7 @@ describe("workflow routes", () => {
     const runBtn = await screen.findByRole("button", { name: /Chạy truy vết|Run trace/ });
     expect(trace).not.toHaveBeenCalled();
     fireEvent.click(runBtn);
-    await screen.findByText(/Đầy đủ/);
+    await screen.findByText("Tóm tắt Truy xuất nhanh");
     expect(trace).toHaveBeenCalledWith({ reportId: "report", resultId: "result", view: "history" });
   });
   it("renders persisted contribution percentages and current source labels", async () => {
@@ -256,9 +256,13 @@ describe("workflow routes", () => {
       lots: [{ id: "33333333-3333-4333-8333-333333333333", code: "RICE-001", stage: "HEAD_RICE", producedKg: "100", restrictions: [], contributions: [{ sourceLotId: "source", quantityKg: "70", denominatorKg: "100", percentage: "70.000000" }] }], edges: [],
       sources: [{ lotId: "source", provenance: { procurementCode: "PO-001", riceVariety: "ST25", plotId: "plot", currentReferenceLabels: { farmerName: "Farmer A", plotCode: "PLOT-A" } } }] });
     mount(<TraceabilityPage/>, "/?lotId=33333333-3333-4333-8333-333333333333&direction=backward");
-    fireEvent.click(await screen.findByText("RICE-001", { selector: "summary" }));
+    expect(await screen.findByText("Farmer A")).toBeTruthy();
+    expect(screen.getByText("PLOT-A")).toBeTruthy();
+    expect(screen.getByText("70 kg")).toBeTruthy();
+    expect(screen.getByText("70%")).toBeTruthy();
+    fireEvent.click(screen.getByText("Chi tiết kiểm toán"));
+    fireEvent.click(screen.getByText("RICE-001 (1)"));
     expect(await screen.findByText("70.000000")).toBeTruthy();
-    expect(screen.getByText(/Farmer A · PLOT-A/)).toBeTruthy();
     expect(ledgerEndpoints.traceLot).toHaveBeenCalledWith({ lotId: "33333333-3333-4333-8333-333333333333", direction: "backward", view: "current" });
   });
 });

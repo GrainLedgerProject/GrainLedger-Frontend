@@ -262,7 +262,27 @@ export function StockLotDetailModal({
           <dl className="record-details [overflow-wrap:anywhere] sm:grid-cols-2">
             <div>
               <dt>{text("Mã lô", "Lot code")}</dt>
-              <dd className="font-mono text-ink-primary">{lot.code}</dd>
+              <dd className="flex flex-wrap items-center gap-2 font-mono text-ink-primary">
+                <span>{lot.code}</span>
+                {canTrace &&
+                  (inRouter ? (
+                    <Link
+                      className="inline-flex items-center gap-1 rounded-full border border-accent-primary/35 bg-accent-primary/10 px-2.5 py-0.5 font-sans text-xs font-semibold text-accent-primary hover:bg-accent-primary/15"
+                      to={traceRoute}
+                    >
+                      <Crosshair size={13} aria-hidden="true" />
+                      <span>{text("Truy xuất nguồn gốc", "Trace source")}</span>
+                    </Link>
+                  ) : (
+                    <a
+                      className="inline-flex items-center gap-1 rounded-full border border-accent-primary/35 bg-accent-primary/10 px-2.5 py-0.5 font-sans text-xs font-semibold text-accent-primary hover:bg-accent-primary/15"
+                      href={traceRoute}
+                    >
+                      <Crosshair size={13} aria-hidden="true" />
+                      <span>{text("Truy xuất nguồn gốc", "Trace source")}</span>
+                    </a>
+                  ))}
+              </dd>
             </div>
             <div>
               <dt>{text("Chủ hàng", "Owner")}</dt>
