@@ -150,14 +150,11 @@ export function TraceSourceTable({
                 <th scope="col" className="px-3.5 py-2.5">
                   {text("Ruộng / Vụ", "Plot / Season")}
                 </th>
-                <th scope="col" className="px-3.5 py-2.5 text-right">
+                <th scope="col" className="px-3.5 py-2.5">
                   {text("Khối lượng đóng góp", "Contributed mass")}
                 </th>
                 <th scope="col" className="px-3.5 py-2.5 min-w-[9rem]">
                   {text("Tỷ lệ", "Share")}
-                </th>
-                <th scope="col" className="px-3.5 py-2.5 text-right">
-                  {text("Thao tác", "Actions")}
                 </th>
               </tr>
             </thead>
@@ -209,7 +206,7 @@ export function TraceSourceTable({
                           </div>
                         )}
                       </td>
-                      <td className="px-3.5 py-3 text-right font-mono font-semibold tabular-nums text-ink-primary whitespace-nowrap">
+                      <td className="px-3.5 py-3 font-mono font-semibold tabular-nums text-ink-primary whitespace-nowrap">
                         {group.mass.compactKg} kg
                       </td>
                       <td className="px-3.5 py-3">
@@ -220,34 +217,14 @@ export function TraceSourceTable({
                           >
                             <div
                               className="h-full rounded-full bg-accent-primary transition-all"
-                              style={{ width: `${group.mass.barWidthPercent}%` }}
+                              style={{
+                                width: `${group.mass.barWidthPercent}%`,
+                              }}
                             />
                           </div>
                           <span className="font-mono font-semibold tabular-nums text-accent-primary whitespace-nowrap">
                             {group.mass.compactPercent}
                           </span>
-                        </div>
-                      </td>
-                      <td className="px-3.5 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            aria-expanded={isExpanded && activeMode === "spray"}
-                            onClick={() => openOrToggleRow(group.groupKey, "spray")}
-                            className="inline-flex items-center gap-1 rounded-full border border-ink-tertiary/20 bg-surface-raised px-2.5 py-1 text-[11px] font-semibold text-ink-primary hover:text-accent-primary"
-                          >
-                            <SprayBottle size={12} aria-hidden="true" />
-                            <span>{text("Lịch sử phun", "Spray history")}</span>
-                          </button>
-                          <button
-                            type="button"
-                            aria-expanded={isExpanded && activeMode === "evidence"}
-                            onClick={() => openOrToggleRow(group.groupKey, "evidence")}
-                            className="inline-flex items-center gap-1 rounded-full border border-ink-tertiary/20 bg-surface-base px-2.5 py-1 text-[11px] font-semibold text-accent-primary hover:bg-surface-raised"
-                          >
-                            <Flask size={12} aria-hidden="true" />
-                            <span>{text("Hồ sơ & chứng cứ", "Records & evidence")}</span>
-                          </button>
                         </div>
                       </td>
                     </tr>
@@ -326,7 +303,9 @@ export function TraceSourceTable({
                         className="inline-flex items-center gap-1 rounded-full border border-ink-tertiary/20 bg-surface-base px-2.5 py-1 text-[11px] font-semibold text-accent-primary"
                       >
                         <Flask size={12} aria-hidden="true" />
-                        <span>{text("Hồ sơ & chứng cứ", "Records & evidence")}</span>
+                        <span>
+                          {text("Hồ sơ & chứng cứ", "Records & evidence")}
+                        </span>
                       </button>
                     </div>
                   </div>
@@ -349,9 +328,16 @@ export function TraceSourceTable({
       {hasMissing && (
         <div className="space-y-2 rounded-xl border border-functional-stale-border/60 bg-functional-stale-bg/40 p-3.5 text-xs">
           <div className="flex items-center gap-1.5 font-semibold text-ink-primary">
-            <Plant size={15} className="text-accent-warning" aria-hidden="true" />
+            <Plant
+              size={15}
+              className="text-accent-warning"
+              aria-hidden="true"
+            />
             <span>
-              {text("Nguồn lịch sử thiếu hồ sơ", "Legacy sources missing provenance")}
+              {text(
+                "Nguồn lịch sử thiếu hồ sơ",
+                "Legacy sources missing provenance",
+              )}
             </span>
           </div>
           <ul className="space-y-1.5">
@@ -470,26 +456,29 @@ function ExpandedGroupContent({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold text-ink-primary">
-          {text("Lô nguồn đóng góp", "Contributing source lots")} ({group.lots.length})
+          {text("Lô nguồn đóng góp", "Contributing source lots")} (
+          {group.lots.length})
         </p>
         <div className="inline-flex rounded-full border border-ink-tertiary/20 bg-surface-base p-0.5 text-[11px]">
           <button
             type="button"
             onClick={() => onSwitchMode("evidence")}
-            className={`rounded-full px-3 py-1 font-semibold transition-colors ${mode === "evidence"
-              ? "bg-accent-primary text-white"
-              : "text-ink-secondary hover:text-ink-primary"
-              }`}
+            className={`rounded-full px-3 py-1 font-semibold transition-colors ${
+              mode === "evidence"
+                ? "bg-accent-primary text-white"
+                : "text-ink-secondary hover:text-ink-primary"
+            }`}
           >
             {text("Hồ sơ & chứng cứ", "Records & evidence")}
           </button>
           <button
             type="button"
             onClick={() => onSwitchMode("spray")}
-            className={`rounded-full px-3 py-1 font-semibold transition-colors ${mode === "spray"
-              ? "bg-accent-primary text-white"
-              : "text-ink-secondary hover:text-ink-primary"
-              }`}
+            className={`rounded-full px-3 py-1 font-semibold transition-colors ${
+              mode === "spray"
+                ? "bg-accent-primary text-white"
+                : "text-ink-secondary hover:text-ink-primary"
+            }`}
           >
             {text("Lịch sử phun", "Spray history")}
           </button>
@@ -533,8 +522,13 @@ function ExpandedGroupContent({
                 )}
                 {lot.compactExpectedKg && (
                   <span>
-                    {text("Khối lượng thu mua kỳ vọng:", "Expected procurement mass:")}{" "}
-                    <span className="font-mono">{lot.compactExpectedKg} kg</span>
+                    {text(
+                      "Khối lượng thu mua kỳ vọng:",
+                      "Expected procurement mass:",
+                    )}{" "}
+                    <span className="font-mono">
+                      {lot.compactExpectedKg} kg
+                    </span>
                   </span>
                 )}
                 {canOpenReceipt && lot.sourceRecordId && (
@@ -542,14 +536,19 @@ function ExpandedGroupContent({
                     className="font-semibold text-accent-primary hover:underline"
                     to={sourceLotPath(lot.sourceRecordId)}
                   >
-                    {text("Mở lô nguồn và mẫu →", "Open source lot & samples →")}
+                    {text(
+                      "Mở lô nguồn và mẫu →",
+                      "Open source lot & samples →",
+                    )}
                   </Link>
                 )}
               </div>
             </div>
             <div className="text-right font-mono font-semibold tabular-nums">
               <span className="text-ink-primary">{lot.mass.compactKg} kg</span>{" "}
-              <span className="text-accent-primary">({lot.mass.compactPercent})</span>
+              <span className="text-accent-primary">
+                ({lot.mass.compactPercent})
+              </span>
             </div>
           </li>
         ))}

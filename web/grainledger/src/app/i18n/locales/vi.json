@@ -301,7 +301,7 @@
       "safetyMargin": "Biên an toàn",
       "byproductMixing": "Trộn phụ phẩm theo giống",
       "mrlVersions": "Phiên bản MRL",
-      "residueProfiles": "Hồ sơ dư lượng",
+      "residueProfiles": "Gói chính sách dư lượng",
       "residueRisk": "Sự kiện đánh giá lại & Rủi ro dư lượng"
     },
     "export": {
@@ -2140,8 +2140,8 @@
     },
     "policy": {
       "tag": "CHÍNH SÁCH DƯ LƯỢNG",
-      "title": "Chính sách dư lượng doanh nghiệp",
-      "subtitle": "Áp dụng hồ sơ khoa học đã rà soát, lưu phiên bản và lịch sử thay đổi theo doanh nghiệp.",
+      "title": "Áp dụng gói chính sách doanh nghiệp",
+      "subtitle": "Rà soát gói chính sách mặt hàng, ghim phiên bản hệ thống và ghi đè hệ số doanh nghiệp.",
       "denied": "Cần quyền quản lý chính sách dư lượng và doanh nghiệp sở hữu hợp lệ để mở màn hình này.",
       "adopt": "Thiết lập chính sách áp dụng",
       "mode": "Nguồn chính sách",

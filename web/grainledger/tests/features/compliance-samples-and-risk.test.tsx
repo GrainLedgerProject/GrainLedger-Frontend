@@ -42,7 +42,13 @@ describe("LabSampleRegistrationPage & ResidueRiskPage", () => {
         role: "CUSTOMER_MANAGER",
         organizationId: "org-1",
         isActive: true,
-        permissions: ["samples.read", "samples.write", "purchases.read", "purchases.write", "lab.read"],
+        permissions: [
+          "samples.read",
+          "samples.write",
+          "purchases.read",
+          "purchases.write",
+          "lab.read",
+        ],
       },
     });
   });
@@ -132,7 +138,7 @@ describe("LabSampleRegistrationPage & ResidueRiskPage", () => {
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(2));
   });
 
-  it("loads ResidueRiskPage, applies filters, and inspects decoded event findings", async () => {
+  it("loads ResidueRiskPage, renders PACK_ADOPTED cause labels and componentKey badges", async () => {
     const listSpy = vi
       .spyOn(residueEndpoints, "getResidueRiskEvents")
       .mockResolvedValue({
@@ -150,7 +156,25 @@ describe("LabSampleRegistrationPage & ResidueRiskPage", () => {
         page: 1,
         pageSize: 25,
         total: 1,
+        hasNext: false,
       });
+    vi.spyOn(residueEndpoints, "getResidueChange").mockResolvedValue({
+      id: "chg-1",
+      companyId: "org-1",
+      globalCause: false,
+      changeKind: "PACK_ADOPTED",
+      subjectId: "ad-1",
+      state: "COMPLETED",
+      discoveryComplete: true,
+      progress: { totalTargets: 1, completedTargets: 1, remainingTargets: 0 },
+    });
+    vi.spyOn(residueEndpoints, "getResidueChangeTargets").mockResolvedValue({
+      items: [],
+      page: 1,
+      pageSize: 20,
+      total: 0,
+      hasNext: false,
+    });
     vi.spyOn(residueEndpoints, "getResidueRiskEvent").mockResolvedValue({
       id: "ev-1",
       changeId: "chg-1",
@@ -160,7 +184,6 @@ describe("LabSampleRegistrationPage & ResidueRiskPage", () => {
       assessmentStatus: "FAIL",
       evaluatedAt: "2026-12-05T11:00:00Z",
       assessment: {
-        outcome: "FAIL",
         findings: [
           {
             code: "RESIDUE_LIMIT",
@@ -171,11 +194,33 @@ describe("LabSampleRegistrationPage & ResidueRiskPage", () => {
             unit: "mg/kg",
           },
         ],
-        evidence: {},
+        results: [
+          {
+            substanceId: "sub-1",
+            status: "FAIL",
+            lower: "0.020",
+            upper: "0.025",
+            unit: "mg/kg",
+            rules: [
+              {
+                id: "pack-1",
+                version: 2,
+                kind: "PACK",
+                componentKey: "pack",
+              },
+              {
+                id: "ov-1",
+                version: 1,
+                kind: "SUBSTANCE_FACTOR",
+                componentKey: "override:step-1",
+              },
+            ],
+          },
+        ],
       },
     });
     vi.spyOn(catalogsEndpoints, "getActiveSubstances").mockResolvedValue({
-      items: [{ id: "sub-1", code: "IPT002", name: "Isoprothiolane", isActive: true }],
+      items: [{ id: "sub-1", code: "IPT002", name: "Isoprothiolane" }],
       page: 1,
       pageSize: 50,
       totalCount: 1,
@@ -193,6 +238,9 @@ describe("LabSampleRegistrationPage & ResidueRiskPage", () => {
 
     expect(await screen.findByText("plan-99")).toBeTruthy();
 
+    fireEvent.click(await screen.findByRole("button", { name: /Đợt thay đổi/i }));
+    expect(await screen.findByText(/PACK_ADOPTED/)).toBeTruthy();
+
     fireEvent.change(screen.getByLabelText("Loại đối tượng"), {
       target: { value: "PLAN" },
     });
@@ -205,7 +253,9 @@ describe("LabSampleRegistrationPage & ResidueRiskPage", () => {
     fireEvent.click(await screen.findByRole("button", { name: /Chi tiết/i }));
     const modal = await screen.findByRole("dialog");
     expect(
-      await within(modal).findByText(/Isoprothiolane \(IPT002\)/),
-    ).toBeTruthy();
+      (await within(modal).findAllByText(/Isoprothiolane \(IPT002\)/)).length,
+    ).toBeGreaterThan(0);
+    expect(within(modal).getByText("pack v2")).toBeTruthy();
+    expect(within(modal).getByText("override:step-1 v1")).toBeTruthy();
   });
 });

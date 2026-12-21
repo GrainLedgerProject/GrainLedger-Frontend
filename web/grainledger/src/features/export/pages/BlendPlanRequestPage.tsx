@@ -35,13 +35,11 @@ import {
   outcomeLabel,
   planDraftStatusLabel,
   productIdentityLabel,
-  varietyStatusLabel,
   type NamedCatalogEntry,
 } from "../model/blendCodeLabels";
 import { containerStatus } from "../model/exportPresentation";
 import {
   BlendCandidateList,
-  BlendDiagnostics,
   BlendPlanAdjustmentEditor,
   BlendRatioEditor,
 } from "../components/BlendInvestigation";
@@ -746,22 +744,6 @@ function PreviewPlan({
     }
     return map;
   }, [inlineAttributes, attributesQuery.data]);
-
-  const enrichedResult = useMemo(() => {
-    if (!result) return result;
-    const merged: Record<string, string> = { ...(result.substanceNames ?? {}) };
-    for (const [id, entry] of Object.entries(substanceMap)) {
-      if (!merged[id] && (entry.name || entry.code)) {
-        merged[id] =
-          entry.code && entry.name && entry.code !== entry.name
-            ? `${entry.name} (${entry.code})`
-            : (entry.name ?? entry.code ?? id);
-      }
-    }
-    return Object.keys(merged).length > 0
-      ? { ...result, substanceNames: merged }
-      : result;
-  }, [result, substanceMap]);
   const previewCurrent = Boolean(
     candidates.data &&
     result &&

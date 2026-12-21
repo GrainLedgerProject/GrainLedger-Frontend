@@ -712,7 +712,7 @@ export function getSidebarItems(
     });
   }
   navItems.push({
-    label: t("nav.compliance.residueProfiles", "Hồ sơ dư lượng"),
+    label: t("nav.compliance.residueProfiles", "Gói chính sách dư lượng"),
     path: compliancePaths.profiles,
     anyPermissions: [
       "residue.policy.manage",

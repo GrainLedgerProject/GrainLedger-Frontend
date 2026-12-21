@@ -35,6 +35,73 @@ import {
 } from "@/features/export/model/blendCodeLabels";
 import { compliancePaths } from "../paths";
 
+const CHANGE_KIND_LABELS: Record<string, { vi: string; en: string }> = {
+  PACK_PUBLISHED: {
+    vi: "Công bố gói chính sách hệ thống (PACK_PUBLISHED)",
+    en: "Policy pack published (PACK_PUBLISHED)",
+  },
+  PACK_ADOPTED: {
+    vi: "Doanh nghiệp áp dụng gói chính sách (PACK_ADOPTED)",
+    en: "Company pack adopted (PACK_ADOPTED)",
+  },
+  PROFILE_PUBLISHED: {
+    vi: "Công bố hồ sơ cũ — lịch sử (PROFILE_PUBLISHED)",
+    en: "Legacy profile published (PROFILE_PUBLISHED)",
+  },
+  PROFILE_RETIRED: {
+    vi: "Ngừng hồ sơ cũ — lịch sử (PROFILE_RETIRED)",
+    en: "Legacy profile retired (PROFILE_RETIRED)",
+  },
+  POLICY_ADOPTION: {
+    vi: "Áp dụng thiết lập cũ — lịch sử (POLICY_ADOPTION)",
+    en: "Legacy policy adoption (POLICY_ADOPTION)",
+  },
+  REPORT_SELECTION: {
+    vi: "Liên kết kết quả báo cáo (REPORT_SELECTION)",
+    en: "Report selection bound (REPORT_SELECTION)",
+  },
+  SOURCE_GROUP: {
+    vi: "Nhóm nguồn dư lượng (SOURCE_GROUP)",
+    en: "Source group updated (SOURCE_GROUP)",
+  },
+  REPORT_CONFIRMED: {
+    vi: "Xác nhận báo cáo lab (REPORT_CONFIRMED)",
+    en: "Lab report confirmed (REPORT_CONFIRMED)",
+  },
+  PROCESSING_COMMITTED: {
+    vi: "Ghi nhận công đoạn chế biến (PROCESSING_COMMITTED)",
+    en: "Processing committed (PROCESSING_COMMITTED)",
+  },
+  MATERIAL_CHANGED: {
+    vi: "Thay đổi vật liệu (MATERIAL_CHANGED)",
+    en: "Material changed (MATERIAL_CHANGED)",
+  },
+};
+
+function changeKindLabel(
+  kind: string,
+  text: (vi: string, en: string) => string,
+): string {
+  const entry = CHANGE_KIND_LABELS[kind];
+  return entry ? text(entry.vi, entry.en) : kind;
+}
+
+function componentKeyBadgeClass(componentKey?: string | null): string {
+  if (!componentKey) {
+    return "border-ink-tertiary/20 bg-surface-raised text-ink-secondary";
+  }
+  if (componentKey === "pack" || componentKey === "adoption") {
+    return "border-accent-primary/30 bg-accent-primary/10 text-accent-primary";
+  }
+  if (componentKey.startsWith("override:")) {
+    return "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300";
+  }
+  if (componentKey.startsWith("method-policy:")) {
+    return "border-sky-500/30 bg-sky-500/10 text-sky-800 dark:text-sky-300";
+  }
+  return "border-ink-tertiary/25 bg-surface-raised text-ink-secondary";
+}
+
 function formatTimestamp(iso?: string | null): string {
   if (!iso) return "—";
   const time = Date.parse(iso);
@@ -499,7 +566,7 @@ export function ResidueRiskPage() {
                     {text("Nguyên nhân", "Cause kind")}
                   </span>
                   <span className="font-semibold text-ink-primary">
-                    {changeDetail.data.changeKind}
+                    {changeKindLabel(changeDetail.data.changeKind, text)}
                   </span>
                 </div>
                 <div>
@@ -866,6 +933,20 @@ export function ResidueRiskPage() {
                                         sub?.name,
                                         sub?.code,
                                         r.substanceId || r.profileCode || "—",
+                                      )}
+                                      {r.rules && r.rules.length > 0 && (
+                                        <div className="mt-1 flex flex-wrap gap-1 font-normal">
+                                          {r.rules.map((rule, ruleIdx) => (
+                                            <span
+                                              key={`${rule.id}:${rule.kind}:${rule.componentKey ?? ruleIdx}`}
+                                              className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${componentKeyBadgeClass(rule.componentKey)}`}
+                                              title={`${rule.kind} v${rule.version}${rule.ruleCode ? ` · ${rule.ruleCode}` : ""}`}
+                                            >
+                                              {rule.componentKey ?? rule.kind}
+                                              {rule.version ? ` v${rule.version}` : ""}
+                                            </span>
+                                          ))}
+                                        </div>
                                       )}
                                     </th>
                                     <td className="px-3 py-2">

@@ -4,6 +4,7 @@ import { planningEndpoints } from "@/api/planning";
 import { residueEndpoints } from "@/api/residue";
 import { exportEndpoints } from "@/api/exports";
 import { adminEndpoints } from "@/api/admin";
+import { ledgerEndpoints } from "@/api/ledger";
 
 vi.mock("@/api/client", () => ({ apiFetch: vi.fn() }));
 beforeEach(() => vi.mocked(apiFetch).mockResolvedValue({}));
@@ -58,16 +59,12 @@ describe("Direct API endpoints", () => {
     },
   );
 
-  it("sends profile retirement to its dedicated endpoint", async () => {
-    await residueEndpoints.retireRule("rule/1", {
-      reason: "Replaced by reviewed profile",
-    });
-    expect(apiFetch).toHaveBeenCalledWith(
-      "/api/residue-rules/rule%2F1/retire",
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({ reason: "Replaced by reviewed profile" }),
-      }),
+  it("routes residue policy pack and adoption reads with encoded path segments", async () => {
+    await residueEndpoints.getPack("pack/1");
+    expect(apiFetch).toHaveBeenCalledWith("/api/residue-packs/pack%2F1");
+    await residueEndpoints.getPackAdoption("adopt/1");
+    expect(apiFetch).toHaveBeenLastCalledWith(
+      "/api/residue-pack-adoptions/adopt%2F1",
     );
   });
 
@@ -106,27 +103,46 @@ describe("Direct API endpoints", () => {
     ).rejects.toBe(error);
   });
 });
-import { ledgerEndpoints } from '@/api/ledger';
 
-it('loads paginated notifications and sends the required JSON object when marking read', async () => {
+it("loads paginated notifications and sends the required JSON object when marking read", async () => {
   const signal = new AbortController().signal;
-  await ledgerEndpoints.getNotifications({ page: 2, pageSize: 20, status: 'UNREAD', sortBy: 'createdAt', sortDirection: 'desc' }, { signal });
-  expect(apiFetch).toHaveBeenLastCalledWith('/api/ledger/notifications?page=2&pageSize=20&status=UNREAD&sortBy=createdAt&sortDirection=desc', { signal });
-  await ledgerEndpoints.readNotification('notice/1');
-  expect(apiFetch).toHaveBeenLastCalledWith('/api/ledger/notifications/notice%2F1/read', { method: 'POST', body: '{}' });
+  await ledgerEndpoints.getNotifications(
+    {
+      page: 2,
+      pageSize: 20,
+      status: "UNREAD",
+      sortBy: "createdAt",
+      sortDirection: "desc",
+    },
+    { signal },
+  );
+  expect(apiFetch).toHaveBeenLastCalledWith(
+    "/api/ledger/notifications?page=2&pageSize=20&status=UNREAD&sortBy=createdAt&sortDirection=desc",
+    { signal },
+  );
+  await ledgerEndpoints.readNotification("notice/1");
+  expect(apiFetch).toHaveBeenLastCalledWith(
+    "/api/ledger/notifications/notice%2F1/read",
+    { method: "POST", body: "{}" },
+  );
   await ledgerEndpoints.getByproductVarietyPolicy();
-  expect(apiFetch).toHaveBeenLastCalledWith('/api/ledger/byproduct-variety-policy');
-  await ledgerEndpoints.updateByproductVarietyPolicy('BRAN', {
+  expect(apiFetch).toHaveBeenLastCalledWith(
+    "/api/ledger/byproduct-variety-policy",
+  );
+  await ledgerEndpoints.updateByproductVarietyPolicy("BRAN", {
     allowCrossVariety: false,
     expectedRevision: null,
-    reason: 'Segregate bran lots',
+    reason: "Segregate bran lots",
   });
-  expect(apiFetch).toHaveBeenLastCalledWith('/api/ledger/byproduct-variety-policy/BRAN', {
-    method: 'PUT',
-    body: JSON.stringify({
-      allowCrossVariety: false,
-      expectedRevision: null,
-      reason: 'Segregate bran lots',
-    }),
-  });
+  expect(apiFetch).toHaveBeenLastCalledWith(
+    "/api/ledger/byproduct-variety-policy/BRAN",
+    {
+      method: "PUT",
+      body: JSON.stringify({
+        allowCrossVariety: false,
+        expectedRevision: null,
+        reason: "Segregate bran lots",
+      }),
+    },
+  );
 });

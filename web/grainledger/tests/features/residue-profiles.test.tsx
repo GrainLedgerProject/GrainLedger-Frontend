@@ -5,214 +5,156 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ResidueProfilesPage } from "@/features/compliance/pages/ResidueProfilesPage";
+import { MemoryRouter } from "react-router-dom";
+import i18n from "@/app/i18n";
+import { catalogsEndpoints } from "@/api/catalogs";
 import { residueEndpoints } from "@/api/residue";
-import type { ResidueProfileVersion } from "@/api/residue";
+import { ResidueProfilesPage } from "@/features/compliance/pages/ResidueProfilesPage";
+import {
+  auditMassDefault,
+  auditMethod,
+  auditMethodPolicy,
+  auditPack,
+  auditPage,
+  auditSystemFactor,
+} from "../fixtures/apiAuditData";
 
 const auth = vi.hoisted(() => ({
   user: {
-    organizationId: "company",
-    permissions: ["residue.policy.manage", "residue.company-policy.manage"],
+    id: "admin-1",
+    organizationId: "mill-org",
+    role: "MILL_ADMIN" as const,
+    permissions: ["residue.policy.manage"],
   },
 }));
+
 vi.mock("@/app/store/authStore", () => ({
   useAuthStore: (selector: (state: typeof auth) => unknown) => selector(auth),
 }));
-vi.mock("@/api/residue", () => ({
-  residueEndpoints: {
-    getRules: vi.fn(),
-    getRule: vi.fn(),
-    retireRule: vi.fn(),
+vi.mock("@/api/catalogs", () => ({
+  catalogsEndpoints: {
+    getCommodities: vi.fn(),
+    getActiveSubstances: vi.fn(),
   },
 }));
-vi.mock("react-i18next", () => ({
-  useTranslation: () => ({
-    t: (_key: string, fallback: string, values: Record<string, unknown> = {}) =>
-      fallback.replace(/{{(\w+)}}/g, (_, key: string) =>
-        String(values[key] ?? ""),
-      ),
-    i18n: { language: "vi" },
-  }),
+vi.mock("@/api/residue", () => ({
+  residueEndpoints: {
+    getMassDefaults: vi.fn(),
+    createMassDefault: vi.fn(),
+    getAnalyticalMethods: vi.fn(),
+    createAnalyticalMethod: vi.fn(),
+    setAnalyticalMethodStatus: vi.fn(),
+    getMethodPolicies: vi.fn(),
+    createMethodPolicy: vi.fn(),
+    getSubstanceFactors: vi.fn(),
+    createSubstanceFactor: vi.fn(),
+    getPacks: vi.fn(),
+    createPack: vi.fn(),
+  },
 }));
-const profile: ResidueProfileVersion = {
-  id: "profile",
-  code: "FLOW-1",
-  versionNo: 1,
-  kind: "FLOW",
-  schemaVersion: 2,
-  substanceId: "substance",
-  commodityId: "commodity",
-  residueDefinition: "Tricyclazole",
-  unit: "mg/kg",
-  decimalPlaces: 6,
-  laboratory: [],
-  steps: [],
-  asReceivedConfirmed: true,
-  effectiveFrom: "2026-11-01T00:00:00Z",
-  effectiveTo: null,
-  supersedesId: null,
-  evidenceRef: "Reviewed study",
-  applicabilityStatement: "Rice",
-  reviewedBy: "Reviewer",
-  reviewAuthority: "Laboratory",
-  reviewedAt: "2026-11-01T00:00:00Z",
-  companyId: null,
-};
+
 let cache: QueryClient;
-beforeEach(() => {
-  auth.user.permissions = [
-    "residue.policy.manage",
-    "residue.company-policy.manage",
-  ];
-  vi.mocked(residueEndpoints.getRules).mockResolvedValue({ items: [profile] });
-  vi.mocked(residueEndpoints.getRule).mockResolvedValue(profile);
+
+beforeEach(async () => {
+  vi.resetAllMocks();
+  await i18n.changeLanguage("vi");
+  auth.user.permissions = ["residue.policy.manage"];
+  vi.mocked(catalogsEndpoints.getCommodities).mockResolvedValue(
+    auditPage([
+      {
+        id: "rice-1",
+        code: "RICE",
+        name: "Gạo",
+        createdBy: null,
+        version: 1,
+        canEdit: true,
+        canDelete: true,
+        isArchived: false,
+      },
+    ]),
+  );
+  vi.mocked(catalogsEndpoints.getActiveSubstances).mockResolvedValue(
+    auditPage([{ id: "sub-1", code: "TCZ", name: "Tricyclazole" }]),
+  );
+  vi.mocked(residueEndpoints.getMassDefaults).mockResolvedValue({
+    items: [auditMassDefault],
+  });
+  vi.mocked(residueEndpoints.getAnalyticalMethods).mockResolvedValue({
+    items: [auditMethod],
+  });
+  vi.mocked(residueEndpoints.getMethodPolicies).mockResolvedValue({
+    items: [auditMethodPolicy],
+  });
+  vi.mocked(residueEndpoints.getSubstanceFactors).mockResolvedValue({
+    items: [auditSystemFactor],
+  });
+  vi.mocked(residueEndpoints.getPacks).mockResolvedValue({
+    items: [auditPack],
+  });
   cache = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
   });
 });
+
 afterEach(() => {
   cleanup();
   cache.clear();
 });
-async function open() {
-  render(
-    <QueryClientProvider client={cache}>
-      <ResidueProfilesPage />
-    </QueryClientProvider>,
+
+function mount() {
+  return render(
+    <MemoryRouter>
+      <QueryClientProvider client={cache}>
+        <ResidueProfilesPage />
+      </QueryClientProvider>
+    </MemoryRouter>,
   );
-  fireEvent.click(await screen.findByRole("button", { name: /FLOW-1/ }));
-  const dialog = await screen.findByRole("dialog");
-  await within(dialog).findByText("Tricyclazole");
-  return dialog;
 }
 
-describe("Reviewed residue profile retirement", () => {
-  it("combines status, scope and search filters and can clear an empty result", async () => {
-    const companyProfile = {
-      ...profile,
-      id: "company-profile",
-      code: "COMPANY-1",
-      companyId: "company",
-      retirement: {
-        profileId: "company-profile",
-        code: "COMPANY-1",
-        companyId: "company",
-        reason: "Replaced",
-        retiredBy: "reviewer",
-        retiredAt: "2026-11-16T01:00:00Z",
-      },
-    };
-    vi.mocked(residueEndpoints.getRules).mockResolvedValue({
-      items: [profile, companyProfile],
-    });
-    render(
-      <QueryClientProvider client={cache}>
-        <ResidueProfilesPage />
-      </QueryClientProvider>,
-    );
-    await screen.findByRole("button", { name: /COMPANY-1/ });
-    fireEvent.change(screen.getByLabelText("Trạng thái"), {
-      target: { value: "retired" },
-    });
-    expect(screen.queryByRole("button", { name: /FLOW-1/ })).toBeNull();
-    fireEvent.change(screen.getByLabelText("Phạm vi áp dụng"), {
-      target: { value: "system" },
-    });
-    expect(screen.queryByRole("button", { name: /COMPANY-1/ })).toBeNull();
-    expect(screen.getByText("Không có hồ sơ phù hợp")).toBeTruthy();
-    fireEvent.click(screen.getAllByRole("button", { name: "Xóa bộ lọc" })[0]);
-    expect(screen.getByRole("button", { name: /FLOW-1/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /COMPANY-1/ })).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Tìm hồ sơ"), {
-      target: { value: "  company-1 " },
-    });
-    expect(screen.queryByRole("button", { name: /FLOW-1/ })).toBeNull();
-    expect(screen.getByRole("button", { name: /COMPANY-1/ })).toBeTruthy();
-  });
+describe("4-layer Residue Policy Packs workspace", () => {
+  it("renders all 4 policy layers without legacy retirement buttons", async () => {
+    mount();
+    expect(await screen.findByText("RICE-FLOW-01")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Ngừng sử dụng hồ sơ/i })).toBeNull();
 
-  it("offers a retry for detail errors without showing retirement controls", async () => {
-    vi.mocked(residueEndpoints.getRule).mockRejectedValueOnce(
-      new Error("Unavailable"),
-    );
-    render(
-      <QueryClientProvider client={cache}>
-        <ResidueProfilesPage />
-      </QueryClientProvider>,
-    );
-    fireEvent.click(await screen.findByRole("button", { name: /FLOW-1/ }));
-    const dialog = await screen.findByRole("dialog");
-    await within(dialog).findByRole("alert");
-    expect(
-      within(dialog).queryByRole("button", { name: "Ngừng sử dụng hồ sơ" }),
-    ).toBeNull();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Tải lại" }));
-    await within(dialog).findByText("Tricyclazole");
-    expect(within(dialog).getByText("Không thời hạn")).toBeTruthy();
-  });
+    // Switch to Layer 1: Mass Defaults
+    fireEvent.click(screen.getByRole("tab", { name: /Bảo toàn khối lượng/i }));
+    expect(await screen.findByText(/BLENDING/)).toBeTruthy();
 
-  it("requires a reason and persists retirement through the API", async () => {
-    vi.mocked(residueEndpoints.retireRule).mockResolvedValue({
-      profileId: "profile",
-      code: "FLOW-1",
-      companyId: null,
-      reason: "Replaced",
-      retiredBy: "reviewer",
-      retiredAt: "2026-11-16T01:00:00Z",
+    // Switch to Layer 2: Analytical Methods & Lab Policies
+    fireEvent.click(screen.getByRole("tab", { name: /Phương pháp & Diễn giải Lab/i }));
+    expect(await screen.findByText("LC-MS/MS")).toBeTruthy();
+    vi.mocked(residueEndpoints.setAnalyticalMethodStatus).mockResolvedValue({
+      ...auditMethod,
+      isActive: false,
     });
-    const dialog = await open();
     fireEvent.click(
-      within(dialog).getByRole("button", { name: "Ngừng sử dụng hồ sơ" }),
+      screen.getByRole("button", { name: /Ngừng kích hoạt phương pháp LC-MS\/MS/i }),
     );
-    const confirm = within(dialog).getByRole("button", {
-      name: "Xác nhận ngừng sử dụng",
-    });
-    expect((confirm as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(
-      within(dialog).getByLabelText("Lý do ngừng sử dụng (bắt buộc)"),
-      { target: { value: "  Replaced  " } },
-    );
-    fireEvent.click(confirm);
     await waitFor(() =>
-      expect(residueEndpoints.retireRule).toHaveBeenCalledWith("profile", {
-        reason: "Replaced",
-      }),
+      expect(residueEndpoints.setAnalyticalMethodStatus).toHaveBeenCalledWith(
+        "method-1",
+        { isActive: false },
+      ),
     );
-    await screen.findByText("Đã ngừng sử dụng hồ sơ FLOW-1.");
+
+    // Switch to Layer 3: Processing Factors Matrix
+    fireEvent.click(screen.getByRole("tab", { name: /Ma trận hệ số chế biến/i }));
+    expect(await screen.findByText("Tricyclazole")).toBeTruthy();
+    expect(screen.getByText("0.95 – 1.05")).toBeTruthy();
+    expect(screen.getByText("0.40")).toBeTruthy();
   });
 
-  it("does not let company-policy permission retire a system profile", async () => {
-    auth.user.permissions = ["residue.company-policy.manage"];
-    const dialog = await open();
+  it("hides admin write actions when user only has read permissions", async () => {
+    auth.user.permissions = ["residue.evaluate"];
+    mount();
+    expect(await screen.findByText("RICE-FLOW-01")).toBeTruthy();
     expect(
-      within(dialog).queryByRole("button", { name: "Ngừng sử dụng hồ sơ" }),
+      screen.queryByRole("button", { name: /Công bố gói chính sách mới/i }),
     ).toBeNull();
-  });
-
-  it("shows server errors in the dialog and keeps the reason for retry", async () => {
-    vi.mocked(residueEndpoints.retireRule).mockRejectedValue(
-      new Error("Profile already retired"),
-    );
-    const dialog = await open();
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Ngừng sử dụng hồ sơ" }),
-    );
-    fireEvent.change(
-      within(dialog).getByLabelText("Lý do ngừng sử dụng (bắt buộc)"),
-      { target: { value: "Replaced" } },
-    );
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Xác nhận ngừng sử dụng" }),
-    );
-    expect(await within(dialog).findByRole("alert")).toBeTruthy();
-    expect(
-      (
-        within(dialog).getByLabelText(
-          "Lý do ngừng sử dụng (bắt buộc)",
-        ) as HTMLTextAreaElement
-      ).value,
-    ).toBe("Replaced");
+    fireEvent.click(screen.getByRole("tab", { name: /Ma trận hệ số chế biến/i }));
+    expect(await screen.findByText("Chỉ đọc")).toBeTruthy();
   });
 });

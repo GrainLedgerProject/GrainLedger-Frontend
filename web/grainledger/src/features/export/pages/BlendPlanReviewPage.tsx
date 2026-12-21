@@ -44,7 +44,6 @@ import {
   reservationStatusLabel,
   selectionModeLabel,
   trimDecimalText,
-  varietyStatusLabel,
   type NamedCatalogEntry,
 } from "../model/blendCodeLabels";
 import { massLabel } from "../model/exportPresentation";

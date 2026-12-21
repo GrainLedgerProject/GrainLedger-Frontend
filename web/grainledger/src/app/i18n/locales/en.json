@@ -301,7 +301,7 @@
       "safetyMargin": "MRL Safety Margin",
       "byproductMixing": "Byproduct Variety Mixing",
       "mrlVersions": "MRL Limit Tables",
-      "residueProfiles": "Residue profiles",
+      "residueProfiles": "Residue policy packs",
       "residueRisk": "Reassessment Events & Residue Risk"
     },
     "export": {
@@ -2140,8 +2140,8 @@
     },
     "policy": {
       "tag": "RESIDUE POLICY",
-      "title": "Company residue policies",
-      "subtitle": "Adopt reviewed scientific profiles with company scoped revisions and change history.",
+      "title": "Company residue pack adoptions",
+      "subtitle": "Review commodity policy packs, pin system versions, and publish company factor overrides.",
       "denied": "A valid owning company and residue policy management permission are required to open this page.",
       "adopt": "Adopt reviewed profiles",
       "mode": "Policy source",

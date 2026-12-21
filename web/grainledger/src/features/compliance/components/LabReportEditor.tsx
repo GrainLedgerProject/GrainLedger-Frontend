@@ -1,8 +1,16 @@
 import { useId, useMemo, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { Plus, TestTube, Trash, UploadSimple, X } from "@phosphor-icons/react";
+import {
+  Plus,
+  TestTube,
+  Trash,
+  UploadSimple,
+  WarningCircle,
+  X,
+} from "@phosphor-icons/react";
 import { ApiError } from "@/api/client";
+import { catalogsEndpoints, type ActiveSubstanceDto } from "@/api/catalogs";
 import {
   labReportEndpoints,
   type LabReportInput,
@@ -11,6 +19,7 @@ import {
   type LabResultSetInput,
 } from "@/api/compliance";
 import { collectPages } from "@/api/query";
+import { residueEndpoints, type AnalyticalMethod } from "@/api/residue";
 import { useCommand } from "@/shared/hooks/useCommand";
 import { Modal } from "@/shared/ui/Modal";
 import { Feedback } from "@/shared/ui/Workflow";
@@ -27,12 +36,13 @@ const resultKinds = [
   "QUALITATIVE",
   "OTHER",
 ];
-const newResult = () => ({
+const newResult = (defaultMethod?: string | null) => ({
   key: crypto.randomUUID(),
   testLabel: "",
   originalResultText: "",
   resultKind: "",
   substanceId: null,
+  method: defaultMethod ?? null,
 });
 const newSection = () => ({
   entityId: crypto.randomUUID(),
@@ -66,6 +76,9 @@ export function LabReportEditor({
     report?.relatedReportId ?? "",
   );
   const [relatedReportSearch, setRelatedReportSearch] = useState("");
+  const [sectionDefaultMethods, setSectionDefaultMethods] = useState<
+    Record<string, string>
+  >({});
   const [sections, setSections] = useState<Section[]>(
     () =>
       report?.resultSets.map(
@@ -94,11 +107,60 @@ export function LabReportEditor({
   const [csvInputs, setCsvInputs] = useState<Record<string, string>>({});
   const [validation, setValidation] = useState<unknown>(null);
   const [reading, setReading] = useState(false);
+
   const reportsQuery = useQuery({
     queryKey: ["lab-report-related-options", report?.companyId ?? companyId],
     queryFn: () => collectPages((p) => labReportEndpoints.getLabReports(p)),
     retry: false,
   });
+
+  const methodsQuery = useQuery({
+    queryKey: ["analytical-methods", "activeOnly"],
+    queryFn: () => residueEndpoints.getAnalyticalMethods({ activeOnly: true }),
+    retry: false,
+    staleTime: 60_000,
+  });
+
+  const substancesQuery = useQuery({
+    queryKey: ["lab-report-substances"],
+    queryFn: () => collectPages(catalogsEndpoints.getActiveSubstances),
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+
+  const activeMethods: AnalyticalMethod[] = useMemo(
+    () =>
+      (methodsQuery.data?.items ?? []).filter((m) => m.isActive !== false),
+    [methodsQuery.data?.items],
+  );
+  const activeMethodLookup = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of activeMethods) {
+      map.set(m.code.trim().toUpperCase(), m.code);
+    }
+    return map;
+  }, [activeMethods]);
+  const activeMethodCodes = useMemo(
+    () => activeMethods.map((m) => m.code),
+    [activeMethods],
+  );
+  const methodsLoaded = methodsQuery.isSuccess;
+
+  const invalidMethodEntries = useMemo(() => {
+    if (!methodsLoaded) return [];
+    const list: Array<{ sectionIndex: number; rowIndex: number; method: string }> =
+      [];
+    sections.forEach((section, sectionIndex) => {
+      section.results.forEach((row, rowIndex) => {
+        const raw = row.method?.trim();
+        if (raw && !activeMethodLookup.has(raw.toUpperCase())) {
+          list.push({ sectionIndex, rowIndex, method: raw });
+        }
+      });
+    });
+    return list;
+  }, [activeMethodLookup, methodsLoaded, sections]);
+
   const availableRelatedReports = useMemo(() => {
     const q = relatedReportSearch.trim().toLowerCase();
     return (reportsQuery.data ?? []).filter((item) => {
@@ -109,6 +171,7 @@ export function LabReportEditor({
         .includes(q);
     });
   }, [relatedReportSearch, report?.id, reportsQuery.data]);
+
   const action = useCommand<{ capturedAt: string; payload: LabReportInput }>(
     async (clientOperationId, input) => {
       const request = {
@@ -124,6 +187,18 @@ export function LabReportEditor({
     },
     () => {},
   );
+
+  const serverFieldErrors = useMemo(() => {
+    if (
+      action.error instanceof ApiError &&
+      action.error.problem?.errors &&
+      typeof action.error.problem.errors === "object"
+    ) {
+      return action.error.problem.errors;
+    }
+    return {} as Record<string, string[]>;
+  }, [action.error]);
+
   const uncertain =
     action.error instanceof ApiError &&
     (action.error.status === 0 ||
@@ -143,6 +218,18 @@ export function LabReportEditor({
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (blocked) return;
+    if (invalidMethodEntries.length > 0) {
+      const first = invalidMethodEntries[0];
+      setValidation(
+        new Error(
+          text(
+            `Phần ${first.sectionIndex + 1}, dòng ${first.rowIndex + 1}: phương pháp "${first.method}" không nằm trong danh mục đang hoạt động. Vui lòng chọn phương pháp hợp lệ hoặc xóa trống trước khi lưu.`,
+            `Section ${first.sectionIndex + 1}, row ${first.rowIndex + 1}: method "${first.method}" is inactive or unrecognized. Replace or clear it before saving.`,
+          ),
+        ),
+      );
+      return;
+    }
     const form = new FormData(event.currentTarget);
     const value = (key: string) => String(form.get(key) ?? "").trim();
     const file = form.get("file");
@@ -201,19 +288,25 @@ export function LabReportEditor({
           contentBase64: attachment ? await encodeFile(attachment) : null,
           resultSets: sections.map((section) => ({
             ...section,
-            results: section.results.map((row) => ({
-              testLabel: row.testLabel,
-              substanceId: row.substanceId,
-              originalResultText: row.originalResultText,
-              resultKind: row.resultKind,
-              numericValue: row.numericValue,
-              unit: row.unit,
-              lod: row.lod,
-              loq: row.loq,
-              method: row.method,
-              uncertainty: row.uncertainty,
-              reference: row.reference,
-            })),
+            results: section.results.map((row) => {
+              const rawMethod = row.method?.trim();
+              const canonicalMethod = rawMethod
+                ? (activeMethodLookup.get(rawMethod.toUpperCase()) ?? rawMethod)
+                : null;
+              return {
+                testLabel: row.testLabel,
+                substanceId: row.substanceId,
+                originalResultText: row.originalResultText,
+                resultKind: row.resultKind,
+                numericValue: row.numericValue,
+                unit: row.unit,
+                lod: row.lod,
+                loq: row.loq,
+                method: canonicalMethod,
+                uncertainty: row.uncertainty,
+                reference: row.reference,
+              };
+            }),
           })),
         },
       });
@@ -236,6 +329,10 @@ export function LabReportEditor({
         "Khai báo thông tin chứng thư gốc, phần mẫu và các chỉ tiêu phân tích.",
         "Record original laboratory report metadata, sample sections, and analytical results.",
       );
+
+  const serverFieldErrorList = Object.entries(serverFieldErrors).flatMap(
+    ([fieldKey, messages]) => messages.map((msg) => ({ fieldKey, msg })),
+  );
 
   return (
     <Modal
@@ -281,6 +378,26 @@ export function LabReportEditor({
           className="flex min-h-0 flex-1 flex-col"
         >
           <div className="flex-1 space-y-5 overflow-y-auto p-5">
+            {methodsQuery.isError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-amber-400/40 bg-amber-50/70 p-3 text-xs text-ink-primary dark:bg-amber-950/30"
+              >
+                <WarningCircle
+                  size={16}
+                  weight="fill"
+                  className="mt-0.5 shrink-0 text-amber-600"
+                  aria-hidden="true"
+                />
+                <span>
+                  {text(
+                    "Không tải được danh mục phương pháp phân tích đang hoạt động. Máy chủ sẽ kiểm tra mã phương pháp khi lưu.",
+                    "Could not load active analytical methods. The server will still validate method codes on save.",
+                  )}
+                </span>
+              </div>
+            )}
+
             <fieldset
               disabled={blocked}
               className="grid gap-3.5 sm:grid-cols-2"
@@ -492,268 +609,377 @@ export function LabReportEditor({
                 </button>
               </div>
 
-              {sections.map((section, index) => (
-                <fieldset
-                  key={section.entityId}
-                  className="space-y-3.5 rounded-xl border border-ink-tertiary/20 bg-surface-base p-4 dark:bg-surface-raised"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-tertiary/15 pb-2.5">
-                    <legend className="font-display text-sm font-bold text-ink-primary">
-                      {t("workflows.lab.section", { number: index + 1 })}
-                    </legend>
-                    <button
-                      type="button"
-                      disabled={sections.length === 1}
-                      onClick={() =>
-                        setSections(
-                          sections.filter(
-                            (item) => item.entityId !== section.entityId,
-                          ),
-                        )
-                      }
-                      className="inline-flex items-center gap-1 rounded-lg border border-accent-danger/30 bg-accent-danger/5 px-2.5 py-1 text-[11px] font-semibold text-accent-danger transition-colors hover:bg-accent-danger/10 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <Trash size={13} aria-hidden="true" />
-                      <span>{t("workflows.lab.removeSection")}</span>
-                    </button>
-                  </div>
-
-                  <details
-                    open={index === 0 || undefined}
-                    className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 dark:bg-surface-overlay/20"
+              {sections.map((section, index) => {
+                const defaultMethod =
+                  sectionDefaultMethods[section.entityId] ?? "";
+                return (
+                  <fieldset
+                    key={section.entityId}
+                    className="space-y-3.5 rounded-xl border border-ink-tertiary/20 bg-surface-base p-4 dark:bg-surface-raised"
                   >
-                    <summary className="cursor-pointer text-xs font-semibold text-ink-primary">
-                      {t("workflows.lab.sampleFields")}
-                    </summary>
-                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                      <label
-                        htmlFor={`${section.entityId}-sample`}
-                        className={labelClass}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-tertiary/15 pb-2.5">
+                      <legend className="font-display text-sm font-bold text-ink-primary">
+                        {t("workflows.lab.section", { number: index + 1 })}
+                      </legend>
+                      <button
+                        type="button"
+                        disabled={sections.length === 1}
+                        onClick={() =>
+                          setSections(
+                            sections.filter(
+                              (item) => item.entityId !== section.entityId,
+                            ),
+                          )
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg border border-accent-danger/30 bg-accent-danger/5 px-2.5 py-1 text-[11px] font-semibold text-accent-danger transition-colors hover:bg-accent-danger/10 disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        <span>{t("workflows.lab.sampleId")}</span>
+                        <Trash size={13} aria-hidden="true" />
+                        <span>{t("workflows.lab.removeSection")}</span>
+                      </button>
+                    </div>
+
+                    {/* Section default controlled analytical method */}
+                    <div className="flex flex-wrap items-end gap-2.5 rounded-xl border border-ink-tertiary/15 bg-surface-raised/35 p-3 dark:bg-surface-overlay/20">
+                      <label
+                        htmlFor={`${section.entityId}-default-method`}
+                        className="flex min-w-[220px] flex-1 flex-col gap-1 text-xs font-semibold text-ink-secondary"
+                      >
+                        <span>
+                          {text(
+                            "Phương pháp phân tích mặc định cho phần mẫu",
+                            "Section default analytical method",
+                          )}
+                        </span>
                         <select
-                          id={`${section.entityId}-sample`}
-                          value={section.sampleId ?? ""}
-                          disabled={samples.isPending}
-                          onChange={(event) =>
-                            patchSection(section.entityId, {
-                              sampleId: event.target.value || null,
-                            })
+                          id={`${section.entityId}-default-method`}
+                          value={defaultMethod}
+                          onChange={(e) =>
+                            setSectionDefaultMethods((prev) => ({
+                              ...prev,
+                              [section.entityId]: e.target.value,
+                            }))
                           }
                         >
-                          <option value="">{t("workflows.none")}</option>
-                          {section.sampleId &&
-                            !samples.data?.some(
-                              (sample) => sample.id === section.sampleId,
-                            ) && (
-                              <option value={section.sampleId}>
-                                {section.sampleId}
-                              </option>
-                            )}
-                          {samples.data?.map((sample) => (
-                            <option key={sample.id} value={sample.id}>
-                              {sample.code} · {sample.sealCode}
+                          <option value="">
+                            {text("-- Chọn mặc định --", "-- None --")}
+                          </option>
+                          {activeMethods.map((m) => (
+                            <option key={m.id} value={m.code}>
+                              {m.code} · {m.displayName}
                             </option>
                           ))}
                         </select>
                       </label>
-                      {(
-                        [
-                          "laboratorySampleReference",
-                          "statedSampleCode",
-                          "statedSealCode",
-                          "sectionReference",
-                        ] as const
-                      ).map((key) => (
+                      <button
+                        type="button"
+                        disabled={!defaultMethod}
+                        onClick={() =>
+                          patchSection(section.entityId, {
+                            results: section.results.map((r) => ({
+                              ...r,
+                              method: defaultMethod,
+                            })),
+                          })
+                        }
+                        className="inline-flex h-9 items-center rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 text-xs font-semibold text-ink-primary transition-colors hover:bg-surface-raised disabled:opacity-40 dark:bg-surface-raised"
+                      >
+                        {text(
+                          "Áp dụng cho mọi dòng trong phần này",
+                          "Apply to all rows in section",
+                        )}
+                      </button>
+                    </div>
+
+                    <details
+                      open={index === 0 || undefined}
+                      className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 dark:bg-surface-overlay/20"
+                    >
+                      <summary className="cursor-pointer text-xs font-semibold text-ink-primary">
+                        {t("workflows.lab.sampleFields")}
+                      </summary>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2">
                         <label
-                          key={key}
-                          htmlFor={`${section.entityId}-${key}`}
+                          htmlFor={`${section.entityId}-sample`}
                           className={labelClass}
                         >
-                          <span>{t(`workflows.lab.${key}`)}</span>
-                          <input
-                            id={`${section.entityId}-${key}`}
-                            value={section[key] ?? ""}
+                          <span>{t("workflows.lab.sampleId")}</span>
+                          <select
+                            id={`${section.entityId}-sample`}
+                            value={section.sampleId ?? ""}
+                            disabled={samples.isPending}
                             onChange={(event) =>
                               patchSection(section.entityId, {
-                                [key]: event.target.value || null,
+                                sampleId: event.target.value || null,
                               })
                             }
-                          />
+                          >
+                            <option value="">{t("workflows.none")}</option>
+                            {section.sampleId &&
+                              !samples.data?.some(
+                                (sample) => sample.id === section.sampleId,
+                              ) && (
+                                <option value={section.sampleId}>
+                                  {section.sampleId}
+                                </option>
+                              )}
+                            {samples.data?.map((sample) => (
+                              <option key={sample.id} value={sample.id}>
+                                {sample.code} · {sample.sealCode}
+                              </option>
+                            ))}
+                          </select>
                         </label>
+                        {(
+                          [
+                            "laboratorySampleReference",
+                            "statedSampleCode",
+                            "statedSealCode",
+                            "sectionReference",
+                          ] as const
+                        ).map((key) => (
+                          <label
+                            key={key}
+                            htmlFor={`${section.entityId}-${key}`}
+                            className={labelClass}
+                          >
+                            <span>{t(`workflows.lab.${key}`)}</span>
+                            <input
+                              id={`${section.entityId}-${key}`}
+                              value={section[key] ?? ""}
+                              onChange={(event) =>
+                                patchSection(section.entityId, {
+                                  [key]: event.target.value || null,
+                                })
+                              }
+                            />
+                          </label>
+                        ))}
+                      </div>
+                      <Feedback
+                        error={samples.error}
+                        pending={samples.isPending}
+                      />
+                    </details>
+
+                    <details className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 text-xs dark:bg-surface-overlay/20">
+                      <summary className="flex cursor-pointer items-center gap-1.5 font-semibold text-ink-primary">
+                        <UploadSimple
+                          size={14}
+                          aria-hidden="true"
+                          className="text-accent-primary"
+                        />
+                        <span>
+                          {text(
+                            "Nhập CSV / dán TSV chỉ tiêu phân tích",
+                            "Import CSV / paste TSV results",
+                          )}
+                        </span>
+                      </summary>
+                      <div className="mt-3 space-y-2.5">
+                        <p className="text-[11px] text-ink-secondary">
+                          {text("Cột hỗ trợ", "Expected columns")}:{" "}
+                          <code className="rounded bg-surface-overlay/60 px-1.5 py-0.5 font-mono text-xs text-ink-primary">
+                            {labCsvHeaders.join(", ")}
+                          </code>
+                        </p>
+                        <input
+                          type="file"
+                          accept=".csv,.tsv,.txt"
+                          aria-label={text(
+                            "Chọn tệp CSV hoặc TSV",
+                            "Choose CSV or TSV file",
+                          )}
+                          className={fileInputClass}
+                          onChange={async (event) => {
+                            const file = event.target.files?.[0];
+                            if (!file) return;
+                            const content = await file.text();
+                            setCsvInputs((prev) => ({
+                              ...prev,
+                              [section.entityId]: content,
+                            }));
+                          }}
+                        />
+                        <textarea
+                          rows={4}
+                          value={csvInputs[section.entityId] ?? ""}
+                          onChange={(event) =>
+                            setCsvInputs((prev) => ({
+                              ...prev,
+                              [section.entityId]: event.target.value,
+                            }))
+                          }
+                          placeholder={`testLabel,originalResultText,resultKind,numericValue,unit,lod,loq,method\nChlorpyrifos,0.008 mg/kg,NUMERIC,0.008,mg/kg,0.002,0.005,LC-MS/MS`}
+                          className={textareaClass}
+                        />
+                        {(() => {
+                          const raw = csvInputs[section.entityId] ?? "";
+                          if (!raw.trim()) return null;
+                          const preview = parseLabCsv(
+                            raw,
+                            methodsLoaded ? { activeMethodCodes } : undefined,
+                          );
+                          return (
+                            <div className="space-y-2">
+                              {preview.errors.length > 0 && (
+                                <ul className="list-inside list-disc rounded-lg border border-functional-rejected-border/40 bg-functional-rejected-bg p-2.5 text-accent-danger">
+                                  {preview.errors.map((errMsg, idx) => (
+                                    <li key={idx}>{errMsg}</li>
+                                  ))}
+                                </ul>
+                              )}
+                              {preview.rows.length > 0 && (
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-semibold text-accent-primary">
+                                    {text(
+                                      `Xem trước: ${preview.rows.length} dòng đã phân tích`,
+                                      `Preview: ${preview.rows.length} parsed row(s)`,
+                                    )}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={preview.errors.length > 0}
+                                    className="inline-flex items-center gap-1.5 rounded-lg bg-accent-primary px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-accent-primary-dim disabled:opacity-50 dark:text-ink-inverse"
+                                    onClick={() => {
+                                      const parsedResults: Result[] =
+                                        preview.rows.map((row) => ({
+                                          key: crypto.randomUUID(),
+                                          testLabel: row.testLabel,
+                                          substanceId: row.substanceId ?? null,
+                                          originalResultText:
+                                            row.originalResultText,
+                                          resultKind: row.resultKind,
+                                          numericValue: row.numericValue ?? null,
+                                          unit: row.unit ?? null,
+                                          lod: row.lod ?? null,
+                                          loq: row.loq ?? null,
+                                          method:
+                                            row.method ??
+                                            (defaultMethod || null),
+                                          uncertainty: row.uncertainty ?? null,
+                                          reference: row.reference ?? null,
+                                        }));
+                                      const keepExisting =
+                                        section.results.filter(
+                                          (r) =>
+                                            (r.testLabel ?? "").trim() ||
+                                            (r.originalResultText ?? "").trim(),
+                                        );
+                                      patchSection(section.entityId, {
+                                        results: [
+                                          ...keepExisting,
+                                          ...parsedResults,
+                                        ],
+                                      });
+                                      setCsvInputs((prev) => ({
+                                        ...prev,
+                                        [section.entityId]: "",
+                                      }));
+                                    }}
+                                  >
+                                    {text(
+                                      "Áp dụng vào phần mẫu",
+                                      "Append rows to section",
+                                    )}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </div>
+                    </details>
+
+                    <div className="space-y-3">
+                      {section.results.map((result, rowIndex) => (
+                        <ResultEditor
+                          key={result.key}
+                          row={result}
+                          index={rowIndex}
+                          sectionIndex={index}
+                          removable={section.results.length > 1}
+                          activeMethods={activeMethods}
+                          methodsLoaded={methodsLoaded}
+                          activeMethodLookup={activeMethodLookup}
+                          substances={substancesQuery.data ?? []}
+                          serverMethodError={
+                            serverFieldErrors[
+                              `payload.resultSets[${index}].results[${rowIndex}].method`
+                            ]?.join(" · ") ?? null
+                          }
+                          change={(updated) =>
+                            patchSection(section.entityId, {
+                              results: section.results.map((item) =>
+                                item.key === result.key ? updated : item,
+                              ),
+                            })
+                          }
+                          remove={() =>
+                            patchSection(section.entityId, {
+                              results: section.results.filter(
+                                (item) => item.key !== result.key,
+                              ),
+                            })
+                          }
+                        />
                       ))}
                     </div>
-                    <Feedback
-                      error={samples.error}
-                      pending={samples.isPending}
-                    />
-                  </details>
 
-                  <details className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 text-xs dark:bg-surface-overlay/20">
-                    <summary className="flex cursor-pointer items-center gap-1.5 font-semibold text-ink-primary">
-                      <UploadSimple
-                        size={14}
-                        aria-hidden="true"
-                        className="text-accent-primary"
-                      />
-                      <span>
-                        {text(
-                          "Nhập CSV / dán TSV chỉ tiêu phân tích",
-                          "Import CSV / paste TSV results",
-                        )}
-                      </span>
-                    </summary>
-                    <div className="mt-3 space-y-2.5">
-                      <p className="text-[11px] text-ink-secondary">
-                        {text("Cột hỗ trợ", "Expected columns")}:{" "}
-                        <code className="rounded bg-surface-overlay/60 px-1.5 py-0.5 font-mono text-xs text-ink-primary">
-                          {labCsvHeaders.join(", ")}
-                        </code>
-                      </p>
-                      <input
-                        type="file"
-                        accept=".csv,.tsv,.txt"
-                        aria-label={text(
-                          "Chọn tệp CSV hoặc TSV",
-                          "Choose CSV or TSV file",
-                        )}
-                        className={fileInputClass}
-                        onChange={async (event) => {
-                          const file = event.target.files?.[0];
-                          if (!file) return;
-                          const content = await file.text();
-                          setCsvInputs((prev) => ({
-                            ...prev,
-                            [section.entityId]: content,
-                          }));
-                        }}
-                      />
-                      <textarea
-                        rows={4}
-                        value={csvInputs[section.entityId] ?? ""}
-                        onChange={(event) =>
-                          setCsvInputs((prev) => ({
-                            ...prev,
-                            [section.entityId]: event.target.value,
-                          }))
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          patchSection(section.entityId, {
+                            results: [
+                              ...section.results,
+                              newResult(defaultMethod || null),
+                            ],
+                          })
                         }
-                        placeholder={`testLabel,originalResultText,resultKind,numericValue,unit,lod,loq,method\nChlorpyrifos,0.008 mg/kg,NUMERIC,0.008,mg/kg,0.002,0.005,LC-MS/MS`}
-                        className={textareaClass}
-                      />
-                      {(() => {
-                        const raw = csvInputs[section.entityId] ?? "";
-                        if (!raw.trim()) return null;
-                        const preview = parseLabCsv(raw);
-                        return (
-                          <div className="space-y-2">
-                            {preview.errors.length > 0 && (
-                              <ul className="list-inside list-disc rounded-lg border border-functional-rejected-border/40 bg-functional-rejected-bg p-2.5 text-accent-danger">
-                                {preview.errors.map((errMsg, idx) => (
-                                  <li key={idx}>{errMsg}</li>
-                                ))}
-                              </ul>
-                            )}
-                            {preview.rows.length > 0 && (
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="font-semibold text-accent-primary">
-                                  {text(
-                                    `Xem trước: ${preview.rows.length} dòng hợp lệ`,
-                                    `Preview: ${preview.rows.length} parsed row(s)`,
-                                  )}
-                                </span>
-                                <button
-                                  type="button"
-                                  disabled={preview.errors.length > 0}
-                                  className="inline-flex items-center gap-1.5 rounded-lg bg-accent-primary px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-accent-primary-dim disabled:opacity-50 dark:text-ink-inverse"
-                                  onClick={() => {
-                                    const parsedResults: Result[] =
-                                      preview.rows.map((row) => ({
-                                        key: crypto.randomUUID(),
-                                        testLabel: row.testLabel,
-                                        substanceId: row.substanceId ?? null,
-                                        originalResultText:
-                                          row.originalResultText,
-                                        resultKind: row.resultKind,
-                                        numericValue: row.numericValue ?? null,
-                                        unit: row.unit ?? null,
-                                        lod: row.lod ?? null,
-                                        loq: row.loq ?? null,
-                                        method: row.method ?? null,
-                                        uncertainty: row.uncertainty ?? null,
-                                        reference: row.reference ?? null,
-                                      }));
-                                    const keepExisting = section.results.filter(
-                                      (r) =>
-                                        (r.testLabel ?? "").trim() ||
-                                        (r.originalResultText ?? "").trim(),
-                                    );
-                                    patchSection(section.entityId, {
-                                      results: [
-                                        ...keepExisting,
-                                        ...parsedResults,
-                                      ],
-                                    });
-                                    setCsvInputs((prev) => ({
-                                      ...prev,
-                                      [section.entityId]: "",
-                                    }));
-                                  }}
-                                >
-                                  {text(
-                                    "Áp dụng vào phần mẫu",
-                                    "Append rows to section",
-                                  )}
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })()}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-1.5 text-xs font-semibold text-ink-primary transition-colors hover:bg-surface-raised dark:bg-surface-raised"
+                      >
+                        <Plus size={14} aria-hidden="true" />
+                        <span>{t("workflows.lab.addResult")}</span>
+                      </button>
                     </div>
-                  </details>
-
-                  <div className="space-y-3">
-                    {section.results.map((result, rowIndex) => (
-                      <ResultEditor
-                        key={result.key}
-                        row={result}
-                        index={rowIndex}
-                        removable={section.results.length > 1}
-                        change={(updated) =>
-                          patchSection(section.entityId, {
-                            results: section.results.map((item) =>
-                              item.key === result.key ? updated : item,
-                            ),
-                          })
-                        }
-                        remove={() =>
-                          patchSection(section.entityId, {
-                            results: section.results.filter(
-                              (item) => item.key !== result.key,
-                            ),
-                          })
-                        }
-                      />
-                    ))}
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        patchSection(section.entityId, {
-                          results: [...section.results, newResult()],
-                        })
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-1.5 text-xs font-semibold text-ink-primary transition-colors hover:bg-surface-raised dark:bg-surface-raised"
-                    >
-                      <Plus size={14} aria-hidden="true" />
-                      <span>{t("workflows.lab.addResult")}</span>
-                    </button>
-                  </div>
-                </fieldset>
-              ))}
+                  </fieldset>
+                );
+              })}
             </fieldset>
+
+            {invalidMethodEntries.length > 0 && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3 text-xs text-accent-danger"
+              >
+                <WarningCircle
+                  size={16}
+                  weight="fill"
+                  className="mt-0.5 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>
+                  {text(
+                    `Có ${invalidMethodEntries.length} dòng đang dùng phương pháp phân tích không hoạt động hoặc không có trong danh mục. Vui lòng thay thế hoặc xóa trống trước khi lưu.`,
+                    `${invalidMethodEntries.length} result row(s) reference an inactive or unrecognized analytical method. Replace or clear them before saving.`,
+                  )}
+                </span>
+              </div>
+            )}
+
+            {serverFieldErrorList.length > 0 && (
+              <ul
+                role="alert"
+                className="list-disc space-y-1 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg p-3 ps-7 text-xs text-accent-danger"
+              >
+                {serverFieldErrorList.map(({ fieldKey, msg }, idx) => (
+                  <li key={`${fieldKey}-${idx}`}>
+                    <code className="font-mono font-semibold">{fieldKey}</code>:{" "}
+                    {msg}
+                  </li>
+                ))}
+              </ul>
+            )}
 
             <Feedback
               error={validation ?? action.error}
@@ -783,7 +1009,7 @@ export function LabReportEditor({
             ) : (
               <button
                 type="submit"
-                disabled={blocked}
+                disabled={blocked || invalidMethodEntries.length > 0}
                 className="inline-flex h-10 items-center justify-center rounded-lg bg-accent-primary px-4 text-xs font-semibold text-white transition-colors hover:bg-accent-primary-dim disabled:opacity-50 dark:text-ink-inverse"
               >
                 {t("workflows.lab.saveDraft")}
@@ -799,21 +1025,55 @@ export function LabReportEditor({
 function ResultEditor({
   row,
   index,
+  sectionIndex,
   removable,
+  activeMethods,
+  methodsLoaded,
+  activeMethodLookup,
+  substances,
+  serverMethodError,
   change,
   remove,
 }: {
   row: Result;
   index: number;
+  sectionIndex: number;
   removable: boolean;
+  activeMethods: AnalyticalMethod[];
+  methodsLoaded: boolean;
+  activeMethodLookup: Map<string, string>;
+  substances: ActiveSubstanceDto[];
+  serverMethodError: string | null;
   change: (row: Result) => void;
   remove: () => void;
 }) {
   const { t } = useTranslation();
+  const text = useWorkflowText();
+  const [substanceSearch, setSubstanceSearch] = useState("");
   const numeric =
     row.resultKind === "NUMERIC" || row.resultKind === "BELOW_LIMIT";
   const labelClass =
     "flex min-w-0 flex-col gap-1.5 text-xs font-semibold text-ink-secondary";
+
+  const rawMethod = row.method?.trim() ?? "";
+  const canonicalMethod = rawMethod
+    ? activeMethodLookup.get(rawMethod.toUpperCase())
+    : undefined;
+  const methodInvalid = Boolean(methodsLoaded && rawMethod && !canonicalMethod);
+  const selectMethodValue = canonicalMethod ?? rawMethod;
+
+  const filteredSubstances = useMemo(() => {
+    const q = substanceSearch.trim().toLowerCase();
+    return substances.filter(
+      (s) =>
+        s.id === row.substanceId ||
+        !q ||
+        `${s.code} ${s.name}`.toLowerCase().includes(q),
+    );
+  }, [row.substanceId, substanceSearch, substances]);
+
+  const matchedSubstance = substances.find((s) => s.id === row.substanceId);
+
   return (
     <fieldset className="space-y-3 rounded-xl border border-ink-tertiary/15 bg-surface-raised/50 p-3.5 dark:bg-surface-overlay/25">
       <div className="flex items-center justify-between gap-2 border-b border-ink-tertiary/10 pb-2">
@@ -890,42 +1150,138 @@ function ResultEditor({
           />
         </label>
       </div>
-      <details className="rounded-lg border border-ink-tertiary/15 bg-surface-base/70 p-2.5 dark:bg-surface-raised/60">
+      <details
+        open={methodInvalid || Boolean(serverMethodError) || undefined}
+        className="rounded-lg border border-ink-tertiary/15 bg-surface-base/70 p-2.5 dark:bg-surface-raised/60"
+      >
         <summary className="cursor-pointer text-xs font-semibold text-ink-secondary">
           {t("workflows.lab.resultDetails")}
+          {methodInvalid && (
+            <span className="ml-2 text-accent-danger">
+              · {text("Phương pháp cần thay thế", "Method requires update")}
+            </span>
+          )}
         </summary>
         <div className="mt-2.5 grid gap-2.5 sm:grid-cols-3">
-          {(
-            [
-              "substanceId",
-              "unit",
-              "method",
-              "lod",
-              "loq",
-              "uncertainty",
-              "reference",
-            ] as const
-          ).map((key) => (
-            <label
-              key={key}
-              htmlFor={`${row.key}-${key}`}
-              className={labelClass}
-            >
-              <span>{t(`workflows.lab.${key}`)}</span>
+          {/* Controlled searchable catalog substance selector (separate from printed testLabel) */}
+          <div className="space-y-1.5 sm:col-span-2">
+            <label htmlFor={`${row.key}-substanceId`} className={labelClass}>
+              <span>{t("workflows.lab.substanceId")}</span>
+            </label>
+            <div className="grid gap-1.5 sm:grid-cols-2">
               <input
-                id={`${row.key}-${key}`}
-                value={row[key] ?? ""}
+                type="search"
+                aria-label={text(
+                  `Tìm hoạt chất danh mục cho phần ${sectionIndex + 1} dòng ${index + 1}`,
+                  `Search catalog substance for section ${sectionIndex + 1} row ${index + 1}`,
+                )}
+                placeholder={text(
+                  "Tìm mã hoặc tên hoạt chất...",
+                  "Search substance code or name...",
+                )}
+                value={substanceSearch}
+                onChange={(e) => setSubstanceSearch(e.target.value)}
+              />
+              <select
+                id={`${row.key}-substanceId`}
+                value={row.substanceId ?? ""}
                 onChange={(event) =>
-                  change({ ...row, [key]: event.target.value || null })
+                  change({ ...row, substanceId: event.target.value || null })
                 }
-                className={
-                  key === "lod" || key === "loq" || key === "uncertainty"
-                    ? "font-mono"
+              >
+                <option value="">
+                  {text("-- Chưa ánh xạ hoạt chất --", "-- Unmapped --")}
+                </option>
+                {row.substanceId && !matchedSubstance && (
+                  <option value={row.substanceId}>{row.substanceId}</option>
+                )}
+                {filteredSubstances.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.code} · {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Controlled Analytical Method selector */}
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <label htmlFor={`${row.key}-method`} className={labelClass}>
+              <span>{t("workflows.lab.method")}</span>
+              <select
+                id={`${row.key}-method`}
+                value={selectMethodValue}
+                aria-invalid={methodInvalid || Boolean(serverMethodError) || undefined}
+                aria-describedby={
+                  methodInvalid || serverMethodError
+                    ? `${row.key}-method-error`
                     : undefined
                 }
-              />
+                onChange={(event) =>
+                  change({ ...row, method: event.target.value || null })
+                }
+              >
+                <option value="">
+                  {text("-- Không ghi / Xóa trống --", "-- None / Clear --")}
+                </option>
+                {rawMethod && !canonicalMethod && (
+                  <option value={rawMethod}>
+                    {methodInvalid
+                      ? text(
+                          `${rawMethod} (không hoạt động / không hợp lệ)`,
+                          `${rawMethod} (inactive / unknown)`,
+                        )
+                      : rawMethod}
+                  </option>
+                )}
+                {activeMethods.map((m) => (
+                  <option key={m.id} value={m.code}>
+                    {m.code} · {m.displayName}
+                  </option>
+                ))}
+              </select>
             </label>
-          ))}
+            {(methodInvalid || serverMethodError) && (
+              <div
+                id={`${row.key}-method-error`}
+                className="space-y-0.5 text-[11px] font-normal text-accent-danger"
+              >
+                {methodInvalid && (
+                  <p>
+                    {text(
+                      `Giá trị hiện tại "${rawMethod}" không còn hoạt động trong danh mục. Vui lòng chọn phương pháp khác hoặc xóa trống.`,
+                      `Current value "${rawMethod}" is inactive or unrecognized. Replace or clear it before saving.`,
+                    )}
+                  </p>
+                )}
+                {serverMethodError && <p>{serverMethodError}</p>}
+              </div>
+            )}
+          </div>
+
+          {(["unit", "lod", "loq", "uncertainty", "reference"] as const).map(
+            (key) => (
+              <label
+                key={key}
+                htmlFor={`${row.key}-${key}`}
+                className={labelClass}
+              >
+                <span>{t(`workflows.lab.${key}`)}</span>
+                <input
+                  id={`${row.key}-${key}`}
+                  value={row[key] ?? ""}
+                  onChange={(event) =>
+                    change({ ...row, [key]: event.target.value || null })
+                  }
+                  className={
+                    key === "lod" || key === "loq" || key === "uncertainty"
+                      ? "font-mono"
+                      : undefined
+                  }
+                />
+              </label>
+            ),
+          )}
         </div>
       </details>
     </fieldset>

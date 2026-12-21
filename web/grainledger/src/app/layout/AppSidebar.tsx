@@ -74,14 +74,7 @@ export const AppSidebar: React.FC = () => {
     });
   }, []);
 
-  // Save group state helper
-  const saveGroupState = useCallback((next: GroupCollapseState) => {
-    try {
-      localStorage.setItem(GROUP_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Continue without persistence.
-    }
-  }, []);
+  // Active route group is always kept expanded during rendering below.
 
   // Detect mobile viewport
   useEffect(() => {
@@ -164,23 +157,7 @@ export const AppSidebar: React.FC = () => {
 
   const activeGroup = activeItem?.group;
 
-  // Automatically expand group containing current route
-  useEffect(() => {
-    if (!activeGroup || activeGroup === "overview") return;
-
-    setCollapsedGroups((current) => {
-      if (!current[activeGroup]) return current;
-
-      const next = {
-        ...current,
-        [activeGroup]: false,
-      };
-
-      saveGroupState(next);
-
-      return next;
-    });
-  }, [activeGroup, saveGroupState]);
+  // Active route's group is derived open in isGroupCollapsed() without cascading setState effects.
 
   // Group navigation items while preserving their original order
   const navSections = navItems.reduce<
@@ -282,7 +259,9 @@ export const AppSidebar: React.FC = () => {
               const group = section.group;
 
               const isGroupCollapsed =
-                group !== "overview" && !!collapsedGroups[group];
+                group !== "overview" &&
+                group !== activeGroup &&
+                !!collapsedGroups[group];
 
               return (
                 <div key={group} className="min-w-0">

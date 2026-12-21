@@ -11,7 +11,16 @@ import { AppLayout } from "@/app/layout/AppLayout";
 import { FeedbackHost } from "@/app/layout/FeedbackHost";
 import { MrlVersionsPage } from "@/features/catalogs/pages/MrlVersionsPage";
 import { CompanyResiduePoliciesPage } from "@/features/compliance/pages/CompanyResiduePoliciesPage";
-import { auditPage, auditProfile, auditVersion } from "./apiAuditData";
+import {
+  auditAdoption,
+  auditMassDefault,
+  auditMethod,
+  auditMethodPolicy,
+  auditPack,
+  auditPage,
+  auditSystemFactor,
+  auditVersion,
+} from "./apiAuditData";
 
 const previewUrl = new URL(location.href);
 if (previewUrl.searchParams.get("theme") === "dark")
@@ -79,43 +88,32 @@ window.fetch = async (input) => {
                 ? path.includes("published")
                   ? { ...auditVersion, status: "PUBLISHED" }
                   : auditVersion
-                : path === "/api/residue-rules"
-                  ? {
-                      items: [
-                        auditProfile,
-                        {
-                          ...auditProfile,
-                          id: "profile-2",
-                          code: "RICE-FLOW-02",
-                          residueDefinition:
-                            "Quy tắc khoa học cho gạo thành phẩm",
-                        },
-                      ],
-                    }
-                  : path === "/api/residue-policy-settings"
-                    ? {
-                        items: [
-                          {
-                            id: "setting-1",
-                            companyId: "company",
-                            ruleCode: "RICE-FLOW-01",
-                            versionNo: 1,
-                            mode: "SYSTEM_DEFAULT",
-                            effectiveFrom: "2026-11-10T00:00:00Z",
-                            effectiveTo: null,
-                            supersedesId: null,
-                            evidenceRef: "QA/2026/001",
-                            applicabilityStatement:
-                              "Gạo nguyên liệu từ nguồn đã kiểm định",
-                            reviewedBy: "Nguyễn Minh An",
-                            reviewAuthority: "Quản lý chất lượng",
-                            reviewedAt: "2026-11-01T00:00:00Z",
-                          },
-                        ],
-                      }
-                    : path.includes("notifications")
-                      ? auditPage([])
-                      : { items: [] };
+                : path === "/api/analytical-methods"
+                  ? { items: [auditMethod] }
+                  : path === "/api/residue-method-policies"
+                    ? { items: [auditMethodPolicy] }
+                    : path === "/api/residue-mass-defaults"
+                      ? { items: [auditMassDefault] }
+                      : path === "/api/residue-substance-factors"
+                        ? { items: [auditSystemFactor] }
+                        : path === "/api/residue-packs"
+                          ? {
+                              items: [
+                                auditPack,
+                                {
+                                  ...auditPack,
+                                  id: "pack-2",
+                                  code: "RICE-FLOW-02",
+                                  applicabilityStatement:
+                                    "Gói chính sách cho gạo thành phẩm",
+                                },
+                              ],
+                            }
+                          : path === "/api/residue-pack-adoptions"
+                            ? { items: [auditAdoption] }
+                            : path.includes("notifications")
+                              ? auditPage([])
+                              : { items: [] };
   return Response.json(payload, { headers: { ETag: '"7"' } });
 };
 const route =
