@@ -167,8 +167,7 @@ export function PreharvestScreeningPage() {
     <div className="space-y-6 pb-8">
       <header className="border-b border-ink-tertiary/15 pb-4">
         <div className="flex items-center gap-2 text-accent-primary">
-          <ShieldCheck size={18} weight="bold" aria-hidden="true" />
-          <span className="text-xs font-semibold uppercase tracking-wider">
+          <span data-ui-detail="secondary" className="text-xs font-semibold uppercase tracking-wider">
             {text("SÀNG LỌC TRƯỚC THU HOẠCH", "PREHARVEST SCREENING")}
           </span>
         </div>
@@ -219,22 +218,20 @@ export function PreharvestScreeningPage() {
         <button
           type="button"
           onClick={() => setTab("reviews")}
-          className={`rounded-full px-4 py-2 font-semibold ${
-            tab === "reviews"
-              ? "bg-accent-primary text-ink-inverse"
-              : "border border-ink-tertiary/25 text-ink-secondary"
-          }`}
+          className={`rounded-full px-4 py-2 font-semibold ${tab === "reviews"
+            ? "bg-accent-primary text-ink-inverse"
+            : "border border-ink-tertiary/25 text-ink-secondary"
+            }`}
         >
           {text("Đánh giá thửa - vụ", "Plot-season reviews")}
         </button>
         <button
           type="button"
           onClick={() => setTab("rules")}
-          className={`rounded-full px-4 py-2 font-semibold ${
-            tab === "rules"
-              ? "bg-accent-primary text-ink-inverse"
-              : "border border-ink-tertiary/25 text-ink-secondary"
-          }`}
+          className={`rounded-full px-4 py-2 font-semibold ${tab === "rules"
+            ? "bg-accent-primary text-ink-inverse"
+            : "border border-ink-tertiary/25 text-ink-secondary"
+            }`}
         >
           {text("Quy tắc sử dụng thuốc", "Use rules")}
         </button>
