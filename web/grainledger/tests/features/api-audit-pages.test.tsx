@@ -19,7 +19,12 @@ import { useAuthStore } from "@/app/store/authStore";
 import { MrlVersionsPage } from "@/features/catalogs/pages/MrlVersionsPage";
 import { CompanyResiduePoliciesPage } from "@/features/compliance/pages/CompanyResiduePoliciesPage";
 import { MasterDataPage } from "@/features/catalogs/pages/MasterDataPage";
-import { auditPage, auditProfile, auditVersion } from "../fixtures/apiAuditData";
+import {
+  auditPack,
+  auditPage,
+  auditSystemFactor,
+  auditVersion,
+} from "../fixtures/apiAuditData";
 
 vi.mock("@/api/catalogs");
 vi.mock("@/api/residue");
@@ -37,7 +42,7 @@ beforeEach(async () => {
       id: "user",
       email: "user@example.com",
       displayName: "User",
-      role: "MILL_ADMIN",
+      role: "CUSTOMER_MANAGER",
       organizationId: "company",
       organizationName: "Company",
       isActive: true,
@@ -82,11 +87,14 @@ beforeEach(async () => {
       },
     ]),
   );
-  vi.mocked(residueEndpoints.getRules).mockResolvedValue({
-    items: [auditProfile],
+  vi.mocked(residueEndpoints.getPacks).mockResolvedValue({
+    items: [auditPack],
   });
-  vi.mocked(residueEndpoints.getPolicySettings).mockResolvedValue({
+  vi.mocked(residueEndpoints.getPackAdoptions).mockResolvedValue({
     items: [],
+  });
+  vi.mocked(residueEndpoints.getSubstanceFactors).mockResolvedValue({
+    items: [auditSystemFactor],
   });
   cache = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity } },
@@ -330,75 +338,200 @@ describe("MRL catalog integration", () => {
   });
 });
 
-async function preparePolicy() {
+async function preparePackAdoption() {
   mount(<CompanyResiduePoliciesPage />);
   fireEvent.click(
-    await screen.findByRole("checkbox", { name: /RICE-FLOW-01/ }),
+    await screen.findByRole("button", { name: /Rà soát áp dụng gói RICE-FLOW-01/ }),
   );
-  for (const [label, value] of [
-    ["Hiệu lực từ", "2026-11-19T08:00"],
-    ["Người rà soát", "Company reviewer"],
-    ["Thẩm quyền rà soát", "Quality manager"],
-    ["Thời điểm rà soát", "2026-11-01T08:00"],
-  ])
+  const fields: Array<[RegExp, string]> = [
+    [/Hiệu lực từ/, "2026-11-19T08:00"],
+    [/Tài liệu \/ tham chiếu bằng chứng/, "COMPANY-QA/2026/001"],
+    [/Tuyên bố phạm vi áp dụng/, "Áp dụng cho lúa gạo ST25"],
+    [/Người rà soát/, "Company reviewer"],
+    [/Thẩm quyền rà soát/, "Quality manager"],
+    [/Thời điểm hoàn tất rà soát/, "2026-11-01T08:00"],
+  ];
+  for (const [label, value] of fields) {
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
-  fireEvent.click(screen.getByRole("checkbox", { name: /Tôi đã kiểm tra/ }));
+  }
+  fireEvent.click(screen.getByRole("checkbox", { name: /Tôi xác nhận đã rà soát/ }));
   return screen
-    .getByRole("button", { name: "Công bố các thiết lập đã rà soát" })
+    .getByRole("button", { name: /Công bố áp dụng gói v1/ })
     .closest("form")!;
 }
-describe("Company policy publishing", () => {
-  it("publishes a typed company scoped batch and retains the UUID on a retry", async () => {
-    vi.mocked(residueEndpoints.batchPolicySettings)
+
+describe("Company residue pack adoption & inline override", () => {
+  it("retains the exact adoption request ID and payload on an uncertain retry", async () => {
+    vi.mocked(residueEndpoints.adoptPack)
       .mockRejectedValueOnce(new Error("Temporary failure"))
-      .mockResolvedValueOnce({ items: [] });
-    const form = await preparePolicy();
-    fireEvent.submit(form);
+      .mockResolvedValueOnce({
+        id: "adopted-1",
+        companyId: "company",
+        packCode: "RICE-FLOW-01",
+        packVersionId: auditPack.id,
+        versionNo: 1,
+        supersedesId: null,
+        overrideFactorVersionIds: [],
+        effectiveFrom: "2026-11-19T01:00:00.000Z",
+        effectiveTo: null,
+        evidenceRef: "COMPANY-QA/2026/001",
+        applicabilityStatement: "Áp dụng cho lúa gạo ST25",
+        reviewedBy: "Company reviewer",
+        reviewAuthority: "Quality manager",
+        reviewedAt: "2026-11-01T01:00:00.000Z",
+        pack: auditPack,
+        overrides: [],
+      });
+
+    await preparePackAdoption();
+    fireEvent.click(screen.getByRole("button", { name: /Công bố áp dụng gói v1/ }));
     await screen.findByText("Temporary failure");
-    const first = vi.mocked(residueEndpoints.batchPolicySettings).mock
-      .calls[0][0];
-    expect(first.items[0]).toMatchObject({
+    const first = vi.mocked(residueEndpoints.adoptPack).mock.calls[0][0];
+    expect(first).toMatchObject({
       companyId: "company",
-      ruleCode: "RICE-FLOW-01",
-      mode: "SYSTEM_DEFAULT",
+      packCode: "RICE-FLOW-01",
+      packVersionId: "pack-1",
       versionNo: 1,
       supersedesId: null,
+      overrideFactorVersionIds: [],
+      evidenceRef: "COMPANY-QA/2026/001",
       reviewedBy: "Company reviewer",
-      evidenceRef: auditProfile.evidenceRef,
     });
-    expect(first.items[0].id).toMatch(/^[a-f0-9-]{36}$/);
-    fireEvent.submit(form);
-    await waitFor(() =>
-      expect(residueEndpoints.batchPolicySettings).toHaveBeenCalledTimes(2),
+    expect(first.id).toMatch(/^[a-f0-9-]{36}$/);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Thử lại đúng yêu cầu áp dụng gói/ }),
     );
-    expect(
-      vi.mocked(residueEndpoints.batchPolicySettings).mock.calls[1][0],
-    ).toEqual(first);
+    await waitFor(() =>
+      expect(residueEndpoints.adoptPack).toHaveBeenCalledTimes(2),
+    );
+    expect(vi.mocked(residueEndpoints.adoptPack).mock.calls[1][0]).toEqual(
+      first,
+    );
   });
-  it("detects changed scientific sources before calling the batch API", async () => {
-    const form = await preparePolicy();
-    vi.mocked(residueEndpoints.getRules).mockResolvedValue({
-      items: [{ ...auditProfile, evidenceRef: "Changed source" }],
+
+  it("publishes a company factor override first and retries pinning without re-publishing the factor", async () => {
+    const createdOverride = {
+      ...auditSystemFactor,
+      id: "ov-factor-1",
+      companyId: "company",
+      versionNo: 1,
+      evidenceRef: "OV-DOC/1",
+      applicabilityStatement: "Override app",
+      reviewedBy: "QA Lead",
+      reviewAuthority: "QC",
+      reviewedAt: "2026-11-01T01:00:00.000Z",
+    };
+    vi.mocked(residueEndpoints.createSubstanceFactor).mockResolvedValue(
+      createdOverride,
+    );
+    vi.mocked(residueEndpoints.adoptPack)
+      .mockRejectedValueOnce(new Error("Adoption network error"))
+      .mockResolvedValueOnce({
+        id: "adopted-ov",
+        companyId: "company",
+        packCode: "RICE-FLOW-01",
+        packVersionId: auditPack.id,
+        versionNo: 1,
+        supersedesId: null,
+        overrideFactorVersionIds: ["ov-factor-1"],
+        effectiveFrom: "2026-11-19T01:00:00.000Z",
+        effectiveTo: null,
+        evidenceRef: "COMPANY-QA/2026/001",
+        applicabilityStatement: "Áp dụng cho lúa gạo ST25",
+        reviewedBy: "Company reviewer",
+        reviewAuthority: "Quality manager",
+        reviewedAt: "2026-11-01T01:00:00.000Z",
+        pack: auditPack,
+        overrides: [createdOverride],
+      });
+
+    mount(<CompanyResiduePoliciesPage />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Rà soát áp dụng gói RICE-FLOW-01/ }),
+    );
+    // Open inline override modal from substance factor cell
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Chỉnh sửa ghi đè doanh nghiệp cho hoạt chất Actual substance/i,
+      }),
+    );
+    const modal = await screen.findByRole("dialog");
+    fireEvent.change(
+      within(modal).getByLabelText(/Tài liệu \/ tham chiếu bằng chứng/),
+      { target: { value: "OV-DOC/1" } },
+    );
+    fireEvent.change(
+      within(modal).getByLabelText(/Tuyên bố phạm vi áp dụng/),
+      { target: { value: "Override app" } },
+    );
+    fireEvent.change(within(modal).getByLabelText(/Người rà soát/), {
+      target: { value: "QA Lead" },
     });
-    fireEvent.submit(form);
+    fireEvent.change(within(modal).getByLabelText(/Thẩm quyền rà soát/), {
+      target: { value: "QC" },
+    });
+    fireEvent.change(
+      within(modal).getByLabelText(/Thời điểm hoàn tất rà soát/),
+      { target: { value: "2026-11-01T08:00" } },
+    );
+    fireEvent.click(
+      within(modal).getByRole("checkbox", { name: /cơ sở nồng độ mẫu nguyên trạng/i }),
+    );
+    fireEvent.click(
+      within(modal).getByRole("button", { name: /Công bố hệ số ghi đè/ }),
+    );
+
+    await waitFor(() =>
+      expect(residueEndpoints.createSubstanceFactor).toHaveBeenCalledTimes(1),
+    );
+    expect(await screen.findByText(/Bước 1 hoàn tất/)).toBeTruthy();
+
+    // Now complete formal adoption review and publish (fails once, retries without re-publishing factor)
+    for (const [label, value] of [
+      [/Hiệu lực từ/, "2026-11-19T08:00"],
+      [/Tài liệu \/ tham chiếu bằng chứng/, "COMPANY-QA/2026/001"],
+      [/Tuyên bố phạm vi áp dụng/, "Áp dụng cho lúa gạo ST25"],
+      [/Người rà soát/, "Company reviewer"],
+      [/Thẩm quyền rà soát/, "Quality manager"],
+      [/Thời điểm hoàn tất rà soát/, "2026-11-01T08:00"],
+    ] as Array<[RegExp, string]>) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    }
+    fireEvent.click(screen.getByRole("checkbox", { name: /Tôi xác nhận đã rà soát/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Công bố áp dụng gói v1/ }));
+    await screen.findByText("Adoption network error");
+    fireEvent.click(
+      screen.getByRole("button", { name: /Thử lại đúng yêu cầu áp dụng gói/ }),
+    );
+    await waitFor(() =>
+      expect(residueEndpoints.adoptPack).toHaveBeenCalledTimes(2),
+    );
+    expect(residueEndpoints.createSubstanceFactor).toHaveBeenCalledTimes(1);
+    expect(
+      vi.mocked(residueEndpoints.adoptPack).mock.calls[1][0]
+        .overrideFactorVersionIds,
+    ).toEqual(["ov-factor-1"]);
+  });
+
+  it("detects changed source packs before calling adoptPack", async () => {
+    await preparePackAdoption();
+    vi.mocked(residueEndpoints.getPacks).mockResolvedValue({
+      items: [{ ...auditPack, evidenceRef: "Changed evidence" }],
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Công bố áp dụng gói v1/ }));
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("đã thay đổi");
-    expect(residueEndpoints.batchPolicySettings).not.toHaveBeenCalled();
-    expect(
-      (
-        screen.getByRole("button", {
-          name: "Công bố các thiết lập đã rà soát",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
+    expect(residueEndpoints.adoptPack).not.toHaveBeenCalled();
   });
+
   it("does not request company data when access is denied", async () => {
     useAuthStore.setState({
       user: { ...useAuthStore.getState().user!, permissions: [] },
     });
     mount(<CompanyResiduePoliciesPage />);
     expect(screen.getByRole("alert")).toBeDefined();
-    expect(residueEndpoints.getRules).not.toHaveBeenCalled();
-    expect(residueEndpoints.getPolicySettings).not.toHaveBeenCalled();
+    expect(residueEndpoints.getPacks).not.toHaveBeenCalled();
+    expect(residueEndpoints.getPackAdoptions).not.toHaveBeenCalled();
   });
 });

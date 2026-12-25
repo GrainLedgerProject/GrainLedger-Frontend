@@ -26,7 +26,12 @@ import { Decimal } from "@/shared/utils/decimalMass";
 import { useExportCommand } from "../hooks/useExportCommand";
 import { useExportWorkspaceData } from "../hooks/useExportWorkspaceData";
 import { ContainerCommandFeedback } from "./ContainerCommandFeedback";
-import { ExportOrderHistory, ExportOrderMaintenance, type OrderMaintenance } from "./ExportOrderMaintenance";
+import {
+  ExportOrderHistory,
+  ExportOrderMaintenance,
+  ExportOrderSpecificationHistory,
+  type OrderMaintenance,
+} from "./ExportOrderMaintenance";
 import {
   allocationPercent,
   containerStatus,
@@ -93,7 +98,7 @@ export function ExportOrdersWorkspace({
                 {text("Đơn hàng đang quản lý", "Managed orders")}
               </p>
               <p className="mt-1 font-mono text-2xl font-bold">
-                {orders.length}
+                {data.orders.totalCount}
               </p>
             </div>
           </div>
@@ -105,7 +110,12 @@ export function ExportOrdersWorkspace({
             />
             <div>
               <p className="text-xs text-ink-secondary">
-                {text("Tổng khối lượng hợp đồng", "Total contract mass")}
+                {data.orders.totalCount > orders.length
+                  ? text(
+                      "Tổng khối lượng hợp đồng (trang)",
+                      "Contract mass (page)",
+                    )
+                  : text("Tổng khối lượng hợp đồng", "Total contract mass")}
               </p>
               <p className="mt-1 break-words font-mono text-xl font-semibold">
                 <span>
@@ -236,6 +246,15 @@ export function ExportOrdersWorkspace({
                   <option value="desc">{text("Giảm dần", "Descending")}</option>
                 </select>
               </div>
+              {data.hasActiveOrderFilters && (
+                <button
+                  type="button"
+                  onClick={() => data.resetOrderFilters()}
+                  className="inline-flex min-h-9 items-center justify-center rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-1.5 text-xs font-semibold text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-primary dark:bg-surface-raised"
+                >
+                  {text("Xóa bộ lọc", "Clear filters")}
+                </button>
+              )}
               <p className="ml-auto text-xs text-ink-secondary">
                 {rows.length} / {data.orders.totalCount || orders.length} {text("đơn hàng", "orders")}
               </p>
@@ -311,6 +330,17 @@ export function ExportOrdersWorkspace({
                 "Thử một mã đơn hàng khác.",
                 "Try a different order code.",
               )}
+              action={
+                data.hasActiveOrderFilters ? (
+                  <button
+                    type="button"
+                    onClick={() => data.resetOrderFilters()}
+                    className="inline-flex min-h-10 items-center justify-center rounded-full border border-ink-tertiary/25 bg-surface-base px-4 py-2 text-xs font-semibold text-ink-secondary transition-colors hover:bg-surface-raised hover:text-ink-primary dark:bg-surface-raised"
+                  >
+                    {text("Xóa bộ lọc", "Clear filters")}
+                  </button>
+                ) : undefined
+              }
             />
           )}
         </ExportSection>
@@ -587,6 +617,9 @@ function OrderAllocation({
                   )}
                 </p>
               )}
+              <div className="mt-3">
+                <ExportOrderSpecificationHistory orderId={order.id} />
+              </div>
             </div>
             {canWrite &&
               order.canEdit &&
@@ -806,14 +839,14 @@ function OrderAllocation({
               onClose={() => {
                 setMaintenance(null);
                 void data.refresh();
-                void cache.invalidateQueries({ queryKey: ["export-order-history", order.id] });
+                void cache.invalidateQueries({ queryKey: ["export-order-history"] });
               }}
               onSaved={async () => {
                 setMaintenance(null);
                 setMaintenanceSaved(true);
                 await Promise.all([
                   data.refresh(),
-                  cache.invalidateQueries({ queryKey: ["export-order-history", order.id] }),
+                  cache.invalidateQueries({ queryKey: ["export-order-history"] }),
                   cache.invalidateQueries({ queryKey: ["export-target-edit"] }),
                 ]);
               }}

@@ -7,7 +7,9 @@ import {
   type ContainerReadiness,
 } from "@/api/containerExecution";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+import { isUuidLike } from "@/shared/utils/workflowRoleLabels";
 import { useContainerCommand } from "../hooks/useContainerCommand";
+import { massLabel } from "../model/exportPresentation";
 import { ContainerCommandFeedback } from "./ContainerCommandFeedback";
 import {
   ArrowsClockwise,
@@ -40,6 +42,7 @@ export function ContainerLoadingForm({
   saved: () => Promise<void>;
 }) {
   const text = useWorkflowText();
+  const locale = text("vi", "en");
   const uid = useId();
   const form = useRef<HTMLFormElement>(null);
   const errorSummary = useRef<HTMLParagraphElement>(null);
@@ -278,12 +281,16 @@ export function ContainerLoadingForm({
                       <span className="text-ink-secondary">
                         {text("Bảo lưu còn lại", "Remaining reservation")}:{" "}
                         <strong className="font-mono text-accent-primary">
-                          {a.remainingKg} kg
+                          {massLabel(a.remainingKg, locale)} kg
                         </strong>
                       </span>
                     </p>
                     <p className="break-all text-xs text-ink-secondary font-mono">
-                      {text("Vị trí", "Position")}: {a.locationId}
+                      {text("Vị trí", "Position")}:{" "}
+                      {a.locationName ??
+                        (isUuidLike(a.locationId)
+                          ? text("Vị trí bảo lưu", "Reserved position")
+                          : a.locationId)}
                     </p>
                   </div>
 
@@ -309,7 +316,10 @@ export function ContainerLoadingForm({
                         }}
                         className="text-[11px] font-semibold text-accent-primary hover:underline transition-colors disabled:opacity-40"
                       >
-                        {text("Điền tối đa (" + a.remainingKg + " kg)", "Fill max (" + a.remainingKg + " kg)")}
+                        {text(
+                          "Điền tối đa (" + massLabel(a.remainingKg, locale) + " kg)",
+                          "Fill max (" + massLabel(a.remainingKg, locale) + " kg)",
+                        )}
                       </button>
                     </div>
                     <label htmlFor={`${uid}-mass-${i}`} className={labelClass}>
@@ -346,7 +356,7 @@ export function ContainerLoadingForm({
                   {text("Tổng thực xếp lần này:", "This load total:")}
                 </span>
                 <span className="font-mono text-base font-bold text-ink-primary">
-                  {enteredTotal.toString()} kg
+                  {massLabel(enteredTotal.toFixed(), locale)} kg
                 </span>
               </div>
               <div>
@@ -360,7 +370,7 @@ export function ContainerLoadingForm({
                       : "text-accent-primary"
                   }`}
                 >
-                  {remainingAfterEntered.toString()} kg
+                  {massLabel(remainingAfterEntered.toFixed(), locale)} kg
                 </span>
               </div>
             </div>

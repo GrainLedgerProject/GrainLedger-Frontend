@@ -298,7 +298,7 @@ describe("WF04 Spray History, Safety Summary, and Page Integration", () => {
     const noPermMount = mount(
       <TraceSprayHistoryPanel plotSeasonId="ps-1" plotLabel="P-1" />,
     );
-    expect(screen.getByText(/không có quyền đọc khai báo phun thuốc/)).toBeTruthy();
+    expect(screen.getByText(/Không có quyền xem khai báo phun thuốc/i)).toBeTruthy();
     noPermMount.unmount();
 
     // 3. Valid empty response exact copy
@@ -309,7 +309,7 @@ describe("WF04 Spray History, Safety Summary, and Page Integration", () => {
     const emptyMount = mount(<TraceSprayHistoryPanel plotSeasonId="ps-empty" />);
     expect(
       await screen.findByText(
-        "Chưa có khai báo phun thuốc (không đồng nghĩa không sử dụng thuốc)",
+        "Chưa có khai báo phun thuốc, không đồng nghĩa với không sử dụng thuốc",
       ),
     ).toBeTruthy();
     expect(getList).toHaveBeenCalledWith({
@@ -403,7 +403,7 @@ describe("WF04 Spray History, Safety Summary, and Page Integration", () => {
     );
     mount(<TraceSprayHistoryPanel plotSeasonId="ps-403" />);
     expect(
-      await screen.findByText(/không có quyền đọc khai báo phun thuốc/),
+      await screen.findByText(/Không có quyền xem khai báo phun thuốc/i),
     ).toBeTruthy();
   });
 

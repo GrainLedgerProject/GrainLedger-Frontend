@@ -7,8 +7,11 @@ import { MagnifyingGlass, WarningCircle, Sliders } from "@phosphor-icons/react";
 import {
   exportEndpoints,
   type CandidatePage,
+  type CandidateResiduePreviewResponse,
   type StockCandidate,
 } from "@/api/exports";
+import { catalogsEndpoints } from "@/api/catalogs";
+import { collectPages } from "@/api/query";
 import type { BlendPlanAdjustmentItem, BlendPreview } from "@/api/planning";
 import { sourceLotPath } from "@/features/field/paths";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
@@ -43,6 +46,7 @@ export function BlendCandidateList({
 }) {
   const text = useWorkflowText();
   const user = useAuthStore((s) => s.user);
+  const userKey = user?.id ?? "anon";
   const [filterText, setFilterText] = useState("");
   const [statusFilter, setStatusFilter] = useState<
     "ALL" | "ELIGIBLE" | "EXCLUDED"
@@ -51,6 +55,7 @@ export function BlendCandidateList({
   const trace = useQuery({
     queryKey: [
       "blend-candidate-lineage",
+      userKey,
       containerId,
       facilityId,
       candidate?.lotId,
@@ -342,24 +347,31 @@ export function BlendCandidateList({
                 </strong>
               </p>
               <ul className="list-disc space-y-1 ps-5">
-                {trace.data.composition.map((row) => (
-                  <li key={row.ledgerSourceLotId} className="font-mono">
-                    {row.captureSourceLotId &&
-                    user?.permissions.some((p) =>
-                      ["purchases.write", "lots.read.tenant"].includes(p),
-                    ) ? (
-                      <Link
-                        className="text-accent-primary underline"
-                        to={sourceLotPath(row.captureSourceLotId)}
-                      >
-                        {row.ledgerSourceLotId}
-                      </Link>
-                    ) : (
-                      row.ledgerSourceLotId
-                    )}{" "}
-                    · {row.lotAttributedKg} kg
-                  </li>
-                ))}
+                {trace.data.composition.map((row) => {
+                  const node = trace.data?.lineage.nodes.find(
+                    (n) => n.lotId === row.ledgerSourceLotId,
+                  );
+                  const lotLabel =
+                    node?.lotCode ?? node?.code ?? row.ledgerSourceLotId;
+                  return (
+                    <li key={row.ledgerSourceLotId} className="font-mono">
+                      {row.captureSourceLotId &&
+                      user?.permissions.some((p) =>
+                        ["purchases.write", "lots.read.tenant"].includes(p),
+                      ) ? (
+                        <Link
+                          className="text-accent-primary underline"
+                          to={sourceLotPath(row.captureSourceLotId)}
+                        >
+                          {lotLabel}
+                        </Link>
+                      ) : (
+                        lotLabel
+                      )}{" "}
+                      · {row.lotAttributedKg} kg
+                    </li>
+                  );
+                })}
               </ul>
               {trace.data.lineage.reasons.length > 0 && (
                 <p className="text-ink-secondary">
@@ -398,9 +410,176 @@ export function BlendCandidateList({
               )}
             </div>
           )}
+          {user?.permissions.includes("residue.evaluate") &&
+            candidate.inventoryEligible &&
+            candidate.lineageComplete && (
+              <CandidateResiduePreviewBox
+                key={`${candidate.lotId}:${candidate.locationId}:${candidate.candidateRevision}`}
+                containerId={containerId}
+                facilityId={facilityId}
+                candidate={candidate}
+              />
+            )}
         </section>
       )}
     </section>
+  );
+}
+
+function CandidateResiduePreviewBox({
+  containerId,
+  facilityId,
+  candidate,
+}: {
+  containerId: string;
+  facilityId: string;
+  candidate: StockCandidate;
+}) {
+  const text = useWorkflowText();
+  const [open, setOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[] | null>(null);
+  const [result, setResult] = useState<CandidateResiduePreviewResponse | null>(
+    null,
+  );
+  const [error, setError] = useState<unknown>(null);
+  const [loading, setLoading] = useState(false);
+
+  const substances = useQuery({
+    queryKey: ["catalog-active-substances"],
+    queryFn: () => collectPages(catalogsEndpoints.getActiveSubstances),
+    enabled: open,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+
+  const activeIds = useMemo(() => {
+    if (selectedIds !== null) return selectedIds;
+    return (substances.data ?? []).slice(0, 10).map((s) => s.id);
+  }, [selectedIds, substances.data]);
+
+  const toggleSubstance = (id: string) => {
+    const current = new Set(activeIds);
+    if (current.has(id)) current.delete(id);
+    else current.add(id);
+    setSelectedIds([...current]);
+  };
+
+  const runPreview = async () => {
+    if (!activeIds.length) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await exportEndpoints.getCandidateResiduePreview(
+        containerId,
+        candidate.lotId,
+        {
+          facilityId,
+          locationId: candidate.locationId,
+          candidateRevision: candidate.candidateRevision,
+          substanceIds: activeIds.join(","),
+        },
+      );
+      setResult(response);
+    } catch (cause) {
+      setError(cause);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <details
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+      className="space-y-3 rounded-xl border border-ink-tertiary/20 bg-surface-base p-3 text-xs dark:bg-surface-raised"
+    >
+      <summary className="cursor-pointer font-semibold text-ink-primary">
+        {text(
+          "Xem nhanh khoảng dư lượng lô (F12)",
+          "Quick lot residue preview (F12)",
+        )}
+      </summary>
+      {open && (
+        <div className="space-y-3 border-t border-ink-tertiary/15 pt-3">
+          <p className="text-[11px] text-ink-secondary">
+            {text(
+              "Chỉ đọc khoảng dư lượng F12 để tham khảo trước khi chạy đánh giá phương án (NOT_ASSESSED).",
+              "Read-only F12 residue interval for reference prior to plan assessment (NOT_ASSESSED).",
+            )}
+          </p>
+          <Feedback error={substances.error ?? error} pending={substances.isPending || loading} />
+          {substances.data && substances.data.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {substances.data.slice(0, 30).map((sub) => (
+                <label
+                  key={sub.id}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-ink-tertiary/20 px-2 py-1 text-[11px]"
+                >
+                  <input
+                    type="checkbox"
+                    checked={activeIds.includes(sub.id)}
+                    onChange={() => toggleSubstance(sub.id)}
+                  />
+                  <span>{sub.name}</span>
+                </label>
+              ))}
+            </div>
+          )}
+          <button
+            type="button"
+            disabled={loading || !activeIds.length}
+            onClick={() => void runPreview()}
+            className="rounded-lg border border-accent-primary/40 bg-accent-primary/10 px-3 py-1.5 font-semibold text-accent-primary hover:bg-accent-primary/15 disabled:opacity-50"
+          >
+            {loading
+              ? text("Đang kiểm tra...", "Checking...")
+              : text("Kiểm tra dư lượng lô", "Check lot residue")}
+          </button>
+          {result && (
+            <div className="space-y-2">
+              <p className="text-[11px] text-ink-secondary">
+                {text("Trạng thái đánh giá", "Assessment status")}:{" "}
+                <strong className="font-semibold text-ink-primary">
+                  {assessmentStatusLabel(result.assessmentStatus, text)}
+                </strong>
+              </p>
+              {result.residue?.results?.length ? (
+                <ul className="space-y-1">
+                  {result.residue.results.map((item, idx) => {
+                    const sub = substances.data?.find(
+                      (s) => s.id === item.substanceId,
+                    );
+                    return (
+                      <li
+                        key={`${item.substanceId}-${idx}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-tertiary/15 px-2.5 py-1.5"
+                      >
+                        <span className="font-medium text-ink-primary">
+                          {sub?.name ?? item.substanceId}
+                        </span>
+                        <span className="font-mono text-[11px] text-ink-secondary">
+                          {item.lower ?? "—"} … {item.upper ?? "—"}{" "}
+                          {item.unit ?? ""} ·{" "}
+                          {assessmentStatusLabel(item.status, text)}
+                          {item.profileCode ? ` · ${item.profileCode}` : ""}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className="text-[11px] text-ink-secondary">
+                  {text(
+                    "Không có kết quả dư lượng trả về.",
+                    "No residue results returned.",
+                  )}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </details>
   );
 }
 

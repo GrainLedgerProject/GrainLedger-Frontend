@@ -31,7 +31,9 @@ import {
 import { collectPages } from "@/api/query";
 import {
   residueEndpoints,
+  type ResiduePackAdoptionDetail,
   type ResidueReportSelection,
+  type ResidueReportSelectionRecord,
   type ResidueSourceGroupVersion,
 } from "@/api/residue";
 import { useAuthStore } from "@/app/store/authStore";
@@ -41,7 +43,7 @@ import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { compliancePaths, labResultPath } from "../paths";
 
-type Publication = ResidueReportSelection | ResidueSourceGroupVersion;
+type Publication = ResidueReportSelectionRecord | ResidueSourceGroupVersion;
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
 export function ResidueEvidencePage() {
@@ -76,10 +78,10 @@ export function ResidueEvidencePage() {
     const title =
       "code" in record
         ? `${record.code} v${record.versionNo}`
-        : record.profileCode;
+        : record.packCode ?? record.profileCode ?? record.id;
     const summary =
       "code" in record
-        ? `${record.lower} ${record.upper} ${record.unit}`
+        ? `${record.packCode} ${record.lower} ${record.upper} ${record.unit}`
         : `${record.residueDefinition} ${record.selectedResultId}`;
     return `${title} ${summary} ${record.reviewedBy} ${record.reviewAuthority} ${record.evidenceRef}`
       .toLowerCase()
@@ -341,7 +343,9 @@ export function ResidueEvidencePage() {
                           <span className="font-display text-sm font-bold text-ink-primary">
                             {"code" in record
                               ? `${record.code} · v${record.versionNo}`
-                              : record.profileCode}
+                              : record.packCode
+                                ? `${record.packCode} · Schema 3`
+                                : record.profileCode ?? record.id.slice(0, 8)}
                           </span>
                           <StatusBadge
                             status="COMPLIANT"
@@ -352,8 +356,8 @@ export function ResidueEvidencePage() {
 
                         <p className="rounded-lg border border-ink-tertiary/15 bg-surface-base px-3 py-2 font-mono text-xs font-semibold text-ink-primary dark:bg-surface-raised">
                           {"code" in record
-                            ? `${record.lower} – ${record.upper} ${record.unit} · ${record.sourceIds.length}`
-                            : `${record.residueDefinition} · ${record.selectedResultId}`}
+                            ? `${record.lower} – ${record.upper} ${record.unit} · ${record.sourceIds.length} nguồn · Pack: ${record.packCode}`
+                            : `${record.residueDefinition} · ${record.selectedResult?.originalResultText ?? record.selectedResultId}`}
                         </p>
 
                         <p className="text-xs text-ink-secondary">
@@ -481,6 +485,9 @@ function PublicationEditor({
   const [reportId, setReport] = useState(initialReport);
   const [resultId, setResult] = useState("");
   const [sourceIdsText, setSourceIdsText] = useState("");
+  const [selectedPackCode, setSelectedPackCode] = useState("");
+  const [selectedSubstanceId, setSelectedSubstanceId] = useState("");
+  const [residueDefinition, setResidueDefinition] = useState("");
   const [pickerReceiptId, setPickerReceiptId] = useState("");
   const [validation, setValidation] = useState("");
   const [saved, setSaved] = useState(false);
@@ -532,8 +539,88 @@ function PublicationEditor({
     queryFn: () => collectPages(catalogsEndpoints.getActiveSubstances),
     enabled: mode === "group",
   });
+  const adoptions = useQuery({
+    queryKey: [...scope, "pack-adoptions"],
+    queryFn: async () => {
+      try {
+        const res = await residueEndpoints.getPackAdoptions();
+        return res.items.filter((a) => a.companyId === companyId);
+      } catch {
+        return [] as ResiduePackAdoptionDetail[];
+      }
+    },
+    retry: false,
+  });
+  const adoptedPackOptions = (() => {
+    const map = new Map<string, ResiduePackAdoptionDetail>();
+    for (const adoption of adoptions.data ?? []) {
+      const existingAdoption = map.get(adoption.packCode);
+      if (!existingAdoption || adoption.versionNo > existingAdoption.versionNo) {
+        map.set(adoption.packCode, adoption);
+      }
+    }
+    return [...map.values()].sort((a, b) =>
+      a.packCode.localeCompare(b.packCode),
+    );
+  })();
   const rows = confirmedRows(report.data);
   const selected = rows.find((row) => row.id === resultId);
+  const effectiveSubstanceId =
+    mode === "group" ? selectedSubstanceId : (selected?.substanceId ?? "");
+  const chosenAdoption =
+    adoptedPackOptions.find((a) => a.packCode === selectedPackCode) ?? null;
+  const resolvePackResidueDefinition = (
+    adoption: ResiduePackAdoptionDetail | null,
+    substanceId: string,
+  ) => {
+    if (!adoption || !substanceId) return "";
+    const override = adoption.overrides.find(
+      (f) => f.substanceId === substanceId,
+    );
+    if (override) return override.residueDefinition;
+    const system = adoption.pack?.factors.find(
+      (f) => f.substanceId === substanceId,
+    );
+    return system?.residueDefinition ?? "";
+  };
+  const suggestedDefinition = resolvePackResidueDefinition(
+    chosenAdoption,
+    effectiveSubstanceId,
+  );
+  const selectedPackEligibilityIssues = (() => {
+    if (!selectedPackCode) return [] as string[];
+    if (!chosenAdoption) {
+      return [
+        text(
+          "Chưa tìm thấy bản áp dụng gói chính sách này cho doanh nghiệp.",
+          "No active adoption found for this pack code.",
+        ),
+      ];
+    }
+    const issues: string[] = [];
+    if (effectiveSubstanceId && !suggestedDefinition) {
+      issues.push(
+        text(
+          "Gói chính sách này chưa chứa hệ số cho hoạt chất đã chọn.",
+          "This adopted pack does not include a factor for the selected substance.",
+        ),
+      );
+    }
+    if (mode === "selection" && selected?.method && chosenAdoption.pack) {
+      const matchingMethod = chosenAdoption.pack.methodPolicies.some(
+        (mp) => mp.methodCode === selected.method,
+      );
+      if (!matchingMethod) {
+        issues.push(
+          text(
+            `Gói "${chosenAdoption.packCode}" chưa ghim chính sách cho phương pháp phân tích "${selected.method}".`,
+            `Pack "${chosenAdoption.packCode}" does not pin a method policy for "${selected.method}".`,
+          ),
+        );
+      }
+    }
+    return issues;
+  })();
   const candidates = useQuery({
     queryKey: [...scope, "candidates", selected?.sourceId],
     enabled: mode === "selection" && Boolean(selected?.sourceId),
@@ -604,13 +691,14 @@ function PublicationEditor({
       value(keyName)
         .split(/[\s,]+/)
         .filter(Boolean);
+    const packCode = value("packCode") || selectedPackCode;
     const common = {
       id,
       companyId,
-      schemaVersion: 2,
+      schemaVersion: 3 as const,
       asReceivedConfirmed: form.has("asReceived"),
-      profileCode: value("profileCode"),
-      residueDefinition: value("residueDefinition"),
+      packCode,
+      residueDefinition: value("residueDefinition") || residueDefinition.trim(),
       effectiveFrom: new Date(value("effectiveFrom")).toISOString(),
       effectiveTo: value("effectiveTo")
         ? new Date(value("effectiveTo")).toISOString()
@@ -625,6 +713,7 @@ function PublicationEditor({
     const sourceIds = ids("sourceIds");
     const supportingResultIds = ids("supportingResultIds");
     if (
+      !packCode ||
       (common.effectiveTo && common.effectiveTo <= common.effectiveFrom) ||
       [...sourceIds, ...supportingResultIds].some((val) => !uuid.test(val))
     ) {
@@ -646,7 +735,10 @@ function PublicationEditor({
           upper: value("upper"),
           unit: "mg/kg",
           decimalPlaces: Number(value("decimalPlaces")),
-          precedence: value("precedence"),
+          precedence: value("precedence") as
+            | "DIRECT_FIRST"
+            | "GROUP_FIRST"
+            | "UNTESTED_ONLY",
         },
       });
     }
@@ -809,7 +901,18 @@ function PublicationEditor({
               />
               <label htmlFor={`${uid}-substance`}>
                 <span>{t("workflows.residue.substanceId")}</span>
-                <select name="substanceId" id={`${uid}-substance`} required>
+                <select
+                  name="substanceId"
+                  id={`${uid}-substance`}
+                  value={selectedSubstanceId}
+                  onChange={(e) => {
+                    const nextSub = e.target.value;
+                    setSelectedSubstanceId(nextSub);
+                    const def = resolvePackResidueDefinition(chosenAdoption, nextSub);
+                    if (def) setResidueDefinition(def);
+                  }}
+                  required
+                >
                   <option value="">{t("workflows.choose")}</option>
                   {substances.data?.map((item) => (
                     <option key={item.id} value={item.id}>
@@ -1027,8 +1130,96 @@ function PublicationEditor({
               )}
             </>
           )}
-          <EvidenceInput uid={uid} name="profileCode" required />
-          <EvidenceInput uid={uid} name="residueDefinition" required />
+          <div className="space-y-1.5">
+            <label htmlFor={`${uid}-packCode`}>
+              <span>
+                {text(
+                  "Mã gói chính sách đã áp dụng (Schema 3)",
+                  "Adopted policy pack code (Schema 3)",
+                )}{" "}
+                <span className="text-accent-danger">*</span>
+              </span>
+              {adoptedPackOptions.length > 0 ? (
+                <select
+                  id={`${uid}-packCode`}
+                  name="packCode"
+                  required
+                  value={selectedPackCode}
+                  onChange={(e) => {
+                    const nextCode = e.target.value;
+                    setSelectedPackCode(nextCode);
+                    const nextAdoption =
+                      adoptedPackOptions.find((a) => a.packCode === nextCode) ??
+                      null;
+                    const def = resolvePackResidueDefinition(
+                      nextAdoption,
+                      effectiveSubstanceId,
+                    );
+                    if (def) setResidueDefinition(def);
+                  }}
+                >
+                  <option value="">{t("workflows.choose")}</option>
+                  {adoptedPackOptions.map((adoption) => (
+                    <option key={adoption.id} value={adoption.packCode}>
+                      {adoption.packCode} (adoption v{adoption.versionNo} · pack v
+                      {adoption.pack?.versionNo ?? "?"})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  id={`${uid}-packCode`}
+                  name="packCode"
+                  required
+                  value={selectedPackCode}
+                  onChange={(e) => setSelectedPackCode(e.target.value)}
+                  placeholder="RICE-EU-2026"
+                  className="font-mono"
+                />
+              )}
+            </label>
+            <p className="text-[11px] text-ink-tertiary">
+              {text(
+                "Gói chính sách phải hợp lệ theo mặt hàng và thời điểm tiếp nhận của từng lô nguồn. Máy chủ tự suy diễn profileCode (PACK:{packCode}:{substanceId}) và các liên kết gói (packBindings).",
+                "The adopted pack must be eligible for each source's commodity and receipt time. The server derives profileCode (PACK:{packCode}:{substanceId}) and packBindings automatically.",
+              )}
+            </p>
+            {selectedPackEligibilityIssues.length > 0 && (
+              <ul
+                role="status"
+                className="list-disc rounded-lg border border-amber-400/40 bg-amber-50/70 px-3 py-2 ps-6 text-[11px] text-ink-primary dark:bg-amber-950/30"
+              >
+                {selectedPackEligibilityIssues.map((issue) => (
+                  <li key={issue}>{issue}</li>
+                ))}
+              </ul>
+            )}
+            {adoptedPackOptions.length === 0 && !adoptions.isPending && (
+              <p className="text-[11px] text-ink-secondary">
+                {text("Chưa có gói chính sách nào được doanh nghiệp áp dụng.", "No policy packs adopted by this company yet.")}{" "}
+                <Link
+                  to={compliancePaths.companyPolicies}
+                  className="font-semibold text-accent-primary underline"
+                >
+                  {text("Đi tới trang áp dụng gói chính sách", "Go to company pack adoptions")}
+                </Link>
+              </p>
+            )}
+          </div>
+          <label htmlFor={`${uid}-residueDefinition`}>
+            <span>
+              {t("workflows.residue.residueDefinition")}{" "}
+              <span className="text-accent-danger">*</span>
+            </span>
+            <input
+              id={`${uid}-residueDefinition`}
+              name="residueDefinition"
+              required
+              value={residueDefinition}
+              onChange={(e) => setResidueDefinition(e.target.value)}
+              placeholder={suggestedDefinition || undefined}
+            />
+          </label>
           <EvidenceInput
             uid={uid}
             name="effectiveFrom"
@@ -1048,7 +1239,7 @@ function PublicationEditor({
                 <option key={item.id} value={item.id}>
                   {"code" in item
                     ? `${item.code} · v${item.versionNo}`
-                    : `${item.profileCode} · ${item.selectedResultId}`}
+                    : `${item.packCode ?? item.profileCode ?? item.id.slice(0, 8)} · ${item.selectedResultId}`}
                 </option>
               ))}
             </select>

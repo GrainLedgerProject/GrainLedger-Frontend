@@ -23,7 +23,12 @@ import {
   Truck,
 } from "@phosphor-icons/react";
 
-const newLimit = (): ExportLimitInput => ({
+interface DraftLimitRow extends ExportLimitInput {
+  key: string;
+}
+
+const newLimit = (): DraftLimitRow => ({
+  key: crypto.randomUUID(),
   attributeId: "",
   minValue: null,
   maxValue: null,
@@ -198,6 +203,60 @@ export function ExportOrderForm({
       );
     }
     if (!event.currentTarget.reportValidity()) return;
+
+    const seenAttributes = new Set<string>();
+    for (let i = 0; i < limits.length; i++) {
+      const row = limits[i];
+      const attrField = event.currentTarget.elements.namedItem(
+        `limitAttribute-${i}`,
+      ) as HTMLSelectElement | null;
+      const minField = event.currentTarget.elements.namedItem(
+        `limitMin-${i}`,
+      ) as HTMLInputElement | null;
+      const maxField = event.currentTarget.elements.namedItem(
+        `limitMax-${i}`,
+      ) as HTMLInputElement | null;
+      if (row.attributeId) {
+        if (seenAttributes.has(row.attributeId)) {
+          attrField?.setCustomValidity(
+            text(
+              "Không được chọn trùng chỉ tiêu chất lượng.",
+              "Duplicate quality attributes are not allowed.",
+            ),
+          );
+          event.currentTarget.reportValidity();
+          return;
+        }
+        seenAttributes.add(row.attributeId);
+      }
+      const minRaw = row.minValue?.trim() ?? "";
+      const maxRaw = row.maxValue?.trim() ?? "";
+      const numericPattern = /^-?\d+(\.\d+)?$/;
+      if (minRaw && !numericPattern.test(minRaw)) {
+        minField?.setCustomValidity(
+          text("Giá trị số không hợp lệ.", "Invalid numeric value."),
+        );
+        event.currentTarget.reportValidity();
+        return;
+      }
+      if (maxRaw && !numericPattern.test(maxRaw)) {
+        maxField?.setCustomValidity(
+          text("Giá trị số không hợp lệ.", "Invalid numeric value."),
+        );
+        event.currentTarget.reportValidity();
+        return;
+      }
+      if (minRaw && maxRaw && new Decimal(minRaw).gt(new Decimal(maxRaw))) {
+        maxField?.setCustomValidity(
+          text(
+            "Giới hạn trên phải lớn hơn hoặc bằng giới hạn dưới.",
+            "Maximum must be greater than or equal to minimum.",
+          ),
+        );
+        event.currentTarget.reportValidity();
+        return;
+      }
+    }
 
     create.submit({
       marketId: value("market"),
@@ -648,9 +707,16 @@ export function ExportOrderForm({
               </div>
 
               <div className="space-y-3">
-                {limits.map((row, i) => (
+                {limits.map((row, i) => {
+                  const chosenElsewhere = new Set(
+                    limits
+                      .filter((_, n) => n !== i)
+                      .map((item) => item.attributeId)
+                      .filter(Boolean),
+                  );
+                  return (
                   <fieldset
-                    key={i}
+                    key={row.key}
                     className="rounded-xl border border-ink-tertiary/20 bg-surface-raised/40 p-4 space-y-3 dark:bg-surface-overlay/20"
                   >
                     <legend className="sr-only">
@@ -683,6 +749,7 @@ export function ExportOrderForm({
                         <label className={wrappedLabelClass}>
                           <span>{text("Thuộc tính", "Attribute")}</span>
                           <select
+                            name={`limitAttribute-${i}`}
                             required
                             value={row.attributeId}
                             onChange={(e) =>
@@ -694,7 +761,11 @@ export function ExportOrderForm({
                               {text("— Chọn chỉ tiêu —", "— Select attribute —")}
                             </option>
                             {catalogs.data.attributes.map((x) => (
-                              <option key={x.id} value={x.id}>
+                              <option
+                                key={x.id}
+                                value={x.id}
+                                disabled={chosenElsewhere.has(x.id)}
+                              >
                                 {x.name} ({x.unit})
                               </option>
                             ))}
@@ -706,6 +777,7 @@ export function ExportOrderForm({
                         <label className={wrappedLabelClass}>
                           <span>{text("Giới hạn dưới", "Minimum")}</span>
                           <input
+                            name={`limitMin-${i}`}
                             inputMode="decimal"
                             required={!row.maxValue}
                             value={row.minValue ?? ""}
@@ -714,7 +786,7 @@ export function ExportOrderForm({
                                 minValue: e.target.value || null,
                               })
                             }
-                            placeholder="Min value"
+                            placeholder={text("Giá trị tối thiểu", "Minimum value")}
                             className={`${inputClass} font-mono`}
                           />
                         </label>
@@ -724,6 +796,7 @@ export function ExportOrderForm({
                         <label className={wrappedLabelClass}>
                           <span>{text("Giới hạn trên", "Maximum")}</span>
                           <input
+                            name={`limitMax-${i}`}
                             inputMode="decimal"
                             required={!row.minValue}
                             value={row.maxValue ?? ""}
@@ -732,14 +805,15 @@ export function ExportOrderForm({
                                 maxValue: e.target.value || null,
                               })
                             }
-                            placeholder="Max value"
+                            placeholder={text("Giá trị tối đa", "Maximum value")}
                             className={`${inputClass} font-mono`}
                           />
                         </label>
                       </div>
                     </div>
                   </fieldset>
-                ))}
+                  );
+                })}
               </div>
             </div>
 

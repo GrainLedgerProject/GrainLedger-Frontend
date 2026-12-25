@@ -1,17 +1,20 @@
 /**
- * GrainLedger 7 Operational Roles and Access Control Definitions
- * Defined in SRS §2.1 and §3.1.3
+ * GrainLedger Operational Roles and Access Control Definitions.
+ * Note: The current backend (`Roles.cs`) implements 7 operational roles
+ * (Administrator, MillManager, MillOperator, PurchasingStaff, CustomerManager, ExportStaff, Farmer).
+ * `AUTHORIZED_STOCK_VIEWER` is retained on the frontend as the SRS read-only stock role / fallback.
  */
 export type UserRole =
   | 'MILL_ADMIN'                    // MA — platform administrator
   | 'MILL_MANAGER'                  // MM — operations manager, correction authority
   | 'MILL_OPERATOR'                 // MO — records processing conversions
   | 'CUSTOMER_PROCUREMENT_OFFICER'  // PO — field, offline, smallholder intake
-  | 'CUSTOMER_MANAGER'              // CM — lab evidence, plan approval, traceback, HOLD
+  | 'CUSTOMER_MANAGER'              // EM — lab evidence, plan approval, traceback, HOLD
   | 'CUSTOMER_EXPORT_OFFICER'       // EO — orders, loading, shipment
+  | 'FARMER'                        // FM — linked farmer self-declaration portal
   | 'AUTHORIZED_STOCK_VIEWER';      // SV — read-only stock position
 
-export type RoleSide = 'MILL' | 'CUSTOMER' | 'QUALIFIED_ACCESS';
+export type RoleSide = 'MILL' | 'CUSTOMER' | 'FARMER' | 'QUALIFIED_ACCESS';
 
 export interface RoleMeta {
   code: string;
@@ -56,9 +59,9 @@ export const ROLE_DEFINITIONS: Record<UserRole, RoleMeta> = {
     defaultPath: '/field/sync',
   },
   CUSTOMER_MANAGER: {
-    code: 'CM',
-    labelVi: 'Quản lý khách hàng',
-    labelEn: 'Customer Manager',
+    code: 'EM',
+    labelVi: 'Quản lý xuất khẩu',
+    labelEn: 'Export Manager',
     side: 'CUSTOMER',
     descriptionVi: 'Duyệt phương án phối trộn, đăng ký kết quả lab, phát lệnh HOLD và truy vết',
     defaultPath: '/risk/traceback',
@@ -70,6 +73,14 @@ export const ROLE_DEFINITIONS: Record<UserRole, RoleMeta> = {
     side: 'CUSTOMER',
     descriptionVi: 'Tạo đơn xuất khẩu, yêu cầu phương án, giám sát xếp container và đóng niêm',
     defaultPath: '/export/orders',
+  },
+  FARMER: {
+    code: 'FM',
+    labelVi: 'Nông hộ',
+    labelEn: 'Farmer',
+    side: 'FARMER',
+    descriptionVi: 'Xem thửa ruộng, lịch mùa vụ, tự khai báo phun thuốc và theo dõi thu mua',
+    defaultPath: '/home',
   },
   AUTHORIZED_STOCK_VIEWER: {
     code: 'SV',
@@ -93,8 +104,9 @@ export function parseUserRole(rawRole?: string | null): UserRole | null {
   if (upper === 'MILLMANAGER' || upper === 'MILL_MANAGER') return 'MILL_MANAGER';
   if (upper === 'MILLOPERATOR' || upper === 'MILL_OPERATOR') return 'MILL_OPERATOR';
   if (upper === 'PURCHASINGSTAFF' || upper === 'CUSTOMER_PROCUREMENT_OFFICER' || upper === 'PROCUREMENT') return 'CUSTOMER_PROCUREMENT_OFFICER';
-  if (upper === 'CUSTOMERMANAGER' || upper === 'CUSTOMER_MANAGER') return 'CUSTOMER_MANAGER';
+  if (upper === 'CUSTOMERMANAGER' || upper === 'CUSTOMER_MANAGER' || upper === 'EXPORTMANAGER' || upper === 'EXPORT_MANAGER') return 'CUSTOMER_MANAGER';
   if (upper === 'EXPORTSTAFF' || upper === 'CUSTOMER_EXPORT_OFFICER' || upper === 'EXPORT') return 'CUSTOMER_EXPORT_OFFICER';
+  if (upper === 'FARMER') return 'FARMER';
   if (upper === 'STOCKVIEWER' || upper === 'AUTHORIZED_STOCK_VIEWER') return 'AUTHORIZED_STOCK_VIEWER';
   return null;
 }

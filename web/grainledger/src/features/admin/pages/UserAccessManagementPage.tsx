@@ -48,11 +48,20 @@ export const UserAccessManagementPage: React.FC = () => {
   const isEditingSelf = Boolean(
     selectedUser && currentUser && selectedUser.id === currentUser.id,
   );
-  const organizationKind = organizations.find(
-    (org) => org.id === organizationId,
-  )?.kind;
-  const availableRoles = roles.filter(
-    (entry) => entry.organizationKind === organizationKind,
+  const organizationKind =
+    organizations.find((org) => org.id === organizationId)?.kind ?? null;
+  const orgIndependentRoles = roles.filter(
+    (entry) => entry.organizationKind == null,
+  );
+  const orgMatchedRoles = organizationKind
+    ? roles.filter((entry) => entry.organizationKind === organizationKind)
+    : [];
+  const availableRoles = organizationKind
+    ? [...orgMatchedRoles, ...orgIndependentRoles]
+    : orgIndependentRoles;
+  const selectedRoleEntry = roles.find((entry) => entry.name === role);
+  const isOrgIndependentRole = Boolean(
+    selectedRoleEntry && selectedRoleEntry.organizationKind == null,
   );
 
   const loadData = useCallback(() => {
@@ -96,6 +105,8 @@ export const UserAccessManagementPage: React.FC = () => {
   }, [reloadCount, t]);
 
   const handleOpenEdit = (user: AdminUserDto) => {
+    setError(null);
+    setSuccessMsg(null);
     setSelectedUser(user);
     setRole(user.role || "");
     setOrganizationId(user.organizationId || "");
@@ -104,12 +115,22 @@ export const UserAccessManagementPage: React.FC = () => {
 
   const handleSaveAccess = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedUser || isEditingSelf) return;
     if (
-      !selectedUser ||
-      isEditingSelf ||
-      (organizationId && !availableRoles.some((entry) => entry.name === role))
-    )
+      organizationId &&
+      (!selectedRoleEntry ||
+        (selectedRoleEntry.organizationKind != null &&
+          selectedRoleEntry.organizationKind !== organizationKind))
+    ) {
       return;
+    }
+    if (
+      selectedRoleEntry &&
+      selectedRoleEntry.organizationKind != null &&
+      !organizationId
+    ) {
+      return;
+    }
 
     setSubmitting(true);
     setError(null);
@@ -121,7 +142,7 @@ export const UserAccessManagementPage: React.FC = () => {
         );
       await adminEndpoints.updateUserAccess(selectedUser.id, etag, {
         role: role || null,
-        organizationId: organizationId || null,
+        organizationId: isOrgIndependentRole ? null : organizationId || null,
         isActive,
       });
 
@@ -179,7 +200,7 @@ export const UserAccessManagementPage: React.FC = () => {
           >
             {t(
               "admin.users.subtitle",
-              "Gán 6 vai trò nghiệp vụ nội bộ hoặc người xem kho, liên kết tài khoản với tổ chức và kiểm soát trạng thái hoạt động.",
+              "Gán vai trò nghiệp vụ (gồm Nhà máy, Khách hàng và Nông hộ), liên kết tổ chức và kiểm soát trạng thái hoạt động.",
             )}
           </p>
         </div>
@@ -415,9 +436,18 @@ export const UserAccessManagementPage: React.FC = () => {
                   id="access-role"
                   name="role"
                   required={Boolean(organizationId)}
-                  disabled={isEditingSelf || !organizationId}
+                  disabled={isEditingSelf || availableRoles.length === 0}
                   value={role}
-                  onChange={(e) => setRole(e.target.value)}
+                  onChange={(e) => {
+                    const nextRole = e.target.value;
+                    const nextEntry = roles.find(
+                      (entry) => entry.name === nextRole,
+                    );
+                    setRole(nextRole);
+                    if (nextEntry && nextEntry.organizationKind == null) {
+                      setOrganizationId("");
+                    }
+                  }}
                   className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
                 >
                   <option value="" disabled={Boolean(organizationId)}>
@@ -435,6 +465,24 @@ export const UserAccessManagementPage: React.FC = () => {
                     );
                   })}
                 </select>
+                {isOrgIndependentRole ? (
+                  <p className="mt-1 text-[11px] text-ink-secondary">
+                    {text(
+                      "Vai trò Nông hộ không gắn cố định với một công ty; quyền truy cập thửa ruộng được cấp qua lời mời và phân công mùa vụ.",
+                      "The Farmer role is not tied to a single organization; plot access is granted via invitations and season assignments.",
+                    )}
+                  </p>
+                ) : (
+                  !organizationId &&
+                  !role && (
+                    <p className="mt-1 text-[11px] text-ink-secondary">
+                      {text(
+                        "Chọn vai trò Nông hộ trực tiếp (không cần công ty) hoặc chọn tổ chức bên dưới để gán vai trò Nhà máy / Khách hàng.",
+                        "Select Farmer directly without an organization, or choose an organization below to assign Mill / Customer roles.",
+                      )}
+                    </p>
+                  )
+                )}
               </div>
 
               <div>
@@ -442,16 +490,34 @@ export const UserAccessManagementPage: React.FC = () => {
                   htmlFor="access-org"
                   className="block font-semibold text-ink-secondary mb-1"
                 >
-                  {t("admin.users.orgLabel", "Thuộc Doanh nghiệp / Tổ chức *")}
+                  {isOrgIndependentRole
+                    ? text(
+                        "Thuộc Doanh nghiệp / Tổ chức (không áp dụng cho Nông hộ)",
+                        "Organization (not applicable for Farmer)",
+                      )
+                    : t("admin.users.orgLabel", "Thuộc Doanh nghiệp / Tổ chức *")}
                 </label>
                 <select
                   id="access-org"
                   name="organizationId"
-                  disabled={isEditingSelf}
-                  value={organizationId}
+                  disabled={isEditingSelf || isOrgIndependentRole}
+                  value={isOrgIndependentRole ? "" : organizationId}
                   onChange={(e) => {
-                    setOrganizationId(e.target.value);
-                    setRole("");
+                    const nextOrgId = e.target.value;
+                    const nextOrgKind =
+                      organizations.find((org) => org.id === nextOrgId)?.kind ??
+                      null;
+                    setOrganizationId(nextOrgId);
+                    if (
+                      selectedRoleEntry &&
+                      ((nextOrgId === "" &&
+                        selectedRoleEntry.organizationKind != null) ||
+                        (nextOrgId !== "" &&
+                          selectedRoleEntry.organizationKind != null &&
+                          selectedRoleEntry.organizationKind !== nextOrgKind))
+                    ) {
+                      setRole("");
+                    }
                   }}
                   className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary disabled:opacity-60 dark:bg-surface-raised"
                 >

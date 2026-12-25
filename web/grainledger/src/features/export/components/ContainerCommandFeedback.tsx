@@ -1,6 +1,7 @@
 import { ApiError } from "@/api/client";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+import { containerReadinessLabel } from "../model/blendCodeLabels";
 import type { PendingCommandRecord } from "@/shared/hooks/pendingCommandStore";
 import {
   ArrowsClockwise,
@@ -41,7 +42,7 @@ export function ContainerCommandFeedback({
           {details.readiness.findings.map((f, i) => (
             <li key={i} className="flex items-center gap-1.5">
               <span className="h-1 w-1 rounded-full bg-accent-danger shrink-0" />
-              <span>{f}</span>
+              <span>{containerReadinessLabel(f, text)}</span>
             </li>
           ))}
         </ul>
@@ -95,7 +96,7 @@ export function ContainerCommandFeedback({
               type="button"
               disabled={isPending}
               onClick={retry}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-accent-warning text-ink-primary font-semibold hover:bg-accent-warning/90 disabled:opacity-50 transition-all shadow-xs"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-accent-warning text-white dark:text-ink-inverse font-semibold hover:opacity-90 disabled:opacity-50 transition-all shadow-xs"
             >
               <ArrowsClockwise
                 size={14}

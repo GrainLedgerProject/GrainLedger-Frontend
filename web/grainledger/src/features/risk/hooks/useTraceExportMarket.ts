@@ -1,63 +1,138 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { catalogEndpoints, type CatalogEntryDto } from "@/api/catalogs";
 import { ApiError } from "@/api/client";
 import { exportEndpoints, type ExportOrderDetail } from "@/api/exports";
 import { collectPages } from "@/api/query";
+import { isUuidLike } from "@/shared/utils/workflowRoleLabels";
+
+const CONTAINER_BATCH_SIZE = 10;
 
 export interface ExportDestinationSummary {
   orderId: string;
   orderCode: string;
   marketId: string;
   marketLabel: string;
+  kind: "actual" | "planned";
 }
 
 export interface TraceExportMarketState {
-  status: "idle" | "loading" | "resolved" | "unassigned" | "forbidden" | "unavailable";
+  status:
+    | "idle"
+    | "loading"
+    | "resolved"
+    | "unassigned"
+    | "unknown_in_scope"
+    | "forbidden"
+    | "unavailable";
   destinations: ExportDestinationSummary[];
+  totalContainers: number;
+  loadedContainers: number;
+  failedContainers: number;
+  hasMore: boolean;
+  loadMore: () => void;
 }
 
 export function useTraceExportMarket({
   mode,
   enabled,
+  direction,
   userId,
   organizationId,
   canReadOrders,
   containerId,
   knownOrderId,
   linkedContainerIds = [],
+  actualContainerIds,
+  plannedContainerIds = [],
+  refreshNonce = 0,
 }: {
   mode: "lot" | "container";
   enabled: boolean;
+  direction?: "forward" | "backward";
   userId?: string | null;
   organizationId?: string | null;
   canReadOrders: boolean;
   containerId?: string;
   knownOrderId?: string | null;
   linkedContainerIds?: string[];
+  actualContainerIds?: string[];
+  plannedContainerIds?: string[];
+  refreshNonce?: number;
 }): TraceExportMarketState {
   const queryClient = useQueryClient();
   const userKey = `${userId ?? "anon"}:${organizationId ?? "none"}`;
-  const containerIdsStr = Array.from(
-    new Set(linkedContainerIds.filter(Boolean)),
-  )
-    .slice(0, 10)
-    .join(",");
-  const scopeKey = `${userKey}:${mode}:${containerId ?? ""}:${knownOrderId ?? ""}:${containerIdsStr}`;
+
+  const actualSet = useMemo(
+    () =>
+      new Set(
+        (actualContainerIds ?? linkedContainerIds).filter(
+          (id): id is string => Boolean(id),
+        ),
+      ),
+    [actualContainerIds, linkedContainerIds],
+  );
+  const plannedSet = useMemo(
+    () =>
+      new Set(
+        plannedContainerIds.filter(
+          (id): id is string => Boolean(id) && !actualSet.has(id),
+        ),
+      ),
+    [plannedContainerIds, actualSet],
+  );
+
+  const allContainerIds = useMemo(
+    () => Array.from(new Set([...actualSet, ...plannedSet])),
+    [actualSet, plannedSet],
+  );
+
+  const allContainerIdsKey = allContainerIds.join(",");
+  const actualIdsKey = Array.from(actualSet).join(",");
+  const baseScopeKey = `${userKey}:${mode}:${direction ?? ""}:${containerId ?? ""}:${knownOrderId ?? ""}:${allContainerIdsKey}`;
+
+  const [batchState, setBatchState] = useState({
+    scope: baseScopeKey,
+    limit: CONTAINER_BATCH_SIZE,
+  });
+  const effectiveLimit =
+    batchState.scope === baseScopeKey
+      ? batchState.limit
+      : CONTAINER_BATCH_SIZE;
+
+  const targetContainerIds = useMemo(
+    () => allContainerIds.slice(0, effectiveLimit),
+    [allContainerIds, effectiveLimit],
+  );
+  const targetIdsKey = targetContainerIds.join(",");
+  const hasMore =
+    mode === "lot" && allContainerIds.length > targetContainerIds.length;
+  const scopeKey = `${baseScopeKey}:${effectiveLimit}:${refreshNonce}`;
 
   const [state, setState] = useState<{
     scope: string;
-    result: TraceExportMarketState;
+    result: Omit<
+      TraceExportMarketState,
+      "totalContainers" | "hasMore" | "loadMore"
+    >;
   }>({
     scope: "",
-    result: { status: "idle", destinations: [] },
+    result: {
+      status: "idle",
+      destinations: [],
+      loadedContainers: 0,
+      failedContainers: 0,
+    },
   });
 
   useEffect(() => {
     if (!enabled) return;
-    const targetContainerIds = containerIdsStr ? containerIdsStr.split(",") : [];
+    const batchContainerIds = targetIdsKey ? targetIdsKey.split(",") : [];
+    const currentActualSet = new Set(
+      actualIdsKey ? actualIdsKey.split(",") : [],
+    );
 
-    if ((mode === "lot" && targetContainerIds.length === 0) || !canReadOrders) {
+    if ((mode === "lot" && batchContainerIds.length === 0) || !canReadOrders) {
       return;
     }
 
@@ -68,43 +143,74 @@ export function useTraceExportMarket({
       if (cancelled) return;
       setState({
         scope: scopeKey,
-        result: { status: "loading", destinations: [] },
+        result: {
+          status: "loading",
+          destinations: [],
+          loadedContainers: 0,
+          failedContainers: 0,
+        },
       });
       try {
-        const orderIds = new Set<string>();
+        const orderKinds = new Map<string, "actual" | "planned">();
+        let loadedContainers = 0;
+        let failedContainers = 0;
+
         if (mode === "container") {
           if (knownOrderId) {
-            orderIds.add(knownOrderId);
+            orderKinds.set(knownOrderId, "actual");
+            loadedContainers = 1;
           } else if (containerId) {
             const containerDto = await queryClient.fetchQuery({
               queryKey: ["trace-export-container", userKey, containerId],
               queryFn: () => exportEndpoints.getContainer(containerId),
               staleTime: 60_000,
             });
-            if (containerDto?.orderId) orderIds.add(containerDto.orderId);
+            loadedContainers = 1;
+            if (containerDto?.orderId) {
+              orderKinds.set(containerDto.orderId, "actual");
+            }
           }
         } else {
           await Promise.all(
-            targetContainerIds.map(async (cid) => {
+            batchContainerIds.map(async (cid) => {
+              const kind: "actual" | "planned" = currentActualSet.has(cid)
+                ? "actual"
+                : "planned";
               try {
                 const containerDto = await queryClient.fetchQuery({
                   queryKey: ["trace-export-container", userKey, cid],
                   queryFn: () => exportEndpoints.getContainer(cid),
                   staleTime: 60_000,
                 });
-                if (containerDto?.orderId) orderIds.add(containerDto.orderId);
+                loadedContainers += 1;
+                if (containerDto?.orderId) {
+                  // Promote planned -> actual if any actual container shares the order
+                  const existing = orderKinds.get(containerDto.orderId);
+                  if (!existing || kind === "actual") {
+                    orderKinds.set(containerDto.orderId, kind);
+                  }
+                }
               } catch (err) {
                 if (err instanceof ApiError && err.status === 403) throw err;
+                failedContainers += 1;
               }
             }),
           );
         }
 
         if (cancelled) return;
-        if (orderIds.size === 0) {
+        if (orderKinds.size === 0) {
           setState({
             scope: scopeKey,
-            result: { status: "unassigned", destinations: [] },
+            result: {
+              status:
+                failedContainers > 0 && loadedContainers === 0
+                  ? "unavailable"
+                  : "unassigned",
+              destinations: [],
+              loadedContainers,
+              failedContainers,
+            },
           });
           return;
         }
@@ -117,44 +223,88 @@ export function useTraceExportMarket({
           })
           .catch(() => [] as CatalogEntryDto[]);
 
-        const orders = await Promise.all(
-          Array.from(orderIds).map(async (orderId) => {
-            const order = await queryClient.fetchQuery({
-              queryKey: ["trace-export-order", userKey, orderId],
-              queryFn: () => exportEndpoints.getOrder(orderId),
-              staleTime: 60_000,
-            });
-            return order as ExportOrderDetail & { marketName?: string | null };
+        const orderResults = await Promise.all(
+          Array.from(orderKinds.entries()).map(async ([orderId, kind]) => {
+            try {
+              const order = (await queryClient.fetchQuery({
+                queryKey: ["trace-export-order", userKey, orderId],
+                queryFn: () => exportEndpoints.getOrder(orderId),
+                staleTime: 60_000,
+              })) as ExportOrderDetail & {
+                marketName?: string | null;
+                marketCode?: string | null;
+              };
+              return { order, kind, error: null as unknown };
+            } catch (error) {
+              if (error instanceof ApiError && error.status === 403) throw error;
+              return { order: null, kind, error };
+            }
           }),
         );
 
         const markets = await marketsPromise;
         if (cancelled) return;
 
-        const marketMap = new Map(markets.map((m) => [m.id, m.name || m.code]));
-        const destinations: ExportDestinationSummary[] = orders.map((order) => ({
-          orderId: order.id,
-          orderCode: order.code,
-          marketId: order.marketId,
-          marketLabel:
-            order.marketName || marketMap.get(order.marketId) || order.marketId,
-        }));
+        const marketMap = new Map(
+          markets.map((m) => [m.id, m.name || m.code]),
+        );
+        const destinations: ExportDestinationSummary[] = [];
+        for (const entry of orderResults) {
+          if (entry.error || !entry.order) {
+            failedContainers += 1;
+            continue;
+          }
+          const order = entry.order;
+          const resolvedLabel =
+            order.marketName ||
+            marketMap.get(order.marketId) ||
+            order.marketCode ||
+            (!isUuidLike(order.marketId) ? order.marketId : "") ||
+            order.code;
+          destinations.push({
+            orderId: order.id,
+            orderCode: order.code,
+            marketId: order.marketId,
+            marketLabel: resolvedLabel,
+            kind: entry.kind,
+          });
+        }
 
         setState({
           scope: scopeKey,
-          result: { status: "resolved", destinations },
+          result: {
+            status:
+              destinations.length > 0
+                ? "resolved"
+                : failedContainers > 0
+                  ? "unavailable"
+                  : "unassigned",
+            destinations,
+            loadedContainers,
+            failedContainers,
+          },
         });
       } catch (err) {
         if (cancelled) return;
         if (err instanceof ApiError && err.status === 403) {
           setState({
             scope: scopeKey,
-            result: { status: "forbidden", destinations: [] },
+            result: {
+              status: "forbidden",
+              destinations: [],
+              loadedContainers: 0,
+              failedContainers: 0,
+            },
           });
         } else {
           setState({
             scope: scopeKey,
-            result: { status: "unavailable", destinations: [] },
+            result: {
+              status: "unavailable",
+              destinations: [],
+              loadedContainers: 0,
+              failedContainers: Math.max(1, batchContainerIds.length),
+            },
           });
         }
       }
@@ -173,19 +323,75 @@ export function useTraceExportMarket({
     canReadOrders,
     containerId,
     knownOrderId,
-    containerIdsStr,
+    targetIdsKey,
+    actualIdsKey,
     queryClient,
   ]);
 
-  if (!enabled) return { status: "idle", destinations: [] };
-  if (mode === "lot" && !containerIdsStr) {
-    return { status: "unassigned", destinations: [] };
+  const loadMore = useCallback(() => {
+    setBatchState((prev) => ({
+      scope: baseScopeKey,
+      limit:
+        (prev.scope === baseScopeKey ? prev.limit : CONTAINER_BATCH_SIZE) +
+        CONTAINER_BATCH_SIZE,
+    }));
+  }, [baseScopeKey]);
+
+  const totalContainers =
+    mode === "lot"
+      ? allContainerIds.length
+      : containerId || knownOrderId
+        ? 1
+        : 0;
+
+  if (!enabled) {
+    return {
+      status: "idle",
+      destinations: [],
+      totalContainers,
+      loadedContainers: 0,
+      failedContainers: 0,
+      hasMore: false,
+      loadMore,
+    };
   }
   if (!canReadOrders) {
-    return { status: "forbidden", destinations: [] };
+    return {
+      status: "forbidden",
+      destinations: [],
+      totalContainers,
+      loadedContainers: 0,
+      failedContainers: 0,
+      hasMore: false,
+      loadMore,
+    };
+  }
+  if (mode === "lot" && allContainerIds.length === 0) {
+    return {
+      status: direction === "backward" ? "unknown_in_scope" : "unassigned",
+      destinations: [],
+      totalContainers: 0,
+      loadedContainers: 0,
+      failedContainers: 0,
+      hasMore: false,
+      loadMore,
+    };
   }
   if (state.scope !== scopeKey) {
-    return { status: "loading", destinations: [] };
+    return {
+      status: "loading",
+      destinations: [],
+      totalContainers,
+      loadedContainers: 0,
+      failedContainers: 0,
+      hasMore,
+      loadMore,
+    };
   }
-  return state.result;
+  return {
+    ...state.result,
+    totalContainers,
+    hasMore,
+    loadMore,
+  };
 }

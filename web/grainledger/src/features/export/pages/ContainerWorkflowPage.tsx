@@ -4,7 +4,9 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useParams } from "react-router-dom";
 import { useAuthStore } from "@/app/store/authStore";
+import { exportEndpoints } from "@/api/exports";
 import { ledgerEndpoints } from "@/api/ledger";
+import { isUuidLike } from "@/shared/utils/workflowRoleLabels";
 import { containerExecutionEndpoints } from "@/api/containerExecution";
 import { planningEndpoints } from "@/api/planning";
 import { collectPages } from "@/api/query";
@@ -30,7 +32,7 @@ import {
   exportPaths,
   planReviewPath,
 } from "../paths";
-import { planStatus } from "../model/exportPresentation";
+import { massLabel, planStatus } from "../model/exportPresentation";
 import { exportHistoryEventLabel } from "../model/blendCodeLabels";
 import { BlendPlanRequestModalContent } from "./BlendPlanRequestPage";
 import { saveExportFile } from "../model/saveExportFile";
@@ -94,8 +96,9 @@ export function ContainerDossierPage() {
 }
 
 function ManagerContainerControls({ id, refresh }: { id: string; refresh: () => Promise<void> }) {
+  const userKey = useAuthStore((s) => s.user?.id ?? "anon");
   const workflow = useQuery({
-    queryKey: ["container-workflow", id],
+    queryKey: ["container-workflow", userKey, id],
     queryFn: () => containerExecutionEndpoints.getWorkflow(id),
   });
   if (!workflow.data) return <Feedback error={workflow.error} pending={workflow.isPending} />;
@@ -125,7 +128,9 @@ export function ContainerWorkflowContent({
   embedded?: boolean;
 }) {
   const text = useWorkflowText();
+  const locale = text("vi", "en");
   const user = useAuthStore((s) => s.user);
+  const userKey = user?.id ?? "anon";
   const canWrite =
     user?.role === "CUSTOMER_EXPORT_OFFICER" &&
     user.permissions.includes("containers.write");
@@ -135,9 +140,16 @@ export function ContainerWorkflowContent({
   const canTrace = canAccessContainerTrace(user);
   const { execution, refresh } = useContainerWorkspace(id);
   const plans = useQuery({
-    queryKey: ["container-plans", id],
+    queryKey: ["container-plans", userKey, id],
     queryFn: () => collectPages((q) => planningEndpoints.getBlendPlans(id, q)),
     enabled: Boolean(execution.data),
+  });
+  const orderId = execution.data?.container.orderId;
+  const orderQuery = useQuery({
+    queryKey: ["container-order-code", userKey, orderId],
+    queryFn: () => exportEndpoints.getOrder(orderId!),
+    enabled: Boolean(orderId),
+    retry: false,
   });
   const [downloadingEvidenceId, setDownloadingEvidenceId] = useState<string | null>(null);
   const [evidenceError, setEvidenceError] = useState<string | null>(null);
@@ -310,9 +322,12 @@ export function ContainerWorkflowContent({
                     )}
                   </h2>
                   <p className="text-xs text-ink-secondary mt-0.5">
-                    {text("Mã đơn hàng", "Order ID")}:{" "}
+                    {text("Mã đơn hàng", "Order code")}:{" "}
                     <strong className="font-mono text-ink-primary">
-                      {c.orderId}
+                      {orderQuery.data?.code ??
+                        (isUuidLike(c.orderId)
+                          ? text("Đơn xuất khẩu", "Export order")
+                          : c.orderId)}
                     </strong>
                   </p>
                 </div>
@@ -342,7 +357,7 @@ export function ContainerWorkflowContent({
                   {text("Mục tiêu", "Target")}
                 </dt>
                 <dd className="font-mono text-lg font-bold text-ink-primary">
-                  {c.targetKg} kg
+                  {massLabel(c.targetKg, locale)} kg
                 </dd>
               </div>
 
@@ -351,7 +366,7 @@ export function ContainerWorkflowContent({
                   {text("Đã thực xếp", "Actually loaded")}
                 </dt>
                 <dd className="font-mono text-lg font-bold text-accent-primary">
-                  {c.loadedKg} kg
+                  {massLabel(c.loadedKg, locale)} kg
                 </dd>
               </div>
 
@@ -360,7 +375,7 @@ export function ContainerWorkflowContent({
                   {text("Còn lại", "Remaining")}
                 </dt>
                 <dd className="font-mono text-lg font-bold text-accent-warning">
-                  {c.remainingKg} kg
+                  {massLabel(c.remainingKg, locale)} kg
                 </dd>
               </div>
 
@@ -368,8 +383,10 @@ export function ContainerWorkflowContent({
                 <dt className="text-xs font-semibold text-ink-secondary mb-1">
                   {text("Trạng thái", "Status")}
                 </dt>
-                <dd className="font-mono text-lg font-bold text-ink-primary">
-                  {c.status}
+                <dd className="text-base font-bold text-ink-primary">
+                  {statusMeta
+                    ? text(statusMeta.labelVi, statusMeta.labelEn)
+                    : c.status}
                 </dd>
               </div>
             </dl>
@@ -566,7 +583,7 @@ export function ContainerWorkflowContent({
                             >
                               <span>{line.lotCode}</span>
                               <strong className="text-accent-primary">
-                                {line.quantityKg} kg
+                                {massLabel(line.quantityKg, locale)} kg
                               </strong>
                             </li>
                           ))}
@@ -696,7 +713,9 @@ export function ContainerWorkflowContent({
                           />
                         )}
                         <span>·</span>
-                        <span className="font-mono">{p.targetMassKg} kg</span>
+                        <span className="font-mono">
+                          {massLabel(p.targetMassKg, locale)} kg
+                        </span>
                       </div>
 
                       {p.hasProposal && (
@@ -737,9 +756,10 @@ export function ContainerWorkflowContent({
 
 function ContainerHistory({ id }: { id: string }) {
   const text = useWorkflowText();
+  const userKey = useAuthStore((s) => s.user?.id ?? "anon");
   const [page, setPage] = useState(1);
   const history = useQuery({
-    queryKey: ["container-execution-history", id, page],
+    queryKey: ["container-execution-history", userKey, id, page],
     queryFn: () =>
       containerExecutionEndpoints.getHistory(id, { page, pageSize: 20 }),
   });

@@ -14,6 +14,11 @@ export type LabCsvRow = {
 
 export type LabCsvPreview = { rows: LabCsvRow[]; errors: string[] };
 
+export interface LabCsvValidationOptions {
+  activeMethodCodes?: Iterable<string>;
+  inactiveMethodCodes?: Iterable<string>;
+}
+
 export const labCsvHeaders = [
   "testLabel",
   "substanceId",
@@ -28,12 +33,19 @@ export const labCsvHeaders = [
   "reference",
 ] as const;
 
-export function parseLabCsv(input: string): LabCsvPreview {
+export function parseLabCsv(
+  input: string,
+  options?: LabCsvValidationOptions,
+): LabCsvPreview {
   let delimiter: "," | "\t" = ",";
   let headerCommas = 0;
   let headerTabs = 0;
   let inHeaderQuote = false;
-  for (let i = 0; i < input.length && input[i] !== "\n" && input[i] !== "\r"; i++) {
+  for (
+    let i = 0;
+    i < input.length && input[i] !== "\n" && input[i] !== "\r";
+    i++
+  ) {
     if (input[i] === '"' && input[i + 1] === '"' && inHeaderQuote) {
       i++;
       continue;
@@ -74,13 +86,17 @@ export function parseLabCsv(input: string): LabCsvPreview {
       cell += char;
     }
   }
-  if (quoted) return { rows: [], errors: ["Input has an unclosed quoted field."] };
+  if (quoted)
+    return { rows: [], errors: ["Input has an unclosed quoted field."] };
   if (cell.length || row.length) {
     row.push(cell);
     records.push(row);
   }
-  const nonempty = records.filter((record) => record.some((value) => value.trim()));
-  if (!nonempty.length) return { rows: [], errors: ["Add CSV or tab-separated rows."] };
+  const nonempty = records.filter((record) =>
+    record.some((value) => value.trim()),
+  );
+  if (!nonempty.length)
+    return { rows: [], errors: ["Add CSV or tab-separated rows."] };
 
   const headers = nonempty[0].map((value) => value.trim());
   const missing = ["testLabel", "originalResultText", "resultKind"].filter(
@@ -95,11 +111,29 @@ export function parseLabCsv(input: string): LabCsvPreview {
     };
   }
 
+  let canonicalActiveMethods: Map<string, string> | null = null;
+  if (options?.activeMethodCodes) {
+    canonicalActiveMethods = new Map();
+    for (const code of options.activeMethodCodes) {
+      const trimmed = code.trim();
+      if (trimmed) canonicalActiveMethods.set(trimmed.toUpperCase(), trimmed);
+    }
+  }
+  const inactiveMethods = new Set<string>();
+  if (options?.inactiveMethodCodes) {
+    for (const code of options.inactiveMethodCodes) {
+      const trimmed = code.trim();
+      if (trimmed) inactiveMethods.add(trimmed.toUpperCase());
+    }
+  }
+
   const errors: string[] = [];
   const rows = nonempty.slice(1).map((values, index) => {
     const at = index + 2;
     if (values.length !== headers.length) {
-      errors.push(`Row ${at}: expected ${headers.length} columns, found ${values.length}.`);
+      errors.push(
+        `Row ${at}: expected ${headers.length} columns, found ${values.length}.`,
+      );
     }
     const value = (key: string) => {
       const column = headers.indexOf(key);
@@ -109,8 +143,17 @@ export function parseLabCsv(input: string): LabCsvPreview {
     const originalResultText = value("originalResultText");
     const kind = value("resultKind").trim().toUpperCase();
     if (!testLabel.trim()) errors.push(`Row ${at}: testLabel is required.`);
-    if (!originalResultText.trim()) errors.push(`Row ${at}: originalResultText is required.`);
-    if (!["NUMERIC", "BELOW_LIMIT", "NOT_DETECTED", "QUALITATIVE", "OTHER"].includes(kind)) {
+    if (!originalResultText.trim())
+      errors.push(`Row ${at}: originalResultText is required.`);
+    if (
+      ![
+        "NUMERIC",
+        "BELOW_LIMIT",
+        "NOT_DETECTED",
+        "QUALITATIVE",
+        "OTHER",
+      ].includes(kind)
+    ) {
       errors.push(`Row ${at}: unsupported resultKind "${kind}".`);
     }
     const numericValue = value("numericValue");
@@ -141,7 +184,28 @@ export function parseLabCsv(input: string): LabCsvPreview {
       "reference",
     ]) {
       const item = value(key);
-      if (item) Object.assign(output, { [key]: item });
+      if (item) {
+        if (key === "method" && canonicalActiveMethods) {
+          const trimmed = item.trim();
+          const upper = trimmed.toUpperCase();
+          const canonical = canonicalActiveMethods.get(upper);
+          if (canonical) {
+            output.method = canonical;
+          } else if (inactiveMethods.has(upper)) {
+            errors.push(
+              `Row ${at}: method "${trimmed}" is inactive in the analytical method catalog.`,
+            );
+            output.method = trimmed;
+          } else {
+            errors.push(
+              `Row ${at}: method "${trimmed}" is not an active catalog analytical method.`,
+            );
+            output.method = trimmed;
+          }
+        } else {
+          Object.assign(output, { [key]: item });
+        }
+      }
     }
     return output;
   });

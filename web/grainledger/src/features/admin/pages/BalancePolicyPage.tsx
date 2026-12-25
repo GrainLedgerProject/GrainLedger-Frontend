@@ -525,6 +525,24 @@ export function BalancePolicyPage() {
             onSearchChange={setSearchQuery}
           />
 
+          {mode === "yield" && (
+            <div className="space-y-3 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 text-xs text-ink-secondary dark:bg-surface-raised">
+              <p>
+                {text(
+                  "Lưu ý: Backend hiện mới cung cấp endpoint tra cứu quy tắc hiệu lực (GET /api/ledger/planning-yield-rules/applicable với quyền export-orders.read), chưa có endpoint liệt kê toàn bộ cho quyền blend.yield-policy.manage. Danh sách phía trên chỉ hiển thị các quy tắc đã công bố trên trình duyệt này (localStorage).",
+                  "Note: The backend currently exposes only the applicable-rule lookup endpoint (GET /api/ledger/planning-yield-rules/applicable requiring export-orders.read) and no list-all endpoint for blend.yield-policy.manage. The table above shows rules published in this browser (localStorage).",
+                )}
+              </p>
+              {user?.permissions.includes("export-orders.read") &&
+                user?.organizationId && (
+                  <ApplicableYieldRuleLookup
+                    ownerId={user.organizationId}
+                    setup={setup.data}
+                  />
+                )}
+            </div>
+          )}
+
           {(
             mode === "yield"
               ? canPublishYield
@@ -1670,5 +1688,108 @@ function PolicyEditor({
         </form>
       </div>
     </section>
+  );
+}
+
+function ApplicableYieldRuleLookup({
+  ownerId,
+  setup,
+}: {
+  ownerId: string;
+  setup: SetupApiResponse;
+}) {
+  const text = useWorkflowText();
+  const [facilityId, setFacilityId] = useState("");
+  const [compatibilityPolicyId, setCompatibilityPolicyId] = useState("");
+  const [queryArgs, setQueryArgs] = useState<{
+    facilityId: string;
+    compatibilityPolicyId: string;
+  } | null>(null);
+
+  const compatibilities = useMemo(
+    () =>
+      (setup.compatibilities ?? []).filter(
+        (c) => !facilityId || c.facilityId === facilityId,
+      ),
+    [setup.compatibilities, facilityId],
+  );
+
+  const rule = useQuery({
+    queryKey: [
+      "balance-policy-applicable-yield",
+      ownerId,
+      queryArgs?.facilityId,
+      queryArgs?.compatibilityPolicyId,
+    ],
+    queryFn: () =>
+      planningEndpoints.getApplicableYieldRules({
+        ownerId,
+        facilityId: queryArgs!.facilityId,
+        compatibilityPolicyId: queryArgs!.compatibilityPolicyId,
+      }),
+    enabled: Boolean(queryArgs),
+    retry: false,
+  });
+
+  return (
+    <div className="space-y-2 border-t border-ink-tertiary/15 pt-3">
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="min-w-[12rem] flex-1 space-y-1">
+          <span className="block font-semibold text-ink-secondary">
+            {text("Cơ sở", "Facility")}
+          </span>
+          <select
+            value={facilityId}
+            onChange={(e) => {
+              setFacilityId(e.target.value);
+              setCompatibilityPolicyId("");
+            }}
+            className="h-9 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 text-xs dark:bg-surface-overlay"
+          >
+            <option value="">{text("— Chọn cơ sở —", "— Select facility —")}</option>
+            {(setup.facilities ?? []).map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="min-w-[14rem] flex-1 space-y-1">
+          <span className="block font-semibold text-ink-secondary">
+            {text("Quy tắc phối trộn", "Compatibility policy")}
+          </span>
+          <select
+            value={compatibilityPolicyId}
+            onChange={(e) => setCompatibilityPolicyId(e.target.value)}
+            className="h-9 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 text-xs dark:bg-surface-overlay"
+          >
+            <option value="">
+              {text("— Chọn quy tắc phối trộn —", "— Select compatibility policy —")}
+            </option>
+            {compatibilities.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.id.slice(0, 8)} · {(c.inputProducts ?? []).join(", ")}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          disabled={!facilityId || !compatibilityPolicyId || rule.isFetching}
+          onClick={() => setQueryArgs({ facilityId, compatibilityPolicyId })}
+          className="h-9 rounded-lg border border-accent-primary/40 bg-accent-primary/10 px-3 font-semibold text-accent-primary hover:bg-accent-primary/15 disabled:opacity-50"
+        >
+          {text("Tra cứu hiệu lực", "Look up applicable")}
+        </button>
+      </div>
+      <Feedback error={rule.error} pending={rule.isPending && Boolean(queryArgs)} />
+      {rule.data && (
+        <p className="text-[11px] text-ink-primary">
+          v{rule.data.versionNo} ·{" "}
+          <strong className="font-mono">{rule.data.outputFraction}</strong> ·{" "}
+          {new Date(rule.data.effectiveFrom).toLocaleString()}
+        </p>
+      )}
+    </div>
   );
 }

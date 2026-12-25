@@ -1,4 +1,5 @@
 import { adminPaths } from "@/features/admin/paths";
+import { farmerPaths } from "@/features/farmer/paths";
 import { fieldPaths } from "@/features/field/paths";
 import { millPaths, requestCorrectionPermission } from "@/features/mill/paths";
 import { compliancePaths } from "@/features/compliance/paths";
@@ -24,7 +25,10 @@ export type Source =
   | "procurements"
   | "labs"
   | "samples"
-  | "orders";
+  | "orders"
+  | "farmerOverview"
+  | "farmerAssignments"
+  | "farmerSubmissions";
 export type IconName =
   | "users"
   | "buildings"
@@ -332,6 +336,39 @@ export const dashboardConfig: Record<UserRole, DashboardConfig> = {
       stock,
     ],
   },
+  FARMER: {
+    title: ["Cổng thông tin nông hộ", "Farmer portal"],
+    description: [
+      "Xem thửa ruộng được phân công, lịch mùa vụ, khai báo phun thuốc và theo dõi thu mua.",
+      "View assigned plots, crop calendar, spray declarations and procurement summaries.",
+    ],
+    focus: ["Thực địa & tự khai báo", "Field & self-declarations"],
+    sources: ["farmerOverview", "farmerAssignments", "farmerSubmissions"],
+    chartTitle: ["Trạng thái khai báo phun thuốc", "Spray declaration status"],
+    listTitle: ["Phiếu thu mua gần đây", "Recent procurement receipts"],
+    shortcuts: [
+      {
+        label: ["Khai báo phun thuốc", "Spray declarations"],
+        description: [
+          "Ghi nhận và nộp khai báo phun thuốc BVTV",
+          "Record and submit pesticide spray declarations",
+        ],
+        path: farmerPaths.submissions,
+        icon: "flask",
+        permissions: ["farmer.self.read"],
+      },
+      {
+        label: ["Lịch mùa vụ", "Crop calendar"],
+        description: [
+          "Cập nhật ngày gieo sạ và thu hoạch",
+          "Record sowing and harvest dates",
+        ],
+        path: farmerPaths.calendar,
+        icon: "truck",
+        permissions: ["farmer.self.read"],
+      },
+    ],
+  },
   AUTHORIZED_STOCK_VIEWER: {
     title: ["Tổng quan tồn kho", "Inventory overview"],
     description: [
@@ -361,6 +398,9 @@ export const sourceCopy: Record<Source, Copy> = {
   labs: ["Báo cáo lab", "Lab reports"],
   samples: ["Mẫu xét nghiệm", "Samples"],
   orders: ["Đơn xuất khẩu", "Export orders"],
+  farmerOverview: ["Tổng quan nông hộ", "Farmer overview"],
+  farmerAssignments: ["Phân công mùa vụ", "Season assignments"],
+  farmerSubmissions: ["Khai báo phun thuốc", "Spray declarations"],
 };
 const sourcePermissions: Record<Source, string[]> = {
   organizations: ["identity.manage"],
@@ -377,6 +417,9 @@ const sourcePermissions: Record<Source, string[]> = {
   labs: ["lab.write", "lab.read"],
   samples: ["lab.write", "lab.read"],
   orders: ["export-orders.read"],
+  farmerOverview: ["farmer.self.read"],
+  farmerAssignments: ["farmer.self.read"],
+  farmerSubmissions: ["farmer.self.read"],
 };
 export function canReadSource(
   source: Source,

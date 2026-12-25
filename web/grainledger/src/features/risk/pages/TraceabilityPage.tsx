@@ -11,13 +11,14 @@ import {
   WarningCircle,
   X,
 } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import type { LoadingEdge } from "@/api/containerExecution";
 import { labReportEndpoints } from "@/api/compliance";
 import { ledgerEndpoints, type SetupApiResponse } from "@/api/ledger";
 import { useAuthStore } from "@/app/store/authStore";
 import { labResultPath } from "@/features/compliance/paths";
+import { canAccessContainerTrace } from "@/features/export/model/containerTraceLink";
 import {
   containerPath,
   exportPaths,
@@ -49,6 +50,10 @@ import {
   traceLotOrder,
   traceStageLabel,
 } from "../model/traceFlow";
+import {
+  nonHoldRestrictionLabel,
+  summarizeLotTraceHoldState,
+} from "../model/traceHoldState";
 import {
   buildLotSourceSummary,
   formatCompactKg,
@@ -234,6 +239,7 @@ function buildSelectedLabSummary(
 export function TraceabilityPage() {
   const text = useWorkflowText();
   const locale: "vi" | "en" = text("vi", "en") === "en" ? "en" : "vi";
+  const queryClient = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const canReadLab = user?.permissions.some(
     (p) => p === "lab.read" || p === "lab.write",
@@ -244,13 +250,7 @@ export function TraceabilityPage() {
   const canIssueHold =
     user?.role === "CUSTOMER_MANAGER" &&
     Boolean(user?.permissions.includes("holds.manage"));
-  const canOpenContainerTrace =
-    (user?.role === "CUSTOMER_MANAGER" || user?.role === "MILL_ADMIN") &&
-    Boolean(
-      user.permissions.some(
-        (p) => p === "trace.read.tenant" || p === "trace.read.all",
-      ),
-    );
+  const canOpenContainerTrace = canAccessContainerTrace(user);
   const canOpenPlan = Boolean(user?.permissions.includes("export-orders.read"));
   const canEvaluateResidue = Boolean(
     user?.permissions.includes("residue.evaluate"),
@@ -287,6 +287,8 @@ export function TraceabilityPage() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [journeyOpen, setJourneyOpen] = useState(false);
   const [holdModalOpen, setHoldModalOpen] = useState(false);
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const pendingLotIdRef = useRef<string | null>(null);
 
   const resultRegion = useRef<HTMLDivElement>(null);
   const rawLotParam = params.get("lotId") ?? "";
@@ -402,7 +404,7 @@ export function TraceabilityPage() {
     },
   });
 
-  const r = trace.data;
+  const r = trace.error ? undefined : trace.data;
   const focusRootLotId = r?.root?.id || lot;
   const orderedLots = useMemo(
     () =>
@@ -481,21 +483,25 @@ export function TraceabilityPage() {
     ],
   );
 
-  const linkedContainerIds = useMemo(
-    () => [
-      ...(r?.actualContainers?.map((c) => c.containerId) ?? []),
-      ...(r?.affectedPlans?.map((p) => p.containerId) ?? []),
-    ],
-    [r?.actualContainers, r?.affectedPlans],
+  const actualContainerIds = useMemo(
+    () => (r?.actualContainers ?? []).map((c) => c.containerId),
+    [r?.actualContainers],
+  );
+  const plannedContainerIds = useMemo(
+    () => (r?.affectedPlans ?? []).map((p) => p.containerId),
+    [r?.affectedPlans],
   );
 
   const exportMarket = useTraceExportMarket({
     mode: "lot",
     enabled: Boolean(r),
+    direction,
     userId: user?.id,
     organizationId: user?.organizationId,
     canReadOrders: canReadExportOrders,
-    linkedContainerIds,
+    actualContainerIds,
+    plannedContainerIds,
+    refreshNonce,
   });
 
   const safetySummary = useTraceSafetySummary({
@@ -508,6 +514,7 @@ export function TraceabilityPage() {
     canReadSamples,
     canReadLab: Boolean(canReadLab),
     enabled: Boolean(r),
+    refreshNonce,
   });
 
   const flowLayout = useMemo(() => {
@@ -537,30 +544,64 @@ export function TraceabilityPage() {
     }));
   }, [r]);
 
-  const holdSummary = useMemo(() => {
-    const direct =
-      Boolean(focusLot?.directHold) || Boolean(focusLot?.directHoldIds?.length);
-    const inherited =
-      (Boolean(focusLot?.effectiveHold) ||
-        Boolean(focusLot?.effectiveHoldIds?.length) ||
-        Boolean(focusLot?.restrictions?.length)) &&
-      !direct;
-    const anyLineageHold = orderedLots.some(
-      (item) =>
-        Boolean(item.directHold) ||
-        Boolean(item.directHoldIds?.length) ||
-        Boolean(item.effectiveHold) ||
-        Boolean(item.effectiveHoldIds?.length) ||
-        Boolean(item.restrictions?.length),
-    );
-    return { direct, inherited, anyLineageHold };
-  }, [focusLot, orderedLots]);
+  const holdSummary = useMemo(
+    () => summarizeLotTraceHoldState(focusLot, orderedLots),
+    [focusLot, orderedLots],
+  );
 
-  const refreshing = list.isFetching || trace.isFetching;
+  const refreshing =
+    list.isFetching ||
+    trace.isFetching ||
+    safetySummary.isLoading ||
+    exportMarket.status === "loading";
   const refreshLabel = text("Làm mới dữ liệu", "Refresh data");
   const updateSearch = (value: string) => {
     setSearch(value);
     setPage(1);
+  };
+
+  const handleRefresh = () => {
+    const uid = user?.id ?? "anon";
+    const oid = user?.organizationId ?? "none";
+    const userKey = `${uid}:${oid}`;
+    for (const psId of sourceSummary.uniquePlotSeasonIds) {
+      void queryClient.invalidateQueries({
+        queryKey: ["trace-spray-list", uid, oid, psId],
+      });
+    }
+    void queryClient.invalidateQueries({
+      queryKey: ["trace-spray-detail", uid, oid],
+    });
+    for (const srcId of sourceSummary.uniqueSourceRecordIds) {
+      void queryClient.invalidateQueries({
+        queryKey: ["trace-source-samples", uid, oid, srcId],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["trace-source-samples-inf", uid, oid, srcId],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["trace-source-lab-reports", uid, oid, srcId],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["trace-source-lab-reports-inf", uid, oid, srcId],
+      });
+    }
+    void queryClient.invalidateQueries({
+      queryKey: ["trace-sample-handovers", uid, oid],
+    });
+    for (const cid of [...actualContainerIds, ...plannedContainerIds]) {
+      void queryClient.invalidateQueries({
+        queryKey: ["trace-export-container", userKey, cid],
+      });
+    }
+    for (const dest of exportMarket.destinations) {
+      void queryClient.invalidateQueries({
+        queryKey: ["trace-export-order", userKey, dest.orderId],
+      });
+    }
+    setRefreshNonce((n) => n + 1);
+    void list.refetch();
+    if (trace.isEnabled) void trace.refetch();
   };
 
   const selectLot = (id: string) => {
@@ -568,7 +609,19 @@ export function TraceabilityPage() {
     setPickerOpen(false);
     setJourneyOpen(false);
     setSelectedResidueLotId(id);
-    setParams({ lotId: id, direction, view }, { preventScrollReset: true });
+    pendingLotIdRef.current = id;
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("reportId");
+        next.delete("resultId");
+        next.set("lotId", id);
+        if (!next.get("direction")) next.set("direction", direction);
+        if (!next.get("view")) next.set("view", view);
+        return next;
+      },
+      { preventScrollReset: true },
+    );
     if (window.matchMedia("(max-width: 1023px)").matches) {
       resultRegion.current?.focus({ preventScroll: true });
       resultRegion.current?.scrollIntoView?.({ block: "start" });
@@ -576,9 +629,18 @@ export function TraceabilityPage() {
   };
 
   const updateFilter = (key: "direction" | "view", value: string) => {
-    const next = new URLSearchParams(params);
-    next.set(key, value);
-    setParams(next, { preventScrollReset: true });
+    const safeValue = key === "direction" && !canSources ? "forward" : value;
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (pendingLotIdRef.current && !next.get("reportId")) {
+          next.set("lotId", pendingLotIdRef.current);
+        }
+        next.set(key, safeValue);
+        return next;
+      },
+      { preventScrollReset: true },
+    );
   };
 
   const itemsCount = list.data?.items.length ?? 0;
@@ -608,10 +670,7 @@ export function TraceabilityPage() {
           )}
           <button
             type="button"
-            onClick={() => {
-              void list.refetch();
-              if (trace.isEnabled) void trace.refetch();
-            }}
+            onClick={handleRefresh}
             disabled={refreshing}
             title={refreshLabel}
             aria-label={refreshLabel}
@@ -1094,8 +1153,8 @@ export function TraceabilityPage() {
                     />
                     <p>
                       {text(
-                        "Dữ liệu truy vết hiện chỉ đầy đủ một phần (complete=false). Các lô, nguồn và mốc hiện có vẫn được hiển thị bên dưới.",
-                        "Trace data is currently incomplete (complete=false). Available lots, sources, and milestones are still displayed below.",
+                        "Truy xuất một phần — dữ liệu hiện có vẫn được hiển thị bên dưới.",
+                        "Partial trace — available lots, sources, and milestones are still displayed below.",
                       )}
                     </p>
                   </div>
@@ -1170,6 +1229,16 @@ export function TraceabilityPage() {
                       )}
                       {!holdSummary.direct &&
                         !holdSummary.inherited &&
+                        holdSummary.effectiveOnly && (
+                          <StatusBadge
+                            status="STALE"
+                            size="sm"
+                            label={text("HOLD có hiệu lực", "Effective HOLD")}
+                          />
+                        )}
+                      {!holdSummary.direct &&
+                        !holdSummary.inherited &&
+                        !holdSummary.effectiveOnly &&
                         holdSummary.anyLineageHold && (
                           <StatusBadge
                             status="STALE"
@@ -1185,6 +1254,14 @@ export function TraceabilityPage() {
                           {text("Không ghi nhận HOLD", "No HOLD recorded")}
                         </span>
                       )}
+                      {holdSummary.lineageNonHoldRestrictions.map((code) => (
+                        <StatusBadge
+                          key={code}
+                          status="PENDING"
+                          size="sm"
+                          label={nonHoldRestrictionLabel(code, locale)}
+                        />
+                      ))}
                     </div>
                   </div>
 
@@ -1219,16 +1296,56 @@ export function TraceabilityPage() {
                       <dt className="text-[11px] text-ink-secondary">
                         {text("Thị trường xuất khẩu", "Export market")}
                       </dt>
-                      <dd className="mt-0.5 font-semibold text-ink-primary">
+                      <dd className="mt-0.5 space-y-1 font-semibold text-ink-primary">
                         {exportMarket.status === "resolved" ? (
-                          exportMarket.destinations
-                            .map((d) => `${d.marketLabel} (${d.orderCode})`)
-                            .join(" · ")
+                          <>
+                            <p>
+                              {exportMarket.destinations
+                                .map((d) => {
+                                  const kindLabel =
+                                    d.kind === "planned"
+                                      ? text("Dự kiến", "Planned")
+                                      : text("Thực xếp", "Actual");
+                                  return `${d.marketLabel} (${d.orderCode} · ${kindLabel})`;
+                                })
+                                .join(" · ")}
+                            </p>
+                            {(exportMarket.hasMore ||
+                              exportMarket.failedContainers > 0) && (
+                              <div className="flex flex-wrap items-center gap-2 text-[11px] font-normal text-ink-secondary">
+                                <span>
+                                  {text(
+                                    `Đã đọc ${exportMarket.loadedContainers}/${exportMarket.totalContainers} container`,
+                                    `Loaded ${exportMarket.loadedContainers}/${exportMarket.totalContainers} containers`,
+                                  )}
+                                  {exportMarket.failedContainers > 0
+                                    ? ` · ${text(`${exportMarket.failedContainers} lỗi tải`, `${exportMarket.failedContainers} failed`)}`
+                                    : ""}
+                                </span>
+                                {exportMarket.hasMore && (
+                                  <button
+                                    type="button"
+                                    onClick={exportMarket.loadMore}
+                                    className="rounded-full border border-accent-primary/35 px-2.5 py-0.5 font-semibold text-accent-primary hover:bg-surface-raised"
+                                  >
+                                    {text("Tải thêm", "Load more")}
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </>
+                        ) : exportMarket.status === "unknown_in_scope" ? (
+                          <span className="text-ink-secondary">
+                            {text(
+                              "Chưa xác định trong lần truy xuất này",
+                              "Not determined in this trace",
+                            )}
+                          </span>
                         ) : exportMarket.status === "forbidden" ? (
                           <span className="text-ink-secondary">
                             {text(
-                              "Thiếu quyền đọc đơn xuất khẩu",
-                              "Missing export order read permission",
+                              "Không có quyền xem đơn xuất khẩu",
+                              "No permission to view export orders",
                             )}
                           </span>
                         ) : exportMarket.status === "loading" ? (
@@ -1254,6 +1371,9 @@ export function TraceabilityPage() {
                     </div>
                   </dl>
 
+                  {/* Cultivation & Safety Summary directly after identification */}
+                  <TraceSafetySummaryCard safety={safetySummary} />
+
                   {/* Unified Source Table kept inside the top Quick Summary area */}
                   <TraceSourceTable
                     key={traceScopeKey}
@@ -1262,6 +1382,7 @@ export function TraceabilityPage() {
                     positivePathCoverage={r.positivePathCoverage}
                     onTraceFromLab={(rId, resId) => {
                       setRunLabKey(null);
+                      pendingLotIdRef.current = null;
                       setParams(
                         { reportId: rId, resultId: resId, view },
                         { preventScrollReset: true },
@@ -1277,6 +1398,7 @@ export function TraceabilityPage() {
                     operations={operationsList}
                     loadingEdges={r.loadingEdges ?? []}
                     actualContainers={r.actualContainers ?? []}
+                    affectedPlans={r.affectedPlans}
                     onOpenJourney={() => {
                       setJourneyOpen(true);
                       document
@@ -1431,9 +1553,6 @@ export function TraceabilityPage() {
                       )}
                     </div>
                   )}
-
-                {/* Cultivation & Safety Summary */}
-                <TraceSafetySummaryCard safety={safetySummary} />
 
                 {/* Lot Journey (Table / Flowchart + Loading Details) */}
                 <TraceJourneySection

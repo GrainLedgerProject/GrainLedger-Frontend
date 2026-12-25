@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { apiFetch } from "@/api/client";
 import { withApiQuery } from "@/api/query";
+import { Decimal } from "@/shared/utils/decimalMass";
 import type { Source } from "../model/dashboardConfig";
 
 export type DashboardRow = Record<string, unknown>;
@@ -8,6 +9,7 @@ export interface DashboardCollection {
   items: DashboardRow[];
   totalCount: number | null;
   hasMore: boolean;
+  meta?: Record<string, unknown>;
 }
 const decimal = z.string().regex(/^-?\d+(\.\d+)?$/);
 const identity = { id: z.string() };
@@ -93,7 +95,89 @@ const schemas: Record<Source, z.ZodType<DashboardRow>> = {
       shippingTo: z.string(),
     })
     .passthrough(),
+  farmerOverview: z
+    .object({
+      ...identity,
+      code: z.string(),
+      status: z.string(),
+      receivedAt: z.string(),
+      companyName: z.string(),
+    })
+    .passthrough(),
+  farmerAssignments: z
+    .object({
+      ...identity,
+      companyId: z.string(),
+      plotSeasonId: z.string(),
+      startsOn: z.string(),
+      endsOn: z.string(),
+      version: z.number(),
+    })
+    .passthrough(),
+  farmerSubmissions: z
+    .object({
+      ...identity,
+      companyId: z.string(),
+      assignmentId: z.string(),
+      status: z.string(),
+      revisionNo: z.number(),
+      version: z.number(),
+    })
+    .passthrough(),
 };
+
+const farmerOverviewPayloadSchema = z.object({
+  plots: z.array(
+    z
+      .object({
+        id: z.string(),
+        companyId: z.string(),
+        companyName: z.string(),
+        code: z.string(),
+        areaHa: z.union([z.number(), z.string()]),
+      })
+      .passthrough(),
+  ),
+  procurements: z.array(
+    z
+      .object({
+        id: z.string(),
+        companyId: z.string(),
+        companyName: z.string(),
+        code: z.string(),
+        receivedAt: z.string(),
+        status: z.string(),
+        lines: z.array(
+          z
+            .object({
+              id: z.string(),
+              lineNo: z.number(),
+              plotSeasonId: z.string(),
+              plotCode: z.string(),
+              riceVariety: z.string(),
+              netMassKg: z.string(),
+              moisturePercent: z.string(),
+              unitPricePerKg: z.string().nullable().optional(),
+              purchaseValueVnd: z.string().nullable().optional(),
+            })
+            .passthrough(),
+        ),
+      })
+      .passthrough(),
+  ),
+  page: z.number().int().positive().optional(),
+  pageSize: z.number().int().positive().optional(),
+  totalCount: z.number().int().nonnegative().optional(),
+  hasMore: z.boolean().optional(),
+  purchaseSummary: z.object({
+    currency: z.string(),
+    recordedValue: z.string(),
+    pricedLines: z.number().int().nonnegative(),
+    totalLines: z.number().int().nonnegative(),
+    completeness: z.string(),
+  }),
+});
+
 const paths: Record<Source, string> = {
   organizations: "/api/admin/organizations",
   users: "/api/admin/users",
@@ -109,6 +193,9 @@ const paths: Record<Source, string> = {
   labs: "/api/lab-reports",
   samples: "/api/samples",
   orders: "/api/export-orders",
+  farmerOverview: "/api/farmer/me/overview",
+  farmerAssignments: "/api/farmer/me/assignments",
+  farmerSubmissions: "/api/farmer/me/spray-submissions",
 };
 
 /** Validate before aggregating: a failed/malformed response must never become a zero KPI. */
@@ -116,6 +203,50 @@ export function parseDashboardCollection(
   source: Source,
   value: unknown,
 ): DashboardCollection {
+  if (source === "farmerOverview") {
+    const parsed = farmerOverviewPayloadSchema.safeParse(value);
+    if (!parsed.success) {
+      throw new Error(
+        `Dữ liệu tổng quan không đúng định dạng (${source}). / Invalid dashboard data (${source}).`,
+      );
+    }
+    const items = parsed.data.procurements.map((receipt) => {
+      const totalNetMassKg = receipt.lines
+        .reduce(
+          (sum, line) =>
+            sum.plus(
+              /^-?\d+(\.\d+)?$/.test(line.netMassKg) ? line.netMassKg : 0,
+            ),
+          new Decimal(0),
+        )
+        .toString();
+      const purchaseValueVnd = receipt.lines
+        .reduce(
+          (sum, line) =>
+            sum.plus(
+              line.purchaseValueVnd &&
+                /^-?\d+(\.\d+)?$/.test(line.purchaseValueVnd)
+                ? line.purchaseValueVnd
+                : 0,
+            ),
+          new Decimal(0),
+        )
+        .toString();
+      return { ...receipt, totalNetMassKg, purchaseValueVnd };
+    });
+    return {
+      items,
+      totalCount:
+        parsed.data.totalCount ??
+        (parsed.data.hasMore === true ? null : items.length),
+      hasMore: parsed.data.hasMore ?? false,
+      meta: {
+        plots: parsed.data.plots,
+        plotsCount: parsed.data.plots.length,
+        purchaseSummary: parsed.data.purchaseSummary,
+      },
+    };
+  }
   const input = Array.isArray(value) ? { items: value } : value;
   const result = z
     .object({
@@ -163,7 +294,9 @@ export async function loadDashboardSource(
   const value = await apiFetch<unknown>(
     withApiQuery(
       paths[source],
-      ["organizations", "users", "setup"].includes(source) ? undefined : query,
+      ["organizations", "users", "setup", "farmerAssignments"].includes(source)
+        ? undefined
+        : query,
     ),
     { signal },
   );

@@ -26,6 +26,7 @@ import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { useExportCommand } from "../hooks/useExportCommand";
 import { ContainerCommandFeedback } from "../components/ContainerCommandFeedback";
+import { BlendPlanHistory } from "../components/BlendPlanHistory";
 import { useExportDialogHeaderSlot } from "../model/exportActions";
 import {
   assessmentStatusLabel,
@@ -44,7 +45,6 @@ import {
   reservationStatusLabel,
   selectionModeLabel,
   trimDecimalText,
-  varietyStatusLabel,
   type NamedCatalogEntry,
 } from "../model/blendCodeLabels";
 import { massLabel } from "../model/exportPresentation";
@@ -212,26 +212,27 @@ export function BlendPlanReviewContent({
   const locale = text("vi", "en");
   const cache = useQueryClient();
   const user = useAuthStore((s) => s.user);
+  const userKey = user?.id ?? "anon";
   const canDecide =
     user?.role === "CUSTOMER_MANAGER" &&
     Boolean(user.permissions.includes("blend.approve"));
   const plan = useQuery({
-    queryKey: ["blend-plan", planId],
+    queryKey: ["blend-plan", userKey, planId],
     queryFn: () => planningEndpoints.getBlendPlan(planId),
     enabled: Boolean(planId),
   });
   const proposal = useQuery({
-    queryKey: ["blend-proposal", planId],
+    queryKey: ["blend-proposal", userKey, planId],
     queryFn: () => planningEndpoints.getProposal(planId),
     enabled: plan.data?.hasProposal === true,
   });
   const decision = useQuery({
-    queryKey: ["blend-decision", planId],
+    queryKey: ["blend-decision", userKey, planId],
     queryFn: () => planningEndpoints.getDecision(planId),
     enabled: Boolean(proposal.data),
   });
   const containerResource = useQuery({
-    queryKey: ["blend-plan-container", plan.data?.containerId],
+    queryKey: ["blend-plan-container", userKey, plan.data?.containerId],
     queryFn: () => exportEndpoints.getContainerResource(plan.data!.containerId),
     enabled: Boolean(plan.data?.containerId),
   });
@@ -373,7 +374,7 @@ export function BlendPlanReviewContent({
           ...body,
           reason: input.reason,
         });
-      cache.setQueryData(["blend-decision", planId], result);
+      cache.setQueryData(["blend-decision", userKey, planId], result);
     },
     async () => {
       setConfirmation(null);
@@ -1063,6 +1064,7 @@ export function BlendPlanReviewContent({
                 </ExportSection>
               </>
             )}
+            <BlendPlanHistory planId={plan.data.id} />
           </>
         )
       )}
@@ -1079,6 +1081,7 @@ export function BlendPlanReviewContent({
       )}
       <Modal
         isOpen={confirmation !== null}
+        className="rounded-2xl shadow-xl overflow-hidden"
         closeOnBackdrop={!command.isPending}
         onClose={() => {
           if (!command.isPending) setConfirmation(null);
@@ -1100,13 +1103,17 @@ export function BlendPlanReviewContent({
               )}
             </p>
             {confirmation.action !== "approve" && (
-              <label className="block space-y-2">
+              <label className="block space-y-1.5 text-xs font-semibold text-ink-secondary">
                 <span>{text("Lý do", "Reason")}</span>
                 <textarea
-                  className="w-full px-3 py-3 text-sm rounded-lg bg-surface-raised dark:bg-surface-base border border-ink-tertiary/20 focus:border-accent-primary focus:outline-none focus:rounded-lg"
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-raised px-3 py-2.5 text-xs font-normal text-ink-primary focus:border-accent-primary focus:outline-none dark:bg-surface-base"
                   required
                   maxLength={1000}
                   rows={3}
+                  placeholder={text(
+                    "Nhập lý do từ chối hoặc thu hồi...",
+                    "Enter rejection or revocation reason...",
+                  )}
                   value={reason}
                   disabled={command.isPending}
                   onChange={(e) => setReason(e.target.value)}
@@ -1146,7 +1153,11 @@ export function BlendPlanReviewContent({
               </button>
               <button
                 type="submit"
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border py-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:min-h-12 border-accent-primary bg-accent-primary px-4 text-ink-inverse hover:bg-accent-primary-dim"
+                className={
+                  confirmation.action === "approve"
+                    ? "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border py-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:min-h-12 border-accent-primary bg-accent-primary px-4 text-ink-inverse hover:bg-accent-primary-dim"
+                    : "inline-flex min-h-11 items-center justify-center gap-2 rounded-full border py-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:min-h-12 border-accent-danger bg-accent-danger px-4 text-white hover:opacity-90 dark:text-ink-inverse"
+                }
                 disabled={
                   command.isPending ||
                   (confirmation.action !== "approve" && !reason.trim())

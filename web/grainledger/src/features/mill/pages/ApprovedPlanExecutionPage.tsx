@@ -764,6 +764,7 @@ function ProductionWork({
           "Confirm that the saved draft records the actual batch.",
         ),
         confirmLabel: text("Chốt sản xuất", "Commit production"),
+        variant: "primary",
       })
     ) {
       command.submit({ action: "commit", version });

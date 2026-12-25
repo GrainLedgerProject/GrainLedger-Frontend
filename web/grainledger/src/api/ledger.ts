@@ -860,6 +860,11 @@ export interface ResidueEvaluation {
       version: number;
       kind: string;
       evidenceReference: string;
+      policyOrigin?: string | null;
+      policySettingId?: string | null;
+      policySettingVersion?: number | null;
+      ruleCode?: string | null;
+      componentKey?: string | null;
     }[];
   }[];
 }

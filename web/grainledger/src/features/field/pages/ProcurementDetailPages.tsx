@@ -37,6 +37,7 @@ import {
 } from "@/shared/ui/RecordWorkspace";
 import { StatusBadge, type StatusType } from "@/shared/ui/StatusBadge";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+import { ProcurementCostsPanel } from "../components/ProcurementCostsPanel";
 import { fieldPaths, receiptPath, sourceLotPath } from "../paths";
 
 const STAGE_LABELS: Record<string, [string, string]> = {
@@ -615,6 +616,9 @@ export function ProcurementDetailPage() {
   const { i18n } = useTranslation();
   const text = useWorkflowText();
   const { receiptId } = useParams();
+  const canReadCosts = useAuthStore((s) =>
+    Boolean(s.user?.permissions.includes("procurement-costs.read")),
+  );
   const infoHeadingId = useId();
   const itemsHeadingId = useId();
   const [selectedLine, setSelectedLine] =
@@ -820,6 +824,13 @@ export function ProcurementDetailPage() {
               </RecordTable>
             )}
           </section>
+
+          {canReadCosts && (
+            <ProcurementCostsPanel
+              procurementId={record.id}
+              items={record.items}
+            />
+          )}
         </>
       )}
 

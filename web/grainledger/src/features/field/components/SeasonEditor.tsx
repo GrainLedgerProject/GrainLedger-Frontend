@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDots, MagnifyingGlass, Warning } from "@phosphor-icons/react";
 import { useTranslation } from "react-i18next";
 import { catalogEndpoints } from "@/api/catalogs";
+import { plotSeasonContextEndpoints } from "@/api/captureExtended";
 import { ApiError } from "@/api/client";
 import { collectPages } from "@/api/query";
 import {
@@ -61,7 +62,19 @@ export function SeasonEditor({
   );
   const legacyVarietyName = (link?.riceVariety ?? "").trim();
   const [varietySearch, setVarietySearch] = useState("");
+  const [targetMarketId, setTargetMarketId] = useState(
+    link?.targetMarketId ?? "",
+  );
+  const [commitmentNote, setCommitmentNote] = useState(
+    link?.commitmentNote ?? "",
+  );
   const pendingLink = useRef<RegisterPlotSeasonRequest | null>(null);
+  const marketsQuery = useQuery({
+    queryKey: ["plot-season-market-options", userId],
+    queryFn: () => plotSeasonContextEndpoints.getMarketOptions(),
+    enabled: linkForm,
+    retry: false,
+  });
   const varietiesQuery = useQuery({
     queryKey: ["season-rice-varieties", userId],
     queryFn: () =>
@@ -160,12 +173,22 @@ export function SeasonEditor({
             assignOnly && action.type === "editLink"
               ? action.link.plotId
               : String(form.get("plotId") ?? "");
+          const trimmedMarketId = targetMarketId.trim();
+          const trimmedNote = commitmentNote.trim();
           if (action.type === "editLink") {
+            const marketChanged =
+              trimmedMarketId !== (action.link.targetMarketId ?? "");
+            const noteChanged =
+              trimmedNote !== (action.link.commitmentNote ?? "");
             await procurement.updatePlotSeason(action.link.id, {
               plotId,
               seasonId: resolvedSeasonId,
               riceVarietyId: resolvedVarietyId,
               expectedVersion: action.link.version,
+              ...(marketChanged
+                ? { targetMarketId: trimmedMarketId || null }
+                : {}),
+              ...(noteChanged ? { commitmentNote: trimmedNote || null } : {}),
             });
             return action.link.id;
           }
@@ -174,6 +197,8 @@ export function SeasonEditor({
             seasonId: resolvedSeasonId,
             riceVariety: null,
             riceVarietyId: resolvedVarietyId,
+            ...(trimmedMarketId ? { targetMarketId: trimmedMarketId } : {}),
+            ...(trimmedNote ? { commitmentNote: trimmedNote } : {}),
           };
           const prior = pendingLink.current?.payload;
           if (
@@ -181,7 +206,9 @@ export function SeasonEditor({
             prior.plotId !== body.plotId ||
             prior.seasonId !== body.seasonId ||
             prior.riceVariety !== body.riceVariety ||
-            prior.riceVarietyId !== body.riceVarietyId
+            prior.riceVarietyId !== body.riceVarietyId ||
+            (prior.targetMarketId ?? null) !== (trimmedMarketId || null) ||
+            (prior.commitmentNote ?? null) !== (trimmedNote || null)
           ) {
             pendingLink.current = {
               deviceId: "grainledger-web",
@@ -438,6 +465,63 @@ export function SeasonEditor({
                       />
                     </div>
                   )}
+                </div>
+                <div className="space-y-3 rounded-xl border border-ink-tertiary/15 p-3">
+                  <div>
+                    <label htmlFor={`${id}-target-market`}>
+                      {text(
+                        "Thị trường mục tiêu (tùy chọn)",
+                        "Target market (optional)",
+                      )}
+                    </label>
+                    <select
+                      id={`${id}-target-market`}
+                      name="targetMarketId"
+                      disabled={assignOnly}
+                      value={targetMarketId}
+                      onChange={(event) => setTargetMarketId(event.target.value)}
+                      className="mt-1.5"
+                    >
+                      <option value="">
+                        {text(
+                          "-- Không chọn thị trường --",
+                          "-- No target market --",
+                        )}
+                      </option>
+                      {link?.targetMarketId &&
+                        !(marketsQuery.data?.items ?? []).some(
+                          (m) => m.id === link.targetMarketId,
+                        ) && (
+                          <option value={link.targetMarketId}>
+                            {link.targetMarketName
+                              ? `${link.targetMarketName} (${link.targetMarketCode ?? ""})`
+                              : link.targetMarketId}
+                          </option>
+                        )}
+                      {(marketsQuery.data?.items ?? []).map((market) => (
+                        <option key={market.id} value={market.id}>
+                          {market.name} ({market.code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor={`${id}-commitment-note`}>
+                      {text(
+                        "Ghi chú cam kết canh tác (tùy chọn)",
+                        "Commitment note (optional)",
+                      )}
+                    </label>
+                    <input
+                      id={`${id}-commitment-note`}
+                      name="commitmentNote"
+                      type="text"
+                      disabled={assignOnly}
+                      value={commitmentNote}
+                      onChange={(event) => setCommitmentNote(event.target.value)}
+                      className="mt-1.5"
+                    />
+                  </div>
                 </div>
               </>
             ) : (

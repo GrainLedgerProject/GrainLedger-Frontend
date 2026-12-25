@@ -1,4 +1,5 @@
 import type { ApiPage, PageQuery } from "./query";
+import type { CandidateResiduePreviewResult, ExportOrderEvent } from "./exports";
 import { apiFetch } from "./client";
 import { withApiQuery } from "./query";
 
@@ -17,10 +18,12 @@ export const planningEndpoints = {
     ),
   getBlendPlan: (id: string) =>
     apiFetch<BlendPlanDraftDto>(`/api/blend-plans/${encodeURIComponent(id)}`),
-  getHistory: (id: string) =>
-    apiFetch<unknown>(`/api/blend-plans/${encodeURIComponent(id)}/history`),
+  getHistory: (id: string, query?: PageQuery) =>
+    apiFetch<ApiPage<ExportOrderEvent>>(
+      withApiQuery(`/api/blend-plans/${encodeURIComponent(id)}/history`, query),
+    ),
   previewResidue: (id: string, body: PlanResiduePreviewRequest) =>
-    apiFetch<unknown>(
+    apiFetch<PlanResiduePreviewResponse>(
       `/api/blend-plans/${encodeURIComponent(id)}/residue-preview`,
       { method: "POST", body: JSON.stringify(body) },
     ),
@@ -87,7 +90,7 @@ export const planningEndpoints = {
     compatibilityPolicyId: string;
     at?: string;
   }) =>
-    apiFetch<unknown>(
+    apiFetch<ApplicableYieldRuleDto>(
       withApiQuery("/api/ledger/planning-yield-rules/applicable", query),
     ),
   createQualityObservation: (body: PlanningQualityObservationRequest) =>
@@ -105,6 +108,59 @@ export const planningEndpoints = {
       withApiQuery("/api/ledger/planning-quality-observations", query),
     ),
 };
+
+export interface ApplicableYieldRuleDto {
+  id: string;
+  facilityId: string;
+  compatibilityPolicyId: string;
+  versionNo: number;
+  outputFraction: string;
+  effectiveFrom: string;
+  effectiveTo?: string | null;
+  evidenceId: string;
+  publishedAt: string;
+}
+
+export interface PlanResiduePreviewResponse {
+  status: string;
+  findings: string[];
+  inputMassKg?: string | null;
+  scopeRevision?: string | null;
+  residueSnapshotAt?: string | null;
+  evidenceStatus?: string | null;
+  hypotheticalBlendStatus?: string | null;
+  assessmentStatus: string;
+  predictedOutputKg?: string | null;
+  residue?: Array<{
+    lotId: string;
+    results?: CandidateResiduePreviewResult[];
+  }>;
+  hypotheticalBlend?: {
+    results?: CandidateResiduePreviewResult[];
+  } | null;
+  outputYieldPolicy?: {
+    id: string;
+    versionNo: number;
+    outputFraction: string;
+    evidenceId: string;
+    effectiveFrom: string;
+    effectiveTo?: string | null;
+  } | null;
+  applicableMrl?: {
+    status: string;
+    versionId?: string | null;
+    versionNo?: number | null;
+    publishedLimitCount?: number;
+  } | null;
+  assessmentFindings?: Array<{
+    code: string;
+    status: string;
+    actual?: string | null;
+    limit?: string | null;
+    unit?: string | null;
+    reference?: string | null;
+  }>;
+}
 
 export interface AssessmentPolicy extends PublishBlendAssessmentPolicyRequest {
   versionNo: number;

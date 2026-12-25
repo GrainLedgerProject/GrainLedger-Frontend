@@ -5,6 +5,8 @@ export * from "./client";
 export * from "./compliance";
 export * from "./ledger";
 export * from "./procurement";
+export * from "./farmerAccess";
+export * from "./captureExtended";
 export * from "./profile";
 export * from "./health";
 export * from "./residue";

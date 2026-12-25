@@ -1,5 +1,6 @@
 import { auditPaths } from "@/features/audit/paths";
 import { adminPaths } from "@/features/admin/paths";
+import { farmerPaths } from "@/features/farmer/paths";
 import { fieldPaths } from "@/features/field/paths";
 import { millPaths, stockSearchPath } from "@/features/mill/paths";
 import { compliancePaths, labResultPath } from "@/features/compliance/paths";
@@ -387,6 +388,87 @@ export function getMetrics(
           "availableKg",
         ),
       ];
+    case "FARMER": {
+      const overviewMeta = data.farmerOverview?.meta as
+        | {
+            plots?: Array<{ id: string; code: string; companyName: string }>;
+            purchaseSummary?: {
+              currency: string;
+              recordedValue: string;
+              pricedLines: number;
+              totalLines: number;
+              completeness: string;
+            };
+          }
+        | undefined;
+      const plots = overviewMeta?.plots ?? [];
+      const purchaseSummary = overviewMeta?.purchaseSummary;
+      const needsInfoCount = rows(data, "farmerSubmissions").filter((row) =>
+        ["NEEDS_INFORMATION", "DRAFT"].includes(str(row, "status")),
+      ).length;
+      const recordedValue = purchaseSummary
+        ? new Intl.NumberFormat(locale === "vi" ? "vi-VN" : "en-GB", {
+            maximumFractionDigits: 0,
+          }).format(Number(purchaseSummary.recordedValue || 0))
+        : null;
+      return [
+        {
+          label: ["Thửa ruộng liên kết", "Linked plots"],
+          value: data.farmerOverview ? String(plots.length) : null,
+          source: "farmerOverview",
+          icon: "map",
+          tone: "primary",
+          detail: plots.length
+            ? plots
+                .slice(0, 3)
+                .map((p) => p.code)
+                .join(", ")
+            : text(["Chưa có thửa ruộng liên kết", "No linked plots yet"], locale),
+        },
+        {
+          label: ["Phân công mùa vụ", "Season assignments"],
+          value: count(data, "farmerAssignments"),
+          source: "farmerAssignments",
+          icon: "clock",
+          tone: "info",
+          detail: scopeNote(data.farmerAssignments, locale),
+        },
+        {
+          label: ["Khai báo phun thuốc", "Spray declarations"],
+          value: count(data, "farmerSubmissions"),
+          source: "farmerSubmissions",
+          icon: "leaf",
+          tone: needsInfoCount > 0 ? "warning" : "primary",
+          detail:
+            needsInfoCount > 0
+              ? text(
+                  [
+                    `${needsInfoCount} bản nháp / cần bổ sung`,
+                    `${needsInfoCount} drafts / need info`,
+                  ],
+                  locale,
+                )
+              : scopeNote(data.farmerSubmissions, locale),
+        },
+        {
+          label: ["Giá trị thu mua đã ghi nhận", "Recorded purchase value"],
+          value: recordedValue,
+          unit: purchaseSummary?.currency ?? "VND",
+          source: "farmerOverview",
+          icon: "receipt",
+          tone: "primary",
+          detail: purchaseSummary
+            ? text(
+                [
+                  `${purchaseSummary.pricedLines}/${purchaseSummary.totalLines} dòng đã định giá`,
+                  `${purchaseSummary.pricedLines}/${purchaseSummary.totalLines} priced lines`,
+                ],
+                locale,
+              )
+            : scopeNote(data.farmerOverview, locale),
+        },
+      ];
+    }
     case "AUTHORIZED_STOCK_VIEWER":
       return [
         metric(["Lô trong phạm vi xem", "Authorized lots"], "stock", "package"),
@@ -444,6 +526,13 @@ const statuses: Record<string, Copy> = {
   ACKNOWLEDGED: ["Đã tiếp nhận", "Acknowledged"],
   ISOLATED: ["Đã cách ly", "Isolated"],
   RESPONDED: ["Đã phản hồi", "Responded"],
+  SUBMITTED: ["Đã nộp", "Submitted"],
+  NEEDS_INFORMATION: ["Cần bổ sung", "Needs info"],
+  ACCEPTED: ["Đã duyệt", "Accepted"],
+  RECORDED: ["Đã ghi nhận", "Recorded"],
+  REJECTED: ["Từ chối", "Rejected"],
+  WITHDRAWN: ["Đã rút", "Withdrawn"],
+  LINKED: ["Đã liên kết", "Linked"],
 };
 export const statusLabel = (value: string, locale: Locale) =>
   statuses[value] ? text(statuses[value], locale) : value;
@@ -461,7 +550,9 @@ export function chartSource(role: UserRole): Source {
             ? "labs"
             : role === "CUSTOMER_EXPORT_OFFICER"
               ? "orders"
-              : "stock";
+              : role === "FARMER"
+                ? "farmerSubmissions"
+                : "stock";
 }
 export function getChart(
   role: UserRole,
@@ -667,6 +758,24 @@ export function getPriorities(
       exportPaths.orders,
       "warning",
     );
+  if (role === "FARMER") {
+    push(
+      "farmerSubmissions",
+      (row) => ["NEEDS_INFORMATION", "DRAFT"].includes(str(row, "status")),
+      "status",
+      ["Khai báo phun thuốc cần hoàn thiện", "Spray declaration needs follow-up"],
+      farmerPaths.submissions,
+      "warning",
+    );
+    push(
+      "farmerAssignments",
+      () => true,
+      "code",
+      ["Phân công mùa vụ đang hiệu lực", "Active plot-season assignment"],
+      farmerPaths.calendar,
+      "info",
+    );
+  }
   if (role === "AUTHORIZED_STOCK_VIEWER")
     for (const row of rows(data, "stock").filter(restricted).slice(0, 5))
       result.push({
@@ -704,7 +813,9 @@ export function listSource(role: UserRole): Source {
           ? "labs"
           : role === "CUSTOMER_EXPORT_OFFICER"
             ? "orders"
-            : "stock";
+            : role === "FARMER"
+              ? "farmerOverview"
+              : "stock";
 }
 export function getList(
   role: UserRole,
@@ -771,6 +882,17 @@ export function getList(
           value: `${formatMass(str(row, "requiredMassKg"), 3, locale)} kg`,
           path: exportPaths.orders,
           tone: "info",
+        };
+      if (role === "FARMER")
+        return {
+          id,
+          title: str(row, "code"),
+          detail: str(row, "companyName"),
+          value: `${formatMass(str(row, "totalNetMassKg"), 3, locale)} kg`,
+          status,
+          date: str(row, "receivedAt"),
+          path: farmerPaths.calendar,
+          tone: "primary",
         };
       return {
         id,

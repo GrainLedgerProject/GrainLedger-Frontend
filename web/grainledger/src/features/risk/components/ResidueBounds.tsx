@@ -485,13 +485,17 @@ function ResidueEvaluationPanel({ lotId }: { lotId: string }) {
                           {text("Quy tắc áp dụng:", "Applied rules:")}
                         </span>
                         <ul className="mt-1 flex flex-wrap gap-1.5">
-                          {row.rules.map((rule) => (
+                          {row.rules.map((rule, ruleIdx) => (
                             <li
-                              key={`${rule.id}:${rule.kind}`}
+                              key={`${rule.id}:${rule.kind}:${rule.componentKey ?? ruleIdx}`}
                               className="rounded-md border border-ink-tertiary/20 bg-surface-raised px-2 py-0.5 font-mono text-[11px] text-ink-secondary dark:bg-surface-base"
                             >
-                              {rule.kind} · v{rule.version} ·{" "}
-                              {rule.evidenceReference}
+                              {rule.kind}
+                              {rule.componentKey ? ` [${rule.componentKey}]` : ""} · v
+                              {rule.version}
+                              {rule.evidenceReference
+                                ? ` · ${rule.evidenceReference}`
+                                : ""}
                             </li>
                           ))}
                         </ul>

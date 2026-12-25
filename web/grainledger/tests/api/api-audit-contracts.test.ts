@@ -4,8 +4,20 @@ import { catalogsEndpoints } from "@/api/catalogs";
 import { residueEndpoints } from "@/api/residue";
 import { collectPages } from "@/api/query";
 import { mrlImportSchema } from "@/features/catalogs/model/mrlImport";
-import { policyChoices } from "@/features/compliance/model/companyPolicies";
-import type { ResidueProfileVersion } from "@/api/residue";
+import {
+  buildPackChoices,
+  latestCompanyFactorTip,
+} from "@/features/compliance/model/companyPolicies";
+import {
+  parseFactorExpression,
+  validateStepsClient,
+} from "@/features/compliance/model/residuePolicies";
+import { parseLabCsv } from "@/features/compliance/model/labCsv";
+import {
+  auditAdoption,
+  auditPack,
+  auditSystemFactor,
+} from "../fixtures/apiAuditData";
 
 vi.mock("@/api/client", () => ({
   apiFetch: vi.fn(),
@@ -36,6 +48,7 @@ describe("Audit API contracts", () => {
       decisionAt: request.effectiveFrom,
     });
   });
+
   it("sends the viewed ETag for draft edits, limits and publication", async () => {
     await catalogsEndpoints.updateMrlVersion(
       "version/1",
@@ -69,6 +82,7 @@ describe("Audit API contracts", () => {
       { method: "POST", headers: { "If-Match": '"9"' } },
     );
   });
+
   it("uses bodyless catalog DELETE with the required concurrency header", async () => {
     await catalogsEndpoints.deleteActiveSubstance("sub/1", '"3"');
     expect(apiFetch).toHaveBeenLastCalledWith(
@@ -82,6 +96,7 @@ describe("Audit API contracts", () => {
     });
     expect(() => catalogsEndpoints.deleteCommodity("rice", "")).toThrow();
   });
+
   it("preserves the exact decimal token when writing a reviewed MRL limit", async () => {
     await catalogsEndpoints.upsertMrlLimit(
       "version",
@@ -101,6 +116,7 @@ describe("Audit API contracts", () => {
       ),
     ).toThrow();
   });
+
   it("loads every catalog/limit page and rejects invalid pagination", async () => {
     const load = vi
       .fn()
@@ -112,7 +128,24 @@ describe("Audit API contracts", () => {
       collectPages(vi.fn().mockResolvedValue({ items: [], hasMore: true })),
     ).rejects.toThrow("pagination");
   });
-  it("uses the actual import and batch routes, propagating unsupported-server errors", async () => {
+  it("supports plan history pagination and applicable yield rule lookup", async () => {
+    const { planningEndpoints } = await import("@/api/planning");
+    await planningEndpoints.getHistory("plan/1", { page: 2, pageSize: 20 });
+    expect(apiFetch).toHaveBeenLastCalledWith(
+      "/api/blend-plans/plan%2F1/history?page=2&pageSize=20",
+    );
+
+    await planningEndpoints.getApplicableYieldRules({
+      ownerId: "owner-1",
+      facilityId: "fac-1",
+      compatibilityPolicyId: "compat-1",
+    });
+    expect(apiFetch).toHaveBeenLastCalledWith(
+      "/api/ledger/planning-yield-rules/applicable?ownerId=owner-1&facilityId=fac-1&compatibilityPolicyId=compat-1",
+    );
+  });
+
+  it("uses the new 4-layer composable policy routes instead of removed Schema-2 routes", async () => {
     await catalogsEndpoints.importMrlVersion({ ...request, effectiveTo: null });
     expect(apiFetch).toHaveBeenLastCalledWith(
       "/api/mrl-versions/import",
@@ -121,14 +154,67 @@ describe("Audit API contracts", () => {
         body: JSON.stringify({ ...request, effectiveTo: null }),
       }),
     );
+
+    await residueEndpoints.getAnalyticalMethods({ activeOnly: true });
+    expect(apiFetch).toHaveBeenLastCalledWith(
+      "/api/analytical-methods?activeOnly=true",
+    );
+
+    await residueEndpoints.setAnalyticalMethodStatus("m/1", { isActive: false });
+    expect(apiFetch).toHaveBeenLastCalledWith(
+      "/api/analytical-methods/m%2F1/status",
+      { method: "PATCH", body: '{"isActive":false}' },
+    );
+
+    await residueEndpoints.getMethodPolicies({ methodId: "m-1" });
+    expect(apiFetch).toHaveBeenLastCalledWith(
+      "/api/residue-method-policies?methodId=m-1",
+    );
+
+    await residueEndpoints.getMassDefaults({ commodityId: "rice-1" });
+    expect(apiFetch).toHaveBeenLastCalledWith(
+      "/api/residue-mass-defaults?commodityId=rice-1",
+    );
+
+    await residueEndpoints.getSubstanceFactors({
+      commodityId: "rice-1",
+      substanceId: "sub-1",
+    });
+    expect(apiFetch).toHaveBeenLastCalledWith(
+      "/api/residue-substance-factors?commodityId=rice-1&substanceId=sub-1",
+    );
+
+    await residueEndpoints.getPacks({
+      commodityId: "rice-1",
+      code: "RICE-FLOW-01",
+    });
+    expect(apiFetch).toHaveBeenLastCalledWith(
+      "/api/residue-packs?commodityId=rice-1&code=RICE-FLOW-01",
+    );
+
     const error = new Error("Unsupported backend");
     vi.mocked(apiFetch).mockRejectedValueOnce(error);
     await expect(
-      residueEndpoints.batchPolicySettings({ items: [] }),
+      residueEndpoints.adoptPack({
+        id: "ad-1",
+        companyId: "company",
+        packCode: "RICE-FLOW-01",
+        packVersionId: "pack-1",
+        versionNo: 1,
+        supersedesId: null,
+        overrideFactorVersionIds: [],
+        effectiveFrom: "2026-11-18T00:00:00Z",
+        effectiveTo: null,
+        evidenceRef: "QA/1",
+        applicabilityStatement: "Rice",
+        reviewedBy: "Reviewer",
+        reviewAuthority: "Lab",
+        reviewedAt: "2026-11-18T00:00:00Z",
+      }),
     ).rejects.toBe(error);
     expect(apiFetch).toHaveBeenLastCalledWith(
-      "/api/residue-policy-settings/batch",
-      { method: "POST", body: '{"items":[]}' },
+      "/api/residue-pack-adoptions",
+      expect.objectContaining({ method: "POST" }),
     );
   });
 });
@@ -160,44 +246,104 @@ describe("MRL import validation", () => {
   });
 });
 
-describe("Company policy source selection", () => {
-  const profile = {
-    id: "old",
-    code: "FLOW-1",
-    kind: "FLOW",
-    schemaVersion: 2,
-    companyId: null,
-    supersedesId: null,
-  } as ResidueProfileVersion;
-  it("selects the unique series tip in the requested owning scope", () => {
-    const rules = [
-      profile,
-      { ...profile, id: "tip", supersedesId: "old" },
-      { ...profile, id: "other-company", companyId: "other" },
-    ];
-    expect(
-      policyChoices(rules, [], "company", "SYSTEM_DEFAULT")[0].source?.id,
-    ).toBe("tip");
-    expect(policyChoices(rules, [], "company", "COMPANY_OVERRIDE")).toEqual([]);
+describe("Factor precision & CSV method validation", () => {
+  it("parses exact scalars and ranges without losing precision", () => {
+    expect(parseFactorExpression("0.123456789012345678")).toEqual({
+      lower: "0.123456789012345678",
+      upper: "0.123456789012345678",
+    });
+    expect(parseFactorExpression("[0.40, 0.550000000000000001]")).toEqual({
+      lower: "0.40",
+      upper: "0.550000000000000001",
+    });
+    expect(parseFactorExpression("0.80..0.40")).toBeNull();
+    expect(parseFactorExpression("-0.1")).toBeNull();
   });
-  it("never falls back from retired or conflicting tips to an earlier version", () => {
-    const retired = {
-      ...profile,
-      id: "retired",
-      supersedesId: "old",
-      retirement: { reason: "Retired" },
-    } as ResidueProfileVersion;
+
+  it("enforces unit factor 1 on mass-conservation defaults", () => {
     expect(
-      policyChoices([profile, retired], [], "company", "SYSTEM_DEFAULT")[0]
-        .source,
-    ).toBeNull();
-    expect(
-      policyChoices(
-        [profile, { ...profile, id: "conflict" }],
-        [],
-        "company",
-        "SYSTEM_DEFAULT",
-      )[0].conflict,
-    ).toBe(true);
+      validateStepsClient(
+        [
+          {
+            id: "s-1",
+            process: "BLENDING",
+            inputStage: "HEAD_RICE",
+            outputStage: "BLENDED_RICE",
+            outputFraction: "BLENDED_RICE",
+            conditions: "UNCONDITIONAL",
+            factorLower: "1.01",
+            factorUpper: "1.01",
+            factorSemantics: "STEP_CONCENTRATION",
+            anchorStage: null,
+            homogeneousMixing: true,
+          },
+        ],
+        { requireUnitFactor: true },
+      ),
+    ).toContain("factor = 1");
+  });
+
+  it("validates and canonicalizes CSV method codes against active catalog", () => {
+    const valid = parseLabCsv(
+      "testLabel,originalResultText,resultKind,numericValue,method\nTricyclazole,0.01 mg/kg,NUMERIC,0.01,lc-ms/ms",
+      { activeMethodCodes: ["LC-MS/MS"] },
+    );
+    expect(valid.errors).toEqual([]);
+    expect(valid.rows[0].method).toBe("LC-MS/MS");
+
+    const unknown = parseLabCsv(
+      "testLabel,originalResultText,resultKind,numericValue,method\nTricyclazole,0.01 mg/kg,NUMERIC,0.01,LEGACY-FREE-TEXT",
+      { activeMethodCodes: ["LC-MS/MS"] },
+    );
+    expect(unknown.errors[0]).toContain("LEGACY-FREE-TEXT");
+  });
+});
+
+describe("Company pack selection & factor lineage", () => {
+  it("resolves latest pack tip, adoption tip, and flags conflicting series", () => {
+    const v3 = {
+      ...auditPack,
+      id: "pack-3",
+      versionNo: 3,
+      supersedesId: auditPack.id,
+    };
+    const choices = buildPackChoices([auditPack, v3], [auditAdoption], "company");
+    expect(choices).toHaveLength(1);
+    expect(choices[0].latestPack?.id).toBe("pack-3");
+    expect(choices[0].latestAdoption?.id).toBe("adoption-1");
+    expect(choices[0].packConflict).toBe(false);
+
+    const forked = buildPackChoices(
+      [auditPack, { ...auditPack, id: "pack-conflict", versionNo: 3 }],
+      [],
+      "company",
+    );
+    expect(forked[0].packConflict).toBe(true);
+    expect(forked[0].latestPack).toBeNull();
+  });
+
+  it("tracks latest company factor across all packs for monotonic versioning", () => {
+    const c1 = {
+      ...auditSystemFactor,
+      id: "ov-1",
+      companyId: "company",
+      versionNo: 1,
+      supersedesId: null,
+    };
+    const c2 = {
+      ...auditSystemFactor,
+      id: "ov-2",
+      companyId: "company",
+      versionNo: 2,
+      supersedesId: "ov-1",
+    };
+    const tip = latestCompanyFactorTip(
+      [auditSystemFactor, c1, c2],
+      "company",
+      "rice-1",
+      "sub-1",
+    );
+    expect(tip.tip?.id).toBe("ov-2");
+    expect(tip.highestVersion).toBe(2);
   });
 });

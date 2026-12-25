@@ -219,6 +219,7 @@ export function ExportDossiersWorkspace({
 
 function DossierPreview({ container }: { container: ExportContainerDto }) {
   const text = useWorkflowText();
+  const userKey = useAuthStore((s) => s.user?.id ?? "anon");
   const canAttach = useAuthStore(
     ({ user }) =>
       user?.role === "CUSTOMER_EXPORT_OFFICER" &&
@@ -229,11 +230,11 @@ function DossierPreview({ container }: { container: ExportContainerDto }) {
   const [allVersions, setAllVersions] = useState(false);
   const [type, setType] = useState("ALL");
   const dossier = useQuery({
-    queryKey: ["container-dossier", container.id],
+    queryKey: ["container-dossier", userKey, container.id],
     queryFn: () => containerExecutionEndpoints.getDossier(container.id),
   });
   const workflow = useQuery({
-    queryKey: ["container-workflow", container.id],
+    queryKey: ["container-workflow", userKey, container.id],
     queryFn: () => containerExecutionEndpoints.getWorkflow(container.id),
   });
   const download = useMutation({

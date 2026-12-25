@@ -271,6 +271,7 @@
       "today": "Today at Processing Line",
       "receiving": "Receiving & Weigh-in",
       "operations": "Processing Operations",
+      "operationsView": "View processing steps",
       "containerWork": "Container work",
       "newOperation": "Record Operation",
       "corrections": "Correction Requests",
@@ -284,9 +285,19 @@
       "farmers": "Farmers",
       "plots": "Rice Plots",
       "seasons": "Crop seasons",
+      "cropCalendar": "Crop Calendar",
+      "preharvest": "Preharvest Screening",
+      "pesticideProducts": "Pesticide Products",
+      "farmerAccess": "Farmer Access",
+      "farmerReviews": "Farmer Spray Reviews",
       "declarations": "Pesticide Declarations",
       "receipts": "Paddy Intake",
       "samples": "Field Sample Seals"
+    },
+    "farmer": {
+      "submissions": "Spray Declarations",
+      "calendar": "Crop Calendar",
+      "acceptInvite": "Accept Farmer Invitation"
     },
     "risk": {
       "traceback": "Bidirectional Traceback",
@@ -301,7 +312,7 @@
       "safetyMargin": "MRL Safety Margin",
       "byproductMixing": "Byproduct Variety Mixing",
       "mrlVersions": "MRL Limit Tables",
-      "residueProfiles": "Residue profiles",
+      "residueProfiles": "Residue policy packs",
       "residueRisk": "Reassessment Events & Residue Risk"
     },
     "export": {
@@ -2140,8 +2151,8 @@
     },
     "policy": {
       "tag": "RESIDUE POLICY",
-      "title": "Company residue policies",
-      "subtitle": "Adopt reviewed scientific profiles with company scoped revisions and change history.",
+      "title": "Company residue pack adoptions",
+      "subtitle": "Review commodity policy packs, pin system versions, and publish company factor overrides.",
       "denied": "A valid owning company and residue policy management permission are required to open this page.",
       "adopt": "Adopt reviewed profiles",
       "mode": "Policy source",
@@ -2173,7 +2184,7 @@
     "eyebrow": "COMPANY SETTINGS",
     "title": "Byproduct Variety Mixing",
     "subtitle": "Configure whether rice varieties may be mixed during BRAN and HUSK handling. Changes affect future mixing only.",
-    "denied": "Customer Manager role, valid company assignment, and byproduct.variety-policy.manage permission are required.",
+    "denied": "Export Manager role, valid company assignment, and byproduct.variety-policy.manage permission are required.",
     "reload": "Reload",
     "loading": "Loading byproduct mixing policies...",
     "scopeNote": "Paddy and finished milled rice lots keep strict variety identity. These overrides apply independently to future BRAN and HUSK byproduct pools for your company.",

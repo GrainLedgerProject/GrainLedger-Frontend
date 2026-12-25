@@ -870,8 +870,8 @@ export function blendFindingHint(
     case "ASSESSMENT_POLICY_MISSING":
     case "ASSESSMENT_POLICY_INVALID":
       return text(
-        "Quản lý khách hàng cần công bố chính sách đánh giá xuất khẩu hợp lệ cho thị trường.",
-        "Customer Manager: publish a valid market assessment policy.",
+        "Quản lý xuất khẩu cần công bố chính sách đánh giá xuất khẩu hợp lệ cho thị trường.",
+        "Export Manager: publish a valid market assessment policy.",
       );
     case "APPLICABLE_MRL_MISSING":
       return text(
@@ -891,13 +891,13 @@ export function blendFindingHint(
       );
     case "QUALITY_RULE_MISSING":
       return text(
-        "Quản lý khách hàng cần bổ sung quy tắc tính chỉ tiêu chất lượng đã rà soát.",
-        "Customer Manager: add a reviewed quality calculation rule.",
+        "Quản lý xuất khẩu cần bổ sung quy tắc tính chỉ tiêu chất lượng đã rà soát.",
+        "Export Manager: add a reviewed quality calculation rule.",
       );
     case "QUALITY_EVIDENCE_MISSING":
       return text(
-        "Quản lý khách hàng cần xác nhận kết quả chất lượng lô hàng trên Sổ cái.",
-        "Customer Manager: confirm finished-lot quality with Ledger evidence.",
+        "Quản lý xuất khẩu cần xác nhận kết quả chất lượng lô hàng trên Sổ cái.",
+        "Export Manager: confirm finished-lot quality with Ledger evidence.",
       );
     case "QUALITY_SPECIFICATION_MISSING":
       return text(
@@ -906,18 +906,18 @@ export function blendFindingHint(
       );
     case "SOURCE_LAB_SELECTION_MISSING":
       return text(
-        "Quản lý khách hàng cần rà soát và chọn báo cáo kiểm nghiệm cho mọi lô nguồn và hoạt chất bắt buộc.",
-        "Customer Manager: review and confirm a laboratory report selection for every contributing source and required substance.",
+        "Quản lý xuất khẩu cần rà soát và chọn báo cáo kiểm nghiệm cho mọi lô nguồn và hoạt chất bắt buộc.",
+        "Export Manager: review and confirm a laboratory report selection for every contributing source and required substance.",
       );
     case "SOURCE_LAB_SELECTION_CONFLICT":
       return text(
-        "Quản lý khách hàng cần xử lý các báo cáo kiểm nghiệm xung đột trước khi lập phương án.",
-        "Customer Manager: review conflicting laboratory reports and confirm supersession before planning.",
+        "Quản lý xuất khẩu cần xử lý các báo cáo kiểm nghiệm xung đột trước khi lập phương án.",
+        "Export Manager: review conflicting laboratory reports and confirm supersession before planning.",
       );
     case "SOURCE_LAB_REQUIRED":
       return text(
-        "Quản lý khách hàng cần xác nhận kết quả phòng lab cho từng lô nguồn; không dùng cận nhóm nguồn thay thế.",
-        "Customer Manager: confirm laboratory results for every contributing source and required substance.",
+        "Quản lý xuất khẩu cần xác nhận kết quả phòng lab cho từng lô nguồn; không dùng cận nhóm nguồn thay thế.",
+        "Export Manager: confirm laboratory results for every contributing source and required substance.",
       );
     case "RESIDUE_COVERAGE_INCOMPLETE":
     case "RESIDUE_INPUT_EVIDENCE_MISSING":

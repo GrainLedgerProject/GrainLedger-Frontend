@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useAuthStore } from "@/app/store/authStore";
 import {
   containerExecutionEndpoints,
   type ContainerExecution,
@@ -10,6 +11,7 @@ import { useContainerCommand } from "../hooks/useContainerCommand";
 import { ContainerCommandFeedback } from "./ContainerCommandFeedback";
 import { Factory, PaperPlaneTilt } from "@phosphor-icons/react";
 import { productionStateLabel } from "../model/blendCodeLabels";
+import { massLabel } from "../model/exportPresentation";
 
 export function ContainerProductionPanel({
   container: c,
@@ -23,9 +25,11 @@ export function ContainerProductionPanel({
   saved: () => Promise<void>;
 }) {
   const text = useWorkflowText();
+  const locale = text("vi", "en");
+  const userKey = useAuthStore((s) => s.user?.id ?? "anon");
   const [reason, setReason] = useState("");
   const production = useQuery({
-    queryKey: ["container-production", c.id],
+    queryKey: ["container-production", userKey, c.id],
     queryFn: () => containerExecutionEndpoints.getProduction(c.id),
     staleTime: 0,
   });
@@ -105,7 +109,11 @@ export function ContainerProductionPanel({
                     {text("Khối lượng đầu ra mục tiêu", "Target output")}
                   </span>
                   <span className="font-mono font-bold text-ink-primary">
-                    {production.data.targetKg ?? production.data.plannedKg} kg
+                    {massLabel(
+                      production.data.targetKg ?? production.data.plannedKg,
+                      locale,
+                    )}{" "}
+                    kg
                   </span>
                 </div>
               )}
@@ -115,7 +123,7 @@ export function ContainerProductionPanel({
                     {text("Khối lượng còn cần sản xuất", "Remaining to produce")}
                   </span>
                   <span className="font-mono font-bold text-ink-primary">
-                    {production.data.remainingProductionKg} kg
+                    {massLabel(production.data.remainingProductionKg, locale)} kg
                   </span>
                 </div>
               )}
@@ -137,7 +145,7 @@ export function ContainerProductionPanel({
                       {inp.lotCode || inp.lotId}
                     </span>
                     <span className="font-mono text-ink-secondary">
-                      {inp.approvedKg ?? inp.quantityKg} kg
+                      {massLabel(inp.approvedKg ?? inp.quantityKg, locale)} kg
                     </span>
                   </li>
                 ))}
@@ -185,14 +193,54 @@ export function ContainerProductionPanel({
         )}
 
       {reviewable && (
-        <form onSubmit={event => { event.preventDefault(); review("approve"); }} className="gl-workflow">
-          <fieldset disabled={command.isPending || command.uncertain || production.isFetching} className="space-y-3">
-            <label>{text("Lý do duyệt đầu ra thực tế", "Actual output review reason")}
-              <textarea value={reason} onChange={event => setReason(event.target.value)} maxLength={1000} required />
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            review("approve");
+          }}
+          className="space-y-3 border-t border-ink-tertiary/15 pt-4"
+        >
+          <fieldset
+            disabled={command.isPending || command.uncertain || production.isFetching}
+            className="space-y-3"
+          >
+            <label className="block space-y-1.5 text-xs font-semibold text-ink-secondary">
+              <span>
+                {text(
+                  "Lý do duyệt đầu ra thực tế",
+                  "Actual output review reason",
+                )}{" "}
+                *
+              </span>
+              <textarea
+                className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs font-normal text-ink-primary dark:bg-surface-raised"
+                rows={3}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                maxLength={1000}
+                required
+                placeholder={text(
+                  "Nhập nhận xét kiểm tra chất lượng / lý do duyệt hoặc từ chối...",
+                  "Enter review notes or approval/rejection reason...",
+                )}
+              />
             </label>
-            <div className="flex flex-wrap gap-2">
-              <button type="submit" disabled={!reason.trim()}>{text("Duyệt đầu ra", "Approve output")}</button>
-              <button type="button" disabled={!reason.trim()} onClick={() => review("reject")}>{text("Từ chối đầu ra", "Reject output")}</button>
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={!reason.trim()}
+                onClick={() => review("reject")}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-functional-rejected-border bg-functional-rejected-bg px-4 py-2 text-xs font-semibold text-accent-danger transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {text("Từ chối đầu ra", "Reject output")}
+              </button>
+              <button
+                type="submit"
+                disabled={!reason.trim()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-accent-primary px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-accent-primary-dim disabled:cursor-not-allowed disabled:opacity-50 dark:text-ink-inverse"
+              >
+                {text("Duyệt đầu ra", "Approve output")}
+              </button>
             </div>
           </fieldset>
         </form>

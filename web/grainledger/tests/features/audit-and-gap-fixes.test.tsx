@@ -210,6 +210,62 @@ describe("Frontend report 1 & gap report fixes", () => {
     expect(invalid.errors[0]).toContain("numericValue is required");
   });
 
+  it("queries server-side receiving threshold companies on search and pagination", async () => {
+    await i18n.changeLanguage("vi");
+    vi.spyOn(ledgerEndpoints, "getReceivingThresholds").mockResolvedValue({
+      systemDefault: { percentage: "1.0", version: "v1" },
+      companyOverrides: [],
+    });
+    vi.spyOn(adminEndpoints, "getOrganizations").mockResolvedValue([]);
+    const companiesSpy = vi
+      .spyOn(ledgerEndpoints, "getReceivingThresholdCompanies")
+      .mockResolvedValue({
+        items: [
+          {
+            companyId: "comp-1",
+            companyName: "Mekong Grain Co",
+            percentage: "0.4",
+            version: "v3",
+          },
+        ],
+        page: 1,
+        pageSize: 10,
+        totalCount: 12,
+        hasMore: true,
+      });
+
+    wrap(<ReceivingThresholdsPage />);
+    expect(await screen.findByText("Mekong Grain Co")).toBeTruthy();
+    expect(companiesSpy).toHaveBeenCalledWith({
+      search: undefined,
+      page: 1,
+      pageSize: 10,
+    });
+
+    const searchInput = screen.getByRole("searchbox", {
+      name: "Tìm kiếm doanh nghiệp",
+    });
+    fireEvent.change(searchInput, { target: { value: "Mekong" } });
+    fireEvent.submit(searchInput.closest("form")!);
+
+    await waitFor(() =>
+      expect(companiesSpy).toHaveBeenCalledWith({
+        search: "Mekong",
+        page: 1,
+        pageSize: 10,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Trang sau" }));
+    await waitFor(() =>
+      expect(companiesSpy).toHaveBeenCalledWith({
+        search: "Mekong",
+        page: 2,
+        pageSize: 10,
+      }),
+    );
+  });
+
   it("requires explicit user-entered delete reason in ReceivingThresholdsPage", async () => {
     await i18n.changeLanguage("vi");
     vi.spyOn(ledgerEndpoints, "getReceivingThresholds").mockResolvedValue({
@@ -286,6 +342,120 @@ describe("Frontend report 1 & gap report fixes", () => {
     expect((document.getElementById("userActiveCheck") as HTMLInputElement).disabled).toBe(true);
     const submitBtn = document.querySelector('form button[type="submit"]') as HTMLButtonElement;
     expect(submitBtn.disabled).toBe(true);
+  });
+
+  it("allows assigning org-independent Farmer role to a pending user without organization", async () => {
+    useAuthStore.setState({
+      isAuthenticated: true,
+      accessToken: "mock",
+      user: {
+        id: "admin-1",
+        email: "admin@grainledger.test",
+        displayName: "Admin",
+        role: "MILL_ADMIN",
+        permissions: ["identity.manage", "platform.configure"],
+        isActive: true,
+      },
+    });
+    vi.spyOn(adminEndpoints, "getUsers").mockResolvedValue([
+      {
+        id: "pending-farmer",
+        email: "farmer@grainledger.test",
+        displayName: "Pending Farmer",
+        phoneNumber: null,
+        role: null,
+        organizationId: null,
+        organizationName: null,
+        isActive: true,
+        etag: '"v-pending"',
+      },
+    ]);
+    vi.spyOn(adminEndpoints, "getOrganizations").mockResolvedValue([
+      { id: "cust-1", kind: "Customer", name: "Customer One" },
+    ]);
+    vi.spyOn(adminEndpoints, "getRoles").mockResolvedValue([
+      { name: "ExportStaff", organizationKind: "Customer" },
+      { name: "Farmer", organizationKind: null },
+    ]);
+    const updateSpy = vi
+      .spyOn(adminEndpoints, "updateUserAccess")
+      .mockResolvedValue({});
+
+    wrap(<UserAccessManagementPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /Grant access/i }));
+
+    const roleSelect = document.getElementById("access-role") as HTMLSelectElement;
+    const orgSelect = document.getElementById("access-org") as HTMLSelectElement;
+    expect(roleSelect.disabled).toBe(false);
+    fireEvent.change(roleSelect, { target: { value: "Farmer" } });
+    expect(orgSelect.disabled).toBe(true);
+    expect(orgSelect.value).toBe("");
+
+    fireEvent.submit(roleSelect.closest("form")!);
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith("pending-farmer", '"v-pending"', {
+        role: "Farmer",
+        organizationId: null,
+        isActive: true,
+      });
+    });
+  });
+
+  it("clears organizationId when switching an existing organization user to Farmer", async () => {
+    useAuthStore.setState({
+      isAuthenticated: true,
+      accessToken: "mock",
+      user: {
+        id: "admin-1",
+        email: "admin@grainledger.test",
+        displayName: "Admin",
+        role: "MILL_ADMIN",
+        permissions: ["identity.manage", "platform.configure"],
+        isActive: true,
+      },
+    });
+    vi.spyOn(adminEndpoints, "getUsers").mockResolvedValue([
+      {
+        id: "org-user",
+        email: "staff@grainledger.test",
+        displayName: "Org Staff",
+        phoneNumber: null,
+        role: "ExportStaff",
+        organizationId: "cust-1",
+        organizationName: "Customer One",
+        isActive: true,
+        etag: '"v-org"',
+      },
+    ]);
+    vi.spyOn(adminEndpoints, "getOrganizations").mockResolvedValue([
+      { id: "cust-1", kind: "Customer", name: "Customer One" },
+    ]);
+    vi.spyOn(adminEndpoints, "getRoles").mockResolvedValue([
+      { name: "ExportStaff", organizationKind: "Customer" },
+      { name: "Farmer", organizationKind: null },
+    ]);
+    const updateSpy = vi
+      .spyOn(adminEndpoints, "updateUserAccess")
+      .mockResolvedValue({});
+
+    wrap(<UserAccessManagementPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /Grant access/i }));
+
+    const roleSelect = document.getElementById("access-role") as HTMLSelectElement;
+    const orgSelect = document.getElementById("access-org") as HTMLSelectElement;
+    expect(orgSelect.value).toBe("cust-1");
+    fireEvent.change(roleSelect, { target: { value: "Farmer" } });
+    expect(orgSelect.value).toBe("");
+    expect(orgSelect.disabled).toBe(true);
+
+    fireEvent.submit(roleSelect.closest("form")!);
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith("org-user", '"v-org"', {
+        role: "Farmer",
+        organizationId: null,
+        isActive: true,
+      });
+    });
   });
 
   it("includes read-only sidebar items for farms.read, platform.read, and lab.read, and preserves legacy redirects", () => {

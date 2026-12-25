@@ -22,6 +22,21 @@ const fieldSampleRegistrationPage = lazyScreen(() =>
 const offlineSyncQueuePage = lazyScreen(() =>
   import("./pages/OfflineSyncQueuePage").then(module => ({ default: module.OfflineSyncQueuePage })),
 );
+const farmerAccessPage = lazyScreen(() =>
+  import("./pages/FarmerAccessPage").then((m) => ({ default: m.FarmerAccessPage })),
+);
+const farmerSprayReviewsPage = lazyScreen(() =>
+  import("./pages/FarmerSprayReviewsPage").then((m) => ({ default: m.FarmerSprayReviewsPage })),
+);
+const pesticideProductsPage = lazyScreen(() =>
+  import("./pages/PesticideProductsPage").then((m) => ({ default: m.PesticideProductsPage })),
+);
+const preharvestScreeningPage = lazyScreen(() =>
+  import("./pages/PreharvestScreeningPage").then((m) => ({ default: m.PreharvestScreeningPage })),
+);
+const cropCalendarPage = lazyScreen(() =>
+  import("./pages/CropCalendarPage").then((m) => ({ default: m.CropCalendarPage })),
+);
 
 export const fieldRoutes = [
   screenRoute(fieldPaths.farmers, farmerRegistrationPage, {
@@ -35,6 +50,26 @@ export const fieldRoutes = [
   screenRoute(fieldPaths.seasons, cropSeasonsPage, {
     roles: ["MILL_ADMIN", "CUSTOMER_PROCUREMENT_OFFICER", "CUSTOMER_MANAGER"],
     anyPermissions: ["platform.configure", "farms.write", "farms.read"],
+  }),
+  screenRoute(fieldPaths.cropCalendar, cropCalendarPage, {
+    roles: ["CUSTOMER_PROCUREMENT_OFFICER", "CUSTOMER_MANAGER"],
+    anyPermissions: ["farms.write", "farms.read"],
+  }),
+  screenRoute(fieldPaths.preharvest, preharvestScreeningPage, {
+    roles: ["CUSTOMER_PROCUREMENT_OFFICER", "CUSTOMER_MANAGER"],
+    anyPermissions: ["farms.write", "farms.read"],
+  }),
+  screenRoute(fieldPaths.pesticideProducts, pesticideProductsPage, {
+    roles: ["CUSTOMER_PROCUREMENT_OFFICER", "CUSTOMER_MANAGER"],
+    anyPermissions: ["farms.write", "farms.read"],
+  }),
+  screenRoute(fieldPaths.farmerAccess, farmerAccessPage, {
+    roles: ["CUSTOMER_PROCUREMENT_OFFICER"],
+    permission: "farmer-access.manage",
+  }),
+  screenRoute(fieldPaths.farmerReviews, farmerSprayReviewsPage, {
+    roles: ["CUSTOMER_PROCUREMENT_OFFICER"],
+    permission: "farmer-submissions.review",
   }),
   screenRoute(fieldPaths.declarations, pesticideDeclarationPage, {
     roles: ["CUSTOMER_PROCUREMENT_OFFICER", "CUSTOMER_MANAGER"],

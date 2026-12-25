@@ -1091,10 +1091,27 @@ export const MrlComplianceCheckPage: React.FC = () => {
                 {selectedReport.residueBindings &&
                   selectedReport.residueBindings.length > 0 && (
                     <div className="mt-3 p-3.5 rounded-xl border border-ink-tertiary/15 bg-surface-raised/50 space-y-2 text-xs">
-                      <div className="font-bold text-ink-primary">
-                        Liên kết quy tắc dư lượng sau xác nhận (
-                        {selectedReport.residueBindings.length})
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-bold text-ink-primary">
+                          Kết quả liên kết tự động lúc xác nhận chứng thư (lịch sử ·{" "}
+                          {selectedReport.residueBindings.length})
+                        </div>
+                        {canSelectEvidence && (
+                          <Link
+                            to={
+                              compliancePaths.residueEvidence +
+                              "?report=" +
+                              encodeURIComponent(selectedReport.id)
+                            }
+                            className="text-[11px] font-semibold text-accent-primary underline"
+                          >
+                            Kiểm tra trạng thái hiện tại
+                          </Link>
+                        )}
                       </div>
+                      <p className="text-[11px] text-ink-secondary">
+                        Đây là ảnh chụp kết quả liên kết ngay tại thời điểm xác nhận chứng thư. Nếu bạn đã rà soát ngoại lệ và công bố liên kết sau đó, hãy kiểm tra trạng thái hiện tại trong mục Chứng cứ dư lượng.
+                      </p>
                       <ul className="space-y-1.5">
                         {selectedReport.residueBindings.map((binding) => (
                           <li
@@ -1110,9 +1127,8 @@ export const MrlComplianceCheckPage: React.FC = () => {
                               size="sm"
                               label={
                                 binding.published
-                                  ? "Đã áp dụng quy tắc"
-                                  : binding.reasons?.join(", ") ||
-                                    "Chưa áp dụng"
+                                  ? "Đã liên kết khi xác nhận"
+                                  : `Chưa liên kết khi xác nhận (lịch sử): ${binding.reasons?.join(", ") || "Cần rà soát"}`
                               }
                             />
                           </li>

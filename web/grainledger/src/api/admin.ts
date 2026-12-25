@@ -53,7 +53,7 @@ export type OrganizationKind = "Mill" | "Customer";
 
 export interface AdminRoleDto {
   name: string;
-  organizationKind: OrganizationKind;
+  organizationKind: OrganizationKind | null;
 }
 
 export interface UpdateAccessRequest {

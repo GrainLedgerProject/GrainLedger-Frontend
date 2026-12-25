@@ -16,9 +16,16 @@ import {
   exportPaths,
   planReviewPath,
 } from "@/features/export/paths";
+import { canAccessContainerTrace } from "@/features/export/model/containerTraceLink";
 import { receiptPath, sourceLotPath } from "@/features/field/paths";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+import {
+  getLedgerEventRoleLabel,
+  getMilestoneRoleLabel,
+  isUuidLike,
+  type WorkflowMilestoneId,
+} from "@/shared/utils/workflowRoleLabels";
 import type { FlowLayout } from "../model/traceFlow";
 import { traceRelationLabel, traceStageLabel } from "../model/traceFlow";
 import type { UnifiedSourceSummary } from "../model/traceSourceSummary";
@@ -88,7 +95,7 @@ export interface TraceAffectedPlan {
 }
 
 interface MilestonePresence {
-  id: string;
+  id: WorkflowMilestoneId;
   label: string;
   hasData: boolean;
   count?: number;
@@ -103,6 +110,7 @@ function computeMilestones({
   operations,
   loadingEdges,
   actualContainers,
+  affectedPlans,
   dossier,
 }: {
   text: (vi: string, en: string) => string;
@@ -113,6 +121,7 @@ function computeMilestones({
   operations: TraceJourneyOperation[];
   loadingEdges: LoadingEdge[];
   actualContainers: ActualContainerTargetSummary[];
+  affectedPlans?: TraceAffectedPlan[];
   dossier?: ContainerDossier | null;
 }): MilestonePresence[] {
   const opKinds = new Set(
@@ -157,6 +166,11 @@ function computeMilestones({
   const hasContainerLoading =
     totalLoadLines > 0 ||
     actualContainers.some((c) => Number(c.linkedLoadedKg || "0") > 0);
+  const hasExplicitApproval = Boolean(
+    affectedPlans?.some(
+      (p) => Boolean(p.activeApproval) || p.status?.toUpperCase() === "APPROVED",
+    ),
+  );
 
   return [
     {
@@ -181,6 +195,15 @@ function computeMilestones({
       label: text("Xay xát", "Milling"),
       hasData: hasMilling,
     },
+    ...(hasExplicitApproval
+      ? [
+          {
+            id: "approval" as const,
+            label: text("Duyệt phương án", "Plan approved"),
+            hasData: true,
+          },
+        ]
+      : []),
     {
       id: "blending",
       label: text("Phối trộn", "Blending"),
@@ -195,8 +218,8 @@ function computeMilestones({
     ...(dossier
       ? [
           {
-            id: "snapshot",
-            label: text("Snapshot đóng hồ sơ", "Closure Snapshot"),
+            id: "snapshot" as const,
+            label: text("Đã đóng hồ sơ", "Dossier closed"),
             hasData: true,
           },
         ]
@@ -212,6 +235,7 @@ export function TraceMilestoneStrip({
   operations,
   loadingEdges,
   actualContainers,
+  affectedPlans,
   dossier,
   onOpenJourney,
 }: {
@@ -222,10 +246,12 @@ export function TraceMilestoneStrip({
   operations: TraceJourneyOperation[];
   loadingEdges: LoadingEdge[];
   actualContainers: ActualContainerTargetSummary[];
+  affectedPlans?: TraceAffectedPlan[];
   dossier?: ContainerDossier | null;
   onOpenJourney: () => void;
 }) {
   const text = useWorkflowText();
+  const locale: "vi" | "en" = text("vi", "en") === "en" ? "en" : "vi";
   const milestones = useMemo(
     () =>
       computeMilestones({
@@ -237,6 +263,7 @@ export function TraceMilestoneStrip({
         operations,
         loadingEdges,
         actualContainers,
+        affectedPlans,
         dossier,
       }),
     [
@@ -248,6 +275,7 @@ export function TraceMilestoneStrip({
       operations,
       loadingEdges,
       actualContainers,
+      affectedPlans,
       dossier,
     ],
   );
@@ -258,27 +286,39 @@ export function TraceMilestoneStrip({
         <span className="font-semibold text-ink-secondary mr-1">
           {text("Hành trình:", "Journey:")}
         </span>
-        {milestones.map((m, idx) => (
-          <span key={m.id} className="inline-flex items-center gap-1">
-            {idx > 0 && (
-              <ArrowRight
-                size={11}
-                className="text-ink-tertiary"
-                aria-hidden="true"
-              />
-            )}
-            <span
-              className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
-                m.hasData
-                  ? "border-functional-balanced-border bg-functional-balanced-bg/60 text-accent-primary"
-                  : "border-ink-tertiary/20 bg-surface-raised text-ink-tertiary"
-              }`}
-            >
-              <span>{m.label}</span>
-              {m.count != null && <span className="font-mono">({m.count})</span>}
+        {milestones.map((m, idx) => {
+          const roleLabel = m.hasData ? getMilestoneRoleLabel(m.id, locale) : null;
+          return (
+            <span key={m.id} className="inline-flex items-center gap-1">
+              {idx > 0 && (
+                <ArrowRight
+                  size={11}
+                  className="text-ink-tertiary"
+                  aria-hidden="true"
+                />
+              )}
+              <span
+                className={`inline-flex flex-col items-start rounded-xl border px-2.5 py-0.5 text-[11px] font-medium leading-tight ${
+                  m.hasData
+                    ? "border-functional-balanced-border bg-functional-balanced-bg/60 text-accent-primary"
+                    : "border-ink-tertiary/20 bg-surface-raised text-ink-tertiary"
+                }`}
+              >
+                <span className="inline-flex items-center gap-1">
+                  <span>{m.label}</span>
+                  {m.count != null && (
+                    <span className="font-mono">({m.count})</span>
+                  )}
+                </span>
+                {roleLabel && (
+                  <span className="text-[10px] font-normal text-ink-secondary">
+                    {roleLabel}
+                  </span>
+                )}
+              </span>
             </span>
-          </span>
-        ))}
+          );
+        })}
       </div>
 
       <button
@@ -350,13 +390,7 @@ export function TraceJourneySection({
   const user = useAuthStore((s) => s.user);
   const canOpenReceipt = user?.role === "CUSTOMER_MANAGER";
   const canOpenPlan = Boolean(user?.permissions.includes("export-orders.read"));
-  const canOpenContainerTrace =
-    (user?.role === "CUSTOMER_MANAGER" || user?.role === "MILL_ADMIN") &&
-    Boolean(
-      user.permissions.some(
-        (p) => p === "trace.read.tenant" || p === "trace.read.all",
-      ),
-    );
+  const canOpenContainerTrace = canAccessContainerTrace(user);
   const [journeyMode, setJourneyMode] = useState<"timeline" | "flowchart">(
     "timeline",
   );
@@ -375,18 +409,18 @@ export function TraceJourneySection({
     actorName?: string | null;
     actorId?: string | null;
   }): ReactNode => {
-    if (item.fromParty && item.toParty) {
+    if (item.fromParty?.trim() && item.toParty?.trim()) {
       return (
         <span>
-          {text("Bên giao → Bên nhận:", "Handover:")}{" "}
+          {text("Bên giao → Bên nhận:", "From → To:")}{" "}
           <strong className="text-ink-primary">
             {item.fromParty} → {item.toParty}
           </strong>
         </span>
       );
     }
-    const actor = item.actorName || item.actorId;
-    if (actor) {
+    const actor = item.actorName?.trim();
+    if (actor && !isUuidLike(actor)) {
       return (
         <span>
           {text("Người thực hiện:", "Actor:")}{" "}
@@ -464,6 +498,18 @@ export function TraceJourneySection({
                               locale,
                             )}
                           </span>
+                          {getLedgerEventRoleLabel(
+                            op?.kind ?? edge.relationType ?? edge.kind,
+                            locale,
+                          ) && (
+                            <span className="rounded-full border border-ink-tertiary/20 bg-surface-raised px-2 py-0 text-[10px] font-medium text-ink-secondary">
+                              {text("Vai trò phụ trách:", "Responsible:")}{" "}
+                              {getLedgerEventRoleLabel(
+                                op?.kind ?? edge.relationType ?? edge.kind,
+                                locale,
+                              )}
+                            </span>
+                          )}
                           {op?.facilityId && (
                             <span>
                               · {facilityNames.get(op.facilityId) ?? op.facilityId}
@@ -496,6 +542,12 @@ export function TraceJourneySection({
                           {traceRelationLabel(op.kind, locale)}
                         </span>
                         <div className="flex flex-wrap gap-2 text-[11px] text-ink-secondary">
+                          {getLedgerEventRoleLabel(op.kind, locale) && (
+                            <span className="rounded-full border border-ink-tertiary/20 bg-surface-raised px-2 py-0 text-[10px] font-medium text-ink-secondary">
+                              {text("Vai trò phụ trách:", "Responsible:")}{" "}
+                              {getLedgerEventRoleLabel(op.kind, locale)}
+                            </span>
+                          )}
                           {op.facilityId && (
                             <span>
                               {facilityNames.get(op.facilityId) ?? op.facilityId}
@@ -616,9 +668,14 @@ export function TraceJourneySection({
             <div className="space-y-3">
               {/* 1. Cultivation & Spray */}
               <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/35 p-3 space-y-1.5">
-                <h4 className="font-semibold text-ink-primary">
-                  {text("Canh tác & Phun thuốc", "Cultivation & Spray")}
-                </h4>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h4 className="font-semibold text-ink-primary">
+                    {text("Canh tác & Phun thuốc", "Cultivation & Spray")}
+                  </h4>
+                  <span className="rounded-full border border-ink-tertiary/20 bg-surface-base px-2 py-0.5 text-[10px] font-medium text-ink-secondary">
+                    {getMilestoneRoleLabel("cultivation", locale)}
+                  </span>
+                </div>
                 {summary.groups.length === 0 &&
                 summary.unquantifiedSources.length === 0 ? (
                   <p className="text-ink-tertiary">
@@ -644,9 +701,14 @@ export function TraceJourneySection({
 
               {/* 2. Procurement */}
               <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/35 p-3 space-y-1.5">
-                <h4 className="font-semibold text-ink-primary">
-                  {text("Thu mua", "Procurement")}
-                </h4>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h4 className="font-semibold text-ink-primary">
+                    {text("Thu mua", "Procurement")}
+                  </h4>
+                  <span className="rounded-full border border-ink-tertiary/20 bg-surface-base px-2 py-0.5 text-[10px] font-medium text-ink-secondary">
+                    {getMilestoneRoleLabel("procurement", locale)}
+                  </span>
+                </div>
                 {summary.groups.length === 0 &&
                 summary.unquantifiedSources.length === 0 &&
                 summary.missingProvenanceSources.length === 0 ? (

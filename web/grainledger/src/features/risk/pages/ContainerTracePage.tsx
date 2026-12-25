@@ -6,7 +6,7 @@ import React, {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   ArrowsClockwise,
@@ -29,6 +29,7 @@ import {
 import { exportEndpoints } from "@/api/exports";
 import { ledgerEndpoints, type SetupApiResponse } from "@/api/ledger";
 import { useAuthStore } from "@/app/store/authStore";
+import { canAccessContainerTrace } from "@/features/export/model/containerTraceLink";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Feedback } from "@/shared/ui/Workflow";
@@ -48,6 +49,10 @@ import { TraceSourceTable } from "../components/TraceSourceTable";
 import { useTraceExportMarket } from "../hooks/useTraceExportMarket";
 import { useTraceSafetySummary } from "../hooks/useTraceSafetySummary";
 import { buildTraceFlowGraph, traceLotOrder } from "../model/traceFlow";
+import {
+  nonHoldRestrictionLabel,
+  summarizeContainerTraceHoldState,
+} from "../model/traceHoldState";
 import {
   buildContainerSourceSummary,
   formatCompactKg,
@@ -353,12 +358,11 @@ function mapContainerStatusLabel(
 export function ContainerTracePage() {
   const text = useWorkflowText();
   const locale: "vi" | "en" = text("vi", "en") === "en" ? "en" : "vi";
+  const queryClient = useQueryClient();
   const [params, setParams] = useSearchParams();
   const containerId = params.get("container") ?? "";
   const user = useAuthStore((state) => state.user);
-  const allowed = user?.permissions.some(
-    (p) => p === "trace.read.tenant" || p === "trace.read.all",
-  );
+  const allowed = canAccessContainerTrace(user);
   const canPlaceHold = Boolean(
     user?.role === "CUSTOMER_MANAGER" &&
       user.permissions.includes("holds.manage"),
@@ -455,6 +459,7 @@ export function ContainerTracePage() {
   const [journeyOpen, setJourneyOpen] = useState(false);
   const [selectedResidueLotId, setSelectedResidueLotId] = useState<string>("");
   const [holdModalOpen, setHoldModalOpen] = useState(false);
+  const [refreshNonce, setRefreshNonce] = useState(0);
 
   if (containerId !== prevContainerId) {
     setPrevContainerId(containerId);
@@ -497,7 +502,7 @@ export function ContainerTracePage() {
     staleTime: Infinity,
   });
 
-  const record = trace.data;
+  const record = trace.error ? undefined : trace.data;
   const scopeKey = `${user?.id ?? "anon"}:${user?.organizationId ?? "none"}:${containerId}:${record?.traceId ?? ""}`;
 
   const facilityNames = useMemo(
@@ -522,20 +527,13 @@ export function ContainerTracePage() {
     [record],
   );
 
-  const heldLineageLots = useMemo(
+  const containerHoldSummary = useMemo(
     () =>
-      orderedAncestryLots.filter(
-        (lot) =>
-          Boolean(lot.restrictions?.length) ||
-          Boolean(lot.directHold) ||
-          Boolean(lot.effectiveHold) ||
-          Boolean(lot.directHoldIds?.length) ||
-          Boolean(lot.effectiveHoldIds?.length),
-      ),
-    [orderedAncestryLots],
+      summarizeContainerTraceHoldState(record?.holds, orderedAncestryLots),
+    [record?.holds, orderedAncestryLots],
   );
-  const containerHoldCount = record?.holds?.length ?? 0;
-  const hasAnyHold = containerHoldCount > 0 || heldLineageLots.length > 0;
+  const { containerHoldCount, heldLineageLots, hasAnyHold } =
+    containerHoldSummary;
 
   const sourceSummary = useMemo(
     () =>
@@ -590,12 +588,13 @@ export function ContainerTracePage() {
 
   const exportMarket = useTraceExportMarket({
     mode: "container",
-    enabled: Boolean(record),
+    enabled: Boolean(allowed && record),
     userId: user?.id,
     organizationId: user?.organizationId,
     canReadOrders: canBrowseOrders,
     containerId,
     knownOrderId: record?.orderId ?? null,
+    refreshNonce,
   });
 
   const safetySummary = useTraceSafetySummary({
@@ -607,7 +606,8 @@ export function ContainerTracePage() {
     canReadSpray,
     canReadSamples,
     canReadLab,
-    enabled: Boolean(record && sourceSummary),
+    enabled: Boolean(allowed && record && sourceSummary),
+    refreshNonce,
   });
 
   const closedDossierQuery = useQuery({
@@ -700,11 +700,60 @@ export function ContainerTracePage() {
   const isValidParam = Boolean(
     containerId && containerIdPattern.test(containerId),
   );
-  const refreshing = trace.isFetching || setup.isFetching;
+  const refreshing =
+    trace.isFetching ||
+    setup.isFetching ||
+    safetySummary.isLoading ||
+    exportMarket.status === "loading";
   const showFullSelector = !record || pickerOpen;
   const statusMeta = mapContainerStatusLabel(focusContainerStatus, text);
   const traceForbidden =
     trace.error instanceof ApiError && trace.error.status === 403;
+
+  const handleRefresh = () => {
+    const uid = user?.id ?? "anon";
+    const oid = user?.organizationId ?? "none";
+    const userKey = `${uid}:${oid}`;
+    for (const psId of sourceSummary?.uniquePlotSeasonIds ?? []) {
+      void queryClient.invalidateQueries({
+        queryKey: ["trace-spray-list", uid, oid, psId],
+      });
+    }
+    void queryClient.invalidateQueries({
+      queryKey: ["trace-spray-detail", uid, oid],
+    });
+    for (const srcId of sourceSummary?.uniqueSourceRecordIds ?? []) {
+      void queryClient.invalidateQueries({
+        queryKey: ["trace-source-samples", uid, oid, srcId],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["trace-source-samples-inf", uid, oid, srcId],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["trace-source-lab-reports", uid, oid, srcId],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["trace-source-lab-reports-inf", uid, oid, srcId],
+      });
+    }
+    void queryClient.invalidateQueries({
+      queryKey: ["trace-sample-handovers", uid, oid],
+    });
+    void queryClient.invalidateQueries({
+      queryKey: ["trace-export-container", userKey, containerId],
+    });
+    for (const dest of exportMarket.destinations) {
+      void queryClient.invalidateQueries({
+        queryKey: ["trace-export-order", userKey, dest.orderId],
+      });
+    }
+    void queryClient.invalidateQueries({
+      queryKey: ["trace-container-dossier", user?.id, user?.organizationId, containerId],
+    });
+    setRefreshNonce((n) => n + 1);
+    void setup.refetch();
+    void trace.refetch();
+  };
 
   return (
     <div className="space-y-4 pb-8">
@@ -735,10 +784,7 @@ export function ContainerTracePage() {
           {allowed && isValidParam && (
             <button
               type="button"
-              onClick={() => {
-                void setup.refetch();
-                void trace.refetch();
-              }}
+              onClick={handleRefresh}
               disabled={refreshing}
               aria-label={text(
                 "Tải lại truy vết container",
@@ -1259,6 +1305,14 @@ export function ContainerTracePage() {
                         {text("Không ghi nhận HOLD", "No HOLD recorded")}
                       </span>
                     )}
+                    {containerHoldSummary.lineageNonHoldRestrictions.map((code) => (
+                      <StatusBadge
+                        key={code}
+                        status="PENDING"
+                        size="sm"
+                        label={nonHoldRestrictionLabel(code, locale)}
+                      />
+                    ))}
                   </div>
                 </div>
 
@@ -1306,8 +1360,8 @@ export function ContainerTracePage() {
                       ) : exportMarket.status === "forbidden" ? (
                         <span className="text-ink-secondary">
                           {text(
-                            "Thiếu quyền đọc đơn xuất khẩu",
-                            "Missing export order read permission",
+                            "Không có quyền xem đơn xuất khẩu",
+                            "No permission to view export orders",
                           )}
                         </span>
                       ) : exportMarket.status === "loading" ? (
@@ -1317,14 +1371,24 @@ export function ContainerTracePage() {
                             "Loading export order...",
                           )}
                         </span>
+                      ) : exportMarket.status === "unavailable" ? (
+                        <span className="text-ink-secondary">
+                          {text(
+                            "Không thể tải thông tin đơn xuất khẩu",
+                            "Unable to load export order info",
+                          )}
+                        </span>
                       ) : (
                         <span className="text-ink-secondary">
-                          {text("Chưa có thông tin", "No order info")}
+                          {text("Chưa xác định", "Not determined")}
                         </span>
                       )}
                     </dd>
                   </div>
                 </dl>
+
+                {/* Cultivation & Safety Summary directly below identification */}
+                <TraceSafetySummaryCard safety={safetySummary} />
 
                 {/* Unified Source Table (always visible above the fold) */}
                 <TraceSourceTable
@@ -1350,9 +1414,6 @@ export function ContainerTracePage() {
                   }}
                 />
               </section>
-
-              {/* Cultivation & Safety Summary */}
-              <TraceSafetySummaryCard safety={safetySummary} />
 
               {/* Lot Journey (Table / Flowchart + Loading Details + Closure Snapshot) */}
               <TraceJourneySection

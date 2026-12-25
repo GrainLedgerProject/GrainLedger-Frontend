@@ -31,6 +31,7 @@ import {
 } from "@/shared/ui/RecordWorkspace";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+import { getLedgerEventRoleLabel } from "@/shared/utils/workflowRoleLabels";
 import { millPaths } from "../paths";
 
 const Exact = Decimal.clone({ precision: 32 });
@@ -615,25 +616,38 @@ function LotHistorySection({
               )}
             </li>
           ) : (
-            rows.map((row) => (
-              <li
-                key={row.postingId || row.id}
-                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
-              >
-                <div className="min-w-0 space-y-0.5">
-                  <span className="block font-semibold text-ink-primary">
-                    {eventLabel(row.kind, i18n.language)}
-                  </span>
-                  <time
-                    dateTime={row.occurredAt}
-                    className="block text-[11px] text-ink-secondary"
-                  >
-                    {new Date(row.occurredAt).toLocaleString(i18n.language)}
-                  </time>
-                </div>
-                {row.quantityKg && <MassValue value={row.quantityKg} />}
-              </li>
-            ))
+            rows.map((row) => {
+              const roleLabel = getLedgerEventRoleLabel(
+                row.kind,
+                i18n.language.startsWith("en") ? "en" : "vi",
+              );
+              return (
+                <li
+                  key={row.postingId || row.id}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-ink-primary">
+                        {eventLabel(row.kind, i18n.language)}
+                      </span>
+                      {roleLabel && (
+                        <span className="rounded-full border border-ink-tertiary/20 bg-surface-base px-2 py-0.5 text-[10px] font-medium text-ink-secondary dark:bg-surface-raised">
+                          {roleLabel}
+                        </span>
+                      )}
+                    </div>
+                    <time
+                      dateTime={row.occurredAt}
+                      className="block text-[11px] text-ink-secondary"
+                    >
+                      {new Date(row.occurredAt).toLocaleString(i18n.language)}
+                    </time>
+                  </div>
+                  {row.quantityKg && <MassValue value={row.quantityKg} />}
+                </li>
+              );
+            })
           )}
         </ul>
 

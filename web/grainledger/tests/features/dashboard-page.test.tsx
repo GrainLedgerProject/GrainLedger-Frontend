@@ -199,4 +199,17 @@ describe("Role dashboards", () => {
     ).toBeTruthy();
     expect(apiFetch).not.toHaveBeenCalled();
   });
+
+  it("loads live farmer overview, assignments, and submissions on /home for FARMER", async () => {
+    mount("FARMER");
+    expect(await screen.findByText("PR-2026-F01")).toBeTruthy();
+    expect(screen.getAllByText(/PLT-DT-01/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/42\.500\.000/)).toBeTruthy();
+    const calledPaths = vi
+      .mocked(apiFetch)
+      .mock.calls.map(([path]) => path.split("?")[0]);
+    expect(calledPaths).toContain("/api/farmer/me/overview");
+    expect(calledPaths).toContain("/api/farmer/me/assignments");
+    expect(calledPaths).toContain("/api/farmer/me/spray-submissions");
+  });
 });

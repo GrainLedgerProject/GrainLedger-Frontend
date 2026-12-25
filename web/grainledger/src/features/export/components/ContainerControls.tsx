@@ -30,6 +30,8 @@ import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { useContainerCommand } from "../hooks/useContainerCommand";
 import { ContainerCommandFeedback } from "./ContainerCommandFeedback";
+import { selectionModeLabel } from "../model/blendCodeLabels";
+import { containerStatus, massLabel } from "../model/exportPresentation";
 
 type Command =
   | { action: "scope"; body: Omit<ContainerScopeReviewRequest, "operationId"> }
@@ -158,13 +160,16 @@ export function ContainerControls({
               label={`${workflow.holds!.length} HOLD`}
             />
           )}
-          {workflow.status && (
-            <StatusBadge
-              status={workflow.status === "CLOSED" ? "CLOSED" : "ACTIVE"}
-              size="sm"
-              label={workflow.status}
-            />
-          )}
+          {workflow.status && (() => {
+            const statusMeta = containerStatus(workflow.status);
+            return (
+              <StatusBadge
+                status={statusMeta.type}
+                size="sm"
+                label={text(...statusMeta.label)}
+              />
+            );
+          })()}
         </div>
       </div>
 
@@ -211,9 +216,11 @@ function ContainerControlForms({
   submit: (command: Command) => void;
 }) {
   const text = useWorkflowText();
+  const locale = text("vi", "en");
   const user = useAuthStore((s) => s.user);
+  const userKey = user?.id ?? "anon";
   const lookups = useQuery({
-    queryKey: ["production-lookups"],
+    queryKey: ["production-lookups", userKey],
     queryFn: async () =>
       (await ledgerEndpoints.getLookups()) as SetupApiResponse,
     enabled: canOperate || canRespond,
@@ -424,7 +431,8 @@ function ContainerControlForms({
                 </option>
                 {workflow.proposals?.map((proposal) => (
                   <option key={proposal.id} value={proposal.id}>
-                    {proposal.context.mode} · {proposal.id}
+                    {selectionModeLabel(proposal.context.mode, text)} · v
+                    {proposal.version}
                   </option>
                 ))}
               </select>
@@ -670,23 +678,40 @@ function ContainerControlForms({
             {workflow.handoffs.length})
           </h3>
           <ul className="space-y-2">
-            {workflow.handoffs.map((handoff) => (
+            {workflow.handoffs.map((handoff) => {
+              const kindLabel =
+                handoff.kind === "TRANSFER"
+                  ? text("Điều chuyển", "Transfer")
+                  : handoff.kind === "BAGGING"
+                    ? text("Đóng bao", "Bagging")
+                    : handoff.kind;
+              const stateLabel =
+                handoff.state === "DRAFT"
+                  ? text("Bản nháp", "Draft")
+                  : handoff.state === "APPROVED"
+                    ? text("Đã duyệt", "Approved")
+                    : handoff.state === "COMMITTED"
+                      ? text("Đã chốt", "Committed")
+                      : handoff.state === "REJECTED"
+                        ? text("Đã từ chối", "Rejected")
+                        : handoff.state;
+              return (
               <li
                 key={handoff.id}
                 className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-ink-tertiary/20 bg-surface-raised/35 p-3.5 text-xs dark:bg-surface-overlay/25"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono font-bold text-ink-primary">
-                    {handoff.kind}
+                  <span className="font-semibold text-ink-primary">
+                    {kindLabel}
                   </span>
                   <StatusBadge
                     status={handoffStateBadge(handoff.state)}
                     size="sm"
-                    label={handoff.state}
+                    label={stateLabel}
                   />
                   {handoff.content && (
                     <span className="font-mono text-ink-secondary">
-                      · {handoff.content.quantityKg} kg
+                      · {massLabel(handoff.content.quantityKg, locale)} kg
                     </span>
                   )}
                 </div>
@@ -724,7 +749,8 @@ function ContainerControlForms({
                   )}
                 </div>
               </li>
-            ))}
+              );
+            })}
           </ul>
         </div>
       )}
@@ -739,17 +765,30 @@ function ContainerControlForms({
             )}
           </h3>
           <ul className="divide-y divide-ink-tertiary/15">
-            {workflow.holdResponses!.map((entry) => (
+            {workflow.holdResponses!.map((entry) => {
+              const actionLabel =
+                entry.action === "ACKNOWLEDGE"
+                  ? text("Xác nhận đã nhận", "Acknowledge")
+                  : entry.action === "ISOLATE"
+                    ? text("Cách ly lô hàng", "Isolate stock")
+                    : entry.action === "RECORD_RESPONSE"
+                      ? text("Ghi nhận xử lý", "Record response")
+                      : entry.action;
+              const matchedHold = workflow.holds?.find(
+                (h) => h.id === entry.holdId,
+              );
+              const holdLabel = matchedHold?.reason ?? entry.holdId.slice(0, 8);
+              return (
               <li
                 key={entry.id}
                 className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
               >
                 <div className="space-y-0.5">
                   <p className="font-semibold text-ink-primary">
-                    {entry.action} · {entry.reason}
+                    {actionLabel} · {entry.reason}
                   </p>
-                  <p className="font-mono text-[11px] text-ink-secondary">
-                    HOLD: {entry.holdId} ·{" "}
+                  <p className="text-[11px] text-ink-secondary">
+                    {text("Lệnh HOLD", "HOLD")}: {holdLabel} ·{" "}
                     {new Date(entry.recordedAt).toLocaleString()}
                   </p>
                 </div>
@@ -765,7 +804,8 @@ function ContainerControlForms({
                   </button>
                 )}
               </li>
-            ))}
+              );
+            })}
           </ul>
         </section>
       )}
