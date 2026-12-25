@@ -13,6 +13,7 @@ import { catalogsPaths } from "@/features/catalogs/paths";
 import { compliancePaths } from "@/features/compliance/paths";
 import { dashboardConfig } from "@/features/dashboard/model/dashboardConfig";
 import { exportPaths } from "@/features/export/paths";
+import { farmerPaths } from "@/features/farmer/paths";
 import { fieldPaths } from "@/features/field/paths";
 import { millRoutes } from "@/features/mill/routes";
 import { millPaths, requestCorrectionPermission } from "@/features/mill/paths";
@@ -288,6 +289,13 @@ describe("application navigation", () => {
     expect(managerItems.some((item) => item.path === millPaths.stockTransfer)).toBe(true);
     expect(managerItems.some((item) => item.path === millPaths.operation)).toBe(false);
 
+    // MILL_MANAGER with conversions.read sees read-only processing steps link in sidebar
+    const managerReadOps = itemsFor("MILL_MANAGER", ["conversions.read"]).find(
+      (item) => item.path === millPaths.operation,
+    );
+    expect(managerReadOps).toBeDefined();
+    expect(managerReadOps?.label).toBe("Xem bước chế biến");
+
     vi.spyOn(ledgerEndpoints, "getLookups").mockResolvedValue({ facilities: [], locations: [] });
     vi.spyOn(ledgerEndpoints, "getLots").mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 30, hasMore: false });
     vi.spyOn(ledgerEndpoints, "getHolds").mockResolvedValue({ items: [], totalCount: 0, page: 1, pageSize: 50, hasMore: false });
@@ -361,7 +369,7 @@ describe("application navigation", () => {
       itemsFor("CUSTOMER_EXPORT_OFFICER", ["trace.read.tenant"]).some(
         (item) => item.path === riskPaths.containerTrace,
       ),
-    ).toBe(true);
+    ).toBe(false);
     expect(
       itemsFor("MILL_ADMIN", ["platform.configure"]).some(
         (item) => item.path === "/admin/customers",
@@ -410,6 +418,7 @@ describe("application navigation", () => {
       "MILL_OPERATOR",
       "CUSTOMER_PROCUREMENT_OFFICER",
       "AUTHORIZED_STOCK_VIEWER",
+      "FARMER",
     ] as const) {
       expect(
         itemsFor(role, requiredPermissions).some(
@@ -417,5 +426,29 @@ describe("application navigation", () => {
         ),
       ).toBe(false);
     }
+  });
+
+  it("shows farmer portal items for FARMER and extended field items for purchasing staff", () => {
+    const farmerItems = itemsFor("FARMER", [
+      "farmer.self.read",
+      "farmer.submissions.write",
+    ]).map((item) => item.path);
+    expect(farmerItems).toContain("/home");
+    expect(farmerItems).not.toContain("/farmer/overview");
+    expect(farmerItems).toContain(farmerPaths.submissions);
+    expect(farmerItems).toContain(farmerPaths.calendar);
+
+    const fieldItems = itemsFor("CUSTOMER_PROCUREMENT_OFFICER", [
+      "farms.read",
+      "farms.write",
+      "purchases.write",
+      "farmer-access.manage",
+      "farmer-submissions.review",
+    ]).map((item) => item.path);
+    expect(fieldItems).toContain(fieldPaths.farmerAccess);
+    expect(fieldItems).toContain(fieldPaths.farmerReviews);
+    expect(fieldItems).toContain(fieldPaths.cropCalendar);
+    expect(fieldItems).toContain(fieldPaths.preharvest);
+    expect(fieldItems).toContain(fieldPaths.pesticideProducts);
   });
 });

@@ -28,6 +28,7 @@ import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+import { isUuidLike } from "@/shared/utils/workflowRoleLabels";
 import { ContainerCommandFeedback } from "../components/ContainerCommandFeedback";
 import {
   ExportEmpty,
@@ -38,6 +39,7 @@ import {
   ExportStat,
 } from "../components/ExportWorkspaceUI";
 import { useContainerCommand } from "../hooks/useContainerCommand";
+import { exportHistoryEventLabel } from "../model/blendCodeLabels";
 import {
   containerStatus,
   massLabel,
@@ -86,7 +88,7 @@ export function ContainerPreparationPage() {
     queryKey: ["container-preparation-lookups", user?.id],
     queryFn: async () =>
       (await ledgerEndpoints.getLookups()) as SetupApiResponse,
-    enabled: Boolean(canWrite),
+    enabled: Boolean(canWrite || selected),
   });
 
   const items = list.data?.items ?? [];
@@ -317,6 +319,7 @@ export function ContainerPreparationPage() {
               key={selected}
               id={selected}
               canWrite={Boolean(canWrite)}
+              locations={lookups.data?.locations ?? []}
             />
           ) : (
             <div className="rounded-2xl border border-ink-tertiary/20 bg-surface-base p-6 shadow-xs dark:bg-surface-raised">
@@ -493,12 +496,15 @@ type PreparationCommand =
 function PreparationDetail({
   id,
   canWrite,
+  locations,
 }: {
   id: string;
   canWrite: boolean;
+  locations: { id: string; name: string }[];
 }) {
   const text = useWorkflowText();
   const locale: "vi" | "en" = text("vi", "en") === "en" ? "en" : "vi";
+  const userKey = useAuthStore((state) => state.user?.id ?? "anon");
   const cache = useQueryClient();
   const [historyPage, setHistoryPage] = useState(1);
   const [checkKey, setCheckKey] = useState<{
@@ -507,15 +513,15 @@ function PreparationDetail({
   } | null>(null);
 
   const current = useQuery({
-    queryKey: ["preparation-detail", id],
+    queryKey: ["preparation-detail", userKey, id],
     queryFn: () => preparation.detail(id),
   });
   const history = useQuery({
-    queryKey: ["preparation-history", id, historyPage],
+    queryKey: ["preparation-history", userKey, id, historyPage],
     queryFn: () => preparation.history(id, { page: historyPage, pageSize }),
   });
   const check = useQuery({
-    queryKey: ["preparation-check", id, current.data?.version, checkKey],
+    queryKey: ["preparation-check", userKey, id, current.data?.version, checkKey],
     queryFn: () =>
       checkKey?.draftId
         ? preparation.checkLoading(id, checkKey.draftId)
@@ -550,8 +556,8 @@ function PreparationDetail({
       setCheckKey(null);
       await Promise.all([
         cache.invalidateQueries({ queryKey: ["container-preparation"] }),
-        cache.invalidateQueries({ queryKey: ["preparation-detail", id] }),
-        cache.invalidateQueries({ queryKey: ["preparation-history", id] }),
+        cache.invalidateQueries({ queryKey: ["preparation-detail"] }),
+        cache.invalidateQueries({ queryKey: ["preparation-history"] }),
       ]);
     },
     { persistKey: `container-prep:${id}` },
@@ -616,7 +622,7 @@ function PreparationDetail({
                   {text("Trạng thái", "Status")}
                 </dt>
                 <dd className="mt-1 font-semibold text-ink-primary">
-                  {data.status}
+                  {badge ? text(...badge.label) : data.status}
                 </dd>
               </div>
               <div>
@@ -650,6 +656,7 @@ function PreparationDetail({
                 key={data.id}
                 data={data}
                 disabled={blocked}
+                locations={locations}
                 metadataSavedNonce={metadataSavedNonce}
                 draftSavedNonce={draftSavedNonce}
                 submit={command.submit}
@@ -812,8 +819,8 @@ function PreparationDetail({
                     key={event.id}
                     className="flex flex-wrap items-center justify-between gap-2 py-2"
                   >
-                    <span className="font-mono font-semibold text-ink-primary">
-                      {event.kind}
+                    <span className="font-semibold text-ink-primary">
+                      {exportHistoryEventLabel(event.kind, text)}
                     </span>
                     <span className="text-ink-secondary">
                       {new Date(event.recorded_at).toLocaleString()}
@@ -850,17 +857,24 @@ function PreparationDetail({
 function PreparationForms({
   data,
   disabled,
+  locations,
   metadataSavedNonce,
   draftSavedNonce,
   submit,
 }: {
   data: ContainerPreparation;
   disabled: boolean;
+  locations: { id: string; name: string }[];
   metadataSavedNonce: number;
   draftSavedNonce: number;
   submit: (input: PreparationCommand) => void;
 }) {
   const text = useWorkflowText();
+  const locale: "vi" | "en" = text("vi", "en") === "en" ? "en" : "vi";
+  const userKey = useAuthStore((state) => state.user?.id ?? "anon");
+  const locationMap = new Map(locations.map((loc) => [loc.id, loc.name]));
+  const locationLabel = (locId: string) =>
+    locationMap.get(locId) ?? (isUuidLike(locId) ? locId.slice(0, 8) : locId);
   const [number, setNumber] = useState(data.containerNumber ?? "");
   const [seal, setSeal] = useState(data.sealNumber ?? "");
   const [metadataDirty, setMetadataDirty] = useState(false);
@@ -915,7 +929,7 @@ function PreparationForms({
   };
 
   const lots = useQuery({
-    queryKey: ["preparation-load-positions", data.facilityId, search],
+    queryKey: ["preparation-load-positions", userKey, data.facilityId, search],
     queryFn: async () =>
       pageItems<{
         id: string;
@@ -1255,7 +1269,10 @@ function PreparationForms({
                                   (item) => positionKey(item) === currentKey,
                                 ) && (
                                   <option value={currentKey}>
-                                    {line.lotId} · {line.locationId}
+                                    {isUuidLike(line.lotId)
+                                      ? line.lotId.slice(0, 8)
+                                      : line.lotId}{" "}
+                                    · {locationLabel(line.locationId)}
                                   </option>
                                 )}
                               {positions.map((item) => {
@@ -1267,8 +1284,8 @@ function PreparationForms({
                                     value={itemKey}
                                     disabled={taken}
                                   >
-                                    {item.code} · {item.locationId} ·{" "}
-                                    {item.availableKg} kg
+                                    {item.code} · {locationLabel(item.locationId)} ·{" "}
+                                    {massLabel(item.availableKg, locale)} kg
                                     {taken
                                       ? ` (${text("Đã chọn ở dòng khác", "Already selected")})`
                                       : ""}

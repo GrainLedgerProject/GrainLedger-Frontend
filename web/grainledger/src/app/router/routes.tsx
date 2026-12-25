@@ -37,6 +37,7 @@ import { exportPaths } from "@/features/export/paths";
 import { exportRoutes } from "@/features/export/routes";
 import { riskPaths } from "@/features/risk/paths";
 import { riskRoutes } from "@/features/risk/routes";
+import { farmerRoutes } from "@/features/farmer/routes";
 
 const legacyRedirectRoutes: RouteObject[] = [
   {
@@ -178,6 +179,7 @@ export const appRoutes: RouteObject[] = [
       ...complianceRoutes,
       ...exportRoutes,
       ...riskRoutes,
+      ...farmerRoutes,
       ...legacyRedirectRoutes,
     ],
   },

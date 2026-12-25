@@ -7,7 +7,7 @@ import {
 } from "@/features/auth/model/authSchemas";
 import { checkMassBalance, formatMass } from "@/shared/utils/decimalMass";
 import { decodeJwtPayload, isJwtExpired } from "@/shared/utils/jwt";
-import { normalizeUserRole } from "@/shared/types/roles";
+import { ROLE_DEFINITIONS, normalizeUserRole, parseUserRole } from "@/shared/types/roles";
 
 describe("Xác thực dữ liệu tài khoản", () => {
   it("chặn email sai và mật khẩu đăng nhập dưới 8 ký tự", () => {
@@ -56,6 +56,13 @@ describe("JWT và vai trò", () => {
     expect(normalizeUserRole("PurchasingStaff")).toBe("CUSTOMER_PROCUREMENT_OFFICER");
     expect(normalizeUserRole("MillManager")).toBe("MILL_MANAGER");
     expect(normalizeUserRole("StockViewer")).toBe("AUTHORIZED_STOCK_VIEWER");
+    expect(parseUserRole("CustomerManager")).toBe("CUSTOMER_MANAGER");
+    expect(parseUserRole("ExportManager")).toBe("CUSTOMER_MANAGER");
+    expect(ROLE_DEFINITIONS.CUSTOMER_MANAGER).toMatchObject({
+      code: "EM",
+      labelVi: "Quản lý xuất khẩu",
+      labelEn: "Export Manager",
+    });
   });
 });
 

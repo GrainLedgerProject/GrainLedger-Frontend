@@ -22,6 +22,10 @@ export interface PlotSeason {
   riceVarietyId?: string | null;
   riceVariety: string;
   canAssignRiceVariety?: boolean;
+  targetMarketId?: string | null;
+  targetMarketCode?: string | null;
+  targetMarketName?: string | null;
+  commitmentNote?: string | null;
 }
 
 export interface PlotSeasonReference extends PlotSeason, ReferenceVersion {
@@ -395,6 +399,7 @@ export interface FarmerInput {
   code: null | string;
   name: null | string;
   contact: null | string;
+  email?: null | string;
 }
 
 export interface FarmerResponse {
@@ -402,6 +407,7 @@ export interface FarmerResponse {
   code: string;
   name: string;
   contact: string | null;
+  email?: string | null;
   createdAt: string;
 }
 
@@ -436,6 +442,8 @@ export interface PlotSeasonInput {
   seasonId: string;
   riceVarietyId?: null | string;
   riceVariety: null | string;
+  targetMarketId?: null | string;
+  commitmentNote?: null | string;
 }
 
 export interface ProcurementInput {
@@ -526,6 +534,7 @@ export interface UpdateFarmerRequest {
   name: null | string;
   contact: null | string;
   expectedVersion: number;
+  email?: null | string;
 }
 
 export interface UpdatePlotRequest {
@@ -541,4 +550,6 @@ export interface UpdatePlotSeasonRequest {
   seasonId: string;
   riceVarietyId: string;
   expectedVersion: number;
+  targetMarketId?: null | string;
+  commitmentNote?: null | string;
 }

@@ -5,6 +5,7 @@ export interface ContainerAllocation {
   lotId: string;
   lotCode: string;
   locationId: string;
+  locationName?: string | null;
   reservedKg: string;
   remainingKg: string;
   restricted: boolean;

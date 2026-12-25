@@ -24,7 +24,7 @@ export const MESSAGES_EN = {
   MSG03: 'Sync complete: {accepted} accepted, {duplicate} duplicate, {rejected} rejected, {conflict} conflict.',
   MSG04: 'Please check net weight, unit, and moisture value for this procurement receipt.',
   MSG05: 'Record pending. Farmer, plot, crop season, or linked lot has not been confirmed.',
-  MSG06: 'Plan {plan_id} proposed for container {container_id}. Customer Manager review required.',
+  MSG06: 'Plan {plan_id} proposed for container {container_id}. Export Manager review required.',
   MSG07: 'No feasible plan found with current parameters. Review blocking constraints and candidate lots.',
   MSG08: 'Plan {plan_id} is stale. Re-evaluation required before execution or loading.',
   MSG09: 'HOLD issued for {target_type} {target_id}. Associated operations have been blocked.',

@@ -9,6 +9,7 @@ import {
   ArrowsClockwise,
   Buildings,
   FloppyDisk,
+  MagnifyingGlass,
   PencilSimple,
   Plus,
   Sliders,
@@ -54,6 +55,15 @@ export const ReceivingThresholdsPage = () => {
   const text = useWorkflowText();
   const [settings, setSettings] = useState<ThresholdSettings | null>(null);
   const [organizations, setOrganizations] = useState<OrganizationDto[]>([]);
+  const [companyPage, setCompanyPage] = useState<{
+    items: CompanyThreshold[];
+    totalCount: number;
+    hasMore: boolean;
+  } | null>(null);
+  const [searchInput, setSearchInput] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [companiesLoading, setCompaniesLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -67,6 +77,35 @@ export const ReceivingThresholdsPage = () => {
     null,
   );
   const [deleteReason, setDeleteReason] = useState("");
+
+  const COMPANY_PAGE_SIZE = 10;
+
+  const loadCompaniesPage = useCallback(
+    async (targetPage: number, targetSearch: string) => {
+      setCompaniesLoading(true);
+      try {
+        const res = await ledgerEndpoints.getReceivingThresholdCompanies({
+          search: targetSearch.trim() || undefined,
+          page: targetPage,
+          pageSize: COMPANY_PAGE_SIZE,
+        });
+        if (res && Array.isArray(res.items)) {
+          setCompanyPage({
+            items: res.items,
+            totalCount: res.totalCount ?? res.items.length,
+            hasMore: Boolean(res.hasMore),
+          });
+        } else {
+          setCompanyPage(null);
+        }
+      } catch {
+        setCompanyPage(null);
+      } finally {
+        setCompaniesLoading(false);
+      }
+    },
+    [],
+  );
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -84,6 +123,7 @@ export const ReceivingThresholdsPage = () => {
             )
           : [],
       );
+      await loadCompaniesPage(page, appliedSearch);
     } catch (cause) {
       setError(
         cause instanceof Error
@@ -97,7 +137,7 @@ export const ReceivingThresholdsPage = () => {
     } finally {
       setLoading(false);
     }
-  }, [text]);
+  }, [text, loadCompaniesPage, page, appliedSearch]);
 
   useEffect(() => {
     let active = true;
@@ -141,6 +181,47 @@ export const ReceivingThresholdsPage = () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const next = searchInput.trim();
+      setAppliedSearch((prev) => {
+        if (prev === next) return prev;
+        setPage(1);
+        return next;
+      });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  useEffect(() => {
+    let active = true;
+    async function fetchCompanies() {
+      try {
+        const res = await ledgerEndpoints.getReceivingThresholdCompanies({
+          search: appliedSearch || undefined,
+          page,
+          pageSize: COMPANY_PAGE_SIZE,
+        });
+        if (!active) return;
+        if (res && Array.isArray(res.items)) {
+          setCompanyPage({
+            items: res.items,
+            totalCount: res.totalCount ?? res.items.length,
+            hasMore: Boolean(res.hasMore),
+          });
+        } else {
+          setCompanyPage(null);
+        }
+      } catch {
+        if (active) setCompanyPage(null);
+      }
+    }
+    void fetchCompanies();
+    return () => {
+      active = false;
+    };
+  }, [appliedSearch, page]);
 
   const availableOrganizations = organizations.filter(
     (org) =>
@@ -397,86 +478,177 @@ export const ReceivingThresholdsPage = () => {
             </div>
           </section>
           <section className="space-y-4">
-            <div className="flex items-center gap-2 border-b border-ink-tertiary/15 pb-3">
-              <Buildings
-                size={18}
-                className="text-accent-primary"
-                aria-hidden="true"
-              />
-              <h3 className="text-sm font-display font-bold text-ink-primary">
-                {text("Ngưỡng riêng theo doanh nghiệp", "Company overrides")}
-              </h3>
-              <span className="px-2 py-0.5 rounded-full text-xs bg-accent-primary/10 text-accent-primary font-mono font-bold">
-                {settings.companyOverrides.length}
-              </span>
-            </div>
-            {settings.companyOverrides.length === 0 && (
-              <div className="rounded-2xl border border-ink-tertiary/20 bg-surface-base dark:bg-surface-raised py-12 px-5 flex flex-col items-center text-center shadow-xs">
-                <div className="w-12 h-12 rounded-xl bg-accent-primary/10 text-accent-primary flex items-center justify-center mb-4">
-                  <Buildings size={24} aria-hidden="true" />
-                </div>
-                <p className="font-display font-bold text-sm text-ink-primary">
-                  {text("Chưa có ngưỡng riêng", "No company overrides")}
-                </p>
-                <p className="mt-1 text-xs text-ink-secondary">
-                  {text(
-                    "Mọi doanh nghiệp hiện dùng ngưỡng mặc định của hệ thống.",
-                    "All companies currently use the system default threshold.",
-                  )}
-                </p>
-              </div>
-            )}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {settings.companyOverrides.map((item) => (
-                <article
-                  key={item.companyId}
-                  className="p-5 rounded-2xl bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 shadow-xs hover:shadow-md transition-shadow space-y-4"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-accent-primary/10 text-accent-primary flex items-center justify-center shrink-0">
-                      <Buildings size={22} weight="bold" aria-hidden="true" />
+            {(() => {
+              const fallbackQuery = appliedSearch.toLowerCase();
+              const visibleOverrides = companyPage
+                ? companyPage.items
+                : fallbackQuery
+                  ? settings.companyOverrides.filter((item) =>
+                      item.companyName.toLowerCase().includes(fallbackQuery),
+                    )
+                  : settings.companyOverrides;
+              const visibleTotal = companyPage
+                ? companyPage.totalCount
+                : visibleOverrides.length;
+              return (
+                <>
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ink-tertiary/15 pb-3">
+                    <div className="flex items-center gap-2">
+                      <Buildings
+                        size={18}
+                        className="text-accent-primary"
+                        aria-hidden="true"
+                      />
+                      <h3 className="text-sm font-display font-bold text-ink-primary">
+                        {text(
+                          "Ngưỡng riêng theo doanh nghiệp",
+                          "Company overrides",
+                        )}
+                      </h3>
+                      <span className="px-2 py-0.5 rounded-full text-xs bg-accent-primary/10 text-accent-primary font-mono font-bold">
+                        {visibleTotal}
+                      </span>
                     </div>
-                    <StatusBadge
-                      status="ACTIVE"
-                      label={text("Ngưỡng riêng", "Override")}
-                    />
-                  </div>
-                  <h4 className="font-display font-bold text-base text-ink-primary break-words">
-                    {item.companyName}
-                  </h4>
-                  <div>
-                    <p className="text-xs text-ink-secondary">
-                      {text(
-                        "Tỷ lệ hao hụt cho phép",
-                        "Allowed loss percentage",
-                      )}
-                    </p>
-                    <p className="mt-1 text-2xl font-mono font-bold text-accent-primary">
-                      {item.percentage}
-                      <span className="ml-1 text-base">%</span>
-                    </p>
-                  </div>
-                  <div className="pt-3 border-t border-ink-tertiary/15 flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openEditor(item)}
-                      className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 rounded-lg border border-ink-tertiary/20 hover:bg-surface-raised text-xs font-semibold text-ink-primary transition-colors"
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        setAppliedSearch(searchInput.trim());
+                        setPage(1);
+                      }}
+                      className="relative w-full sm:w-64"
                     >
-                      <PencilSimple size={14} aria-hidden="true" />{" "}
-                      {text("Chỉnh sửa", "Edit")}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void removeCompany(item)}
-                      className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 rounded-lg border border-accent-danger/30 hover:bg-accent-danger/10 text-xs font-semibold text-accent-danger transition-colors"
-                    >
-                      <Trash size={14} aria-hidden="true" />{" "}
-                      {text("Xóa", "Delete")}
-                    </button>
+                      <MagnifyingGlass
+                        size={15}
+                        aria-hidden="true"
+                        className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-tertiary"
+                      />
+                      <input
+                        type="search"
+                        role="searchbox"
+                        value={searchInput}
+                        onChange={(e) => setSearchInput(e.target.value)}
+                        aria-label={text(
+                          "Tìm kiếm doanh nghiệp",
+                          "Search companies",
+                        )}
+                        placeholder={text(
+                          "Tìm theo tên doanh nghiệp...",
+                          "Search by company name...",
+                        )}
+                        className="h-9 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base ps-9 pe-3 text-xs text-ink-primary dark:bg-surface-raised"
+                      />
+                    </form>
                   </div>
-                </article>
-              ))}
-            </div>
+                  {visibleOverrides.length === 0 && (
+                    <div className="rounded-2xl border border-ink-tertiary/20 bg-surface-base dark:bg-surface-raised py-12 px-5 flex flex-col items-center text-center shadow-xs">
+                      <div className="w-12 h-12 rounded-xl bg-accent-primary/10 text-accent-primary flex items-center justify-center mb-4">
+                        <Buildings size={24} aria-hidden="true" />
+                      </div>
+                      <p className="font-display font-bold text-sm text-ink-primary">
+                        {appliedSearch
+                          ? text(
+                              "Không tìm thấy doanh nghiệp phù hợp",
+                              "No matching companies found",
+                            )
+                          : text("Chưa có ngưỡng riêng", "No company overrides")}
+                      </p>
+                      <p className="mt-1 text-xs text-ink-secondary">
+                        {appliedSearch
+                          ? text(
+                              "Thử đổi từ khóa tìm kiếm hoặc xóa bộ lọc.",
+                              "Try a different search keyword or clear the filter.",
+                            )
+                          : text(
+                              "Mọi doanh nghiệp hiện dùng ngưỡng mặc định của hệ thống.",
+                              "All companies currently use the system default threshold.",
+                            )}
+                      </p>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {visibleOverrides.map((item) => (
+                      <article
+                        key={item.companyId}
+                        className="p-5 rounded-2xl bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 shadow-xs hover:shadow-md transition-shadow space-y-4"
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="w-10 h-10 rounded-xl bg-accent-primary/10 text-accent-primary flex items-center justify-center shrink-0">
+                            <Buildings
+                              size={22}
+                              weight="bold"
+                              aria-hidden="true"
+                            />
+                          </div>
+                          <StatusBadge
+                            status="ACTIVE"
+                            label={text("Ngưỡng riêng", "Override")}
+                          />
+                        </div>
+                        <h4 className="font-display font-bold text-base text-ink-primary break-words">
+                          {item.companyName}
+                        </h4>
+                        <div>
+                          <p className="text-xs text-ink-secondary">
+                            {text(
+                              "Tỷ lệ hao hụt cho phép",
+                              "Allowed loss percentage",
+                            )}
+                          </p>
+                          <p className="mt-1 text-2xl font-mono font-bold text-accent-primary">
+                            {item.percentage}
+                            <span className="ml-1 text-base">%</span>
+                          </p>
+                        </div>
+                        <div className="pt-3 border-t border-ink-tertiary/15 flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => openEditor(item)}
+                            className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 rounded-lg border border-ink-tertiary/20 hover:bg-surface-raised text-xs font-semibold text-ink-primary transition-colors"
+                          >
+                            <PencilSimple size={14} aria-hidden="true" />{" "}
+                            {text("Chỉnh sửa", "Edit")}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void removeCompany(item)}
+                            className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 rounded-lg border border-accent-danger/30 hover:bg-accent-danger/10 text-xs font-semibold text-accent-danger transition-colors"
+                          >
+                            <Trash size={14} aria-hidden="true" />{" "}
+                            {text("Xóa", "Delete")}
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                  {companyPage && (page > 1 || companyPage.hasMore) && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs text-ink-secondary">
+                      <span>
+                        {text("Trang", "Page")} {page} · {visibleTotal}{" "}
+                        {text("doanh nghiệp", "companies")}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={page === 1 || companiesLoading}
+                          onClick={() => setPage(page - 1)}
+                          className="rounded-lg border border-ink-tertiary/25 px-3 py-1.5 font-semibold disabled:opacity-40"
+                        >
+                          {text("Trang trước", "Previous")}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!companyPage.hasMore || companiesLoading}
+                          onClick={() => setPage(page + 1)}
+                          className="rounded-lg border border-ink-tertiary/25 px-3 py-1.5 font-semibold disabled:opacity-40"
+                        >
+                          {text("Trang sau", "Next")}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </section>
         </>
       )}

@@ -128,8 +128,8 @@ export function TraceSprayHistoryPanel({
           <LockSimple size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
           <span>
             {text(
-              "Tài khoản hiện không có quyền đọc khai báo phun thuốc (farms.read / farms.write).",
-              "Current account lacks permission to read spray declarations (farms.read / farms.write).",
+              "Không có quyền xem khai báo phun thuốc.",
+              "No permission to view spray declarations.",
             )}
           </span>
         </div>
@@ -287,8 +287,8 @@ export function TraceSprayHistoryPanel({
                   className="rounded-lg border border-dashed border-ink-tertiary/20 bg-surface-base px-3 py-3 text-ink-secondary"
                 >
                   {text(
-                    "Chưa có khai báo phun thuốc (không đồng nghĩa không sử dụng thuốc)",
-                    "No spray declarations recorded (does not imply no pesticide was used).",
+                    "Chưa có khai báo phun thuốc, không đồng nghĩa với không sử dụng thuốc",
+                    "No spray declarations recorded; this does not mean no pesticides were used",
                   )}
                 </p>
               ) : (

@@ -12,6 +12,7 @@ import {
 import { planningEndpoints } from "@/api/planning";
 import type { ExportContainerDto } from "@/api/exports";
 import { collectPages } from "@/api/query";
+import { useAuthStore } from "@/app/store/authStore";
 import { Feedback } from "@/shared/ui/Workflow";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
@@ -36,6 +37,7 @@ export function ExportPlansWorkspace({
   scope: ReactNode;
 }) {
   const text = useWorkflowText();
+  const userKey = useAuthStore((s) => s.user?.id ?? "anon");
   const id = useId();
   const [filter, setFilter] = useState("ALL");
   const requested = params.get("container");
@@ -44,7 +46,7 @@ export function ExportPlansWorkspace({
       ? containers[0]
       : containers.find((c) => c.id === requested);
   const plans = useQuery({
-    queryKey: ["container-plans", selected?.id],
+    queryKey: ["container-plans", userKey, selected?.id],
     queryFn: () =>
       collectPages((q) => planningEndpoints.getBlendPlans(selected!.id, q)),
     enabled: Boolean(selected),

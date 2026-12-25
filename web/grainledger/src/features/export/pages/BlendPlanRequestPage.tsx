@@ -21,6 +21,8 @@ import { useExportCommand } from "../hooks/useExportCommand";
 import { exportPaths, planReviewPath } from "../paths";
 import { compliancePaths } from "@/features/compliance/paths";
 import { ContainerCommandFeedback } from "../components/ContainerCommandFeedback";
+import { BlendPlanHistory } from "../components/BlendPlanHistory";
+import { BlendPlanningDiagnostics } from "../components/BlendPlanningDiagnostics";
 import { ExportWorkspaceNav } from "../components/ExportWorkspaceUI";
 import {
   assessmentStatusLabel,
@@ -37,7 +39,7 @@ import {
   productIdentityLabel,
   type NamedCatalogEntry,
 } from "../model/blendCodeLabels";
-import { containerStatus } from "../model/exportPresentation";
+import { containerStatus, massLabel } from "../model/exportPresentation";
 import {
   BlendCandidateList,
   BlendPlanAdjustmentEditor,
@@ -121,26 +123,28 @@ function BlendPlanRequestContent({
   embedded?: boolean;
 }) {
   const text = useWorkflowText();
+  const locale = text("vi", "en");
   const [target, setTarget] = useState("");
+  const userKey = useAuthStore((s) => s.user?.id ?? "anon");
   const canPropose = useAuthStore((s) =>
     s.user?.permissions.includes("blend.propose"),
   );
 
   const container = useQuery({
-    queryKey: ["export-container", containerId],
+    queryKey: ["export-container", userKey, containerId],
     queryFn: () => exportEndpoints.getContainer(containerId),
   });
 
   const matched = container.data?.orderId === orderId;
 
   const context = useQuery({
-    queryKey: ["blend-context", containerId],
+    queryKey: ["blend-context", userKey, containerId],
     queryFn: () => exportEndpoints.getPlanningContext(containerId),
     enabled: matched,
   });
 
   const plans = useQuery({
-    queryKey: ["container-plans", containerId],
+    queryKey: ["container-plans", userKey, containerId],
     queryFn: () =>
       collectPages((q) => planningEndpoints.getBlendPlans(containerId, q)),
     enabled: matched,
@@ -289,7 +293,7 @@ function BlendPlanRequestContent({
                 <p className="text-xs text-ink-secondary mt-0.5">
                   {text("Khối lượng mục tiêu", "Target mass")} ·{" "}
                   <strong className="font-mono text-ink-primary">
-                    {container.data.targetMassKg} kg
+                    {massLabel(container.data.targetMassKg, locale)} kg
                   </strong>
                 </p>
               </div>
@@ -492,6 +496,12 @@ function BlendPlanRequestContent({
                     />
                   </div>
                 )}
+
+              {selected && (
+                <div className="pt-4 border-t border-ink-tertiary/15">
+                  <BlendPlanHistory planId={selected.id} />
+                </div>
+              )}
             </div>
           ) : (
             <div className="py-8 text-center space-y-2">
@@ -512,9 +522,10 @@ function BlendPlanRequestContent({
 
 function PlanFacilities({ plan }: { plan: BlendPlanDraftDto }) {
   const text = useWorkflowText();
+  const userKey = useAuthStore((s) => s.user?.id ?? "anon");
   const [facility, setFacility] = useState("");
   const lookups = useQuery({
-    queryKey: ["blend-facilities"],
+    queryKey: ["blend-facilities", userKey],
     queryFn: async () =>
       (
         (await ledgerEndpoints.getLookups()) as {
@@ -568,8 +579,10 @@ function PreviewPlan({
   facility: string;
 }) {
   const text = useWorkflowText();
+  const locale = text("vi", "en");
   const findingsId = useId();
   const cache = useQueryClient();
+  const userKey = useAuthStore((s) => s.user?.id ?? "anon");
   const isCustomerManager = useAuthStore(
     (s) => s.user?.role === "CUSTOMER_MANAGER",
   );
@@ -585,6 +598,7 @@ function PreviewPlan({
   const candidates = useQuery({
     queryKey: [
       "plan-candidates",
+      userKey,
       plan.id,
       facility,
       page,
@@ -603,7 +617,7 @@ function PreviewPlan({
   });
 
   const order = useQuery({
-    queryKey: ["blend-order-specification", plan.orderId],
+    queryKey: ["blend-order-specification", userKey, plan.orderId],
     queryFn: () => exportEndpoints.getOrder(plan.orderId),
     enabled: objective === "MIN_MOISTURE",
   });
@@ -633,7 +647,7 @@ function PreviewPlan({
       }),
     async () => {
       await cache.invalidateQueries({
-        queryKey: ["container-plans", plan.containerId],
+        queryKey: ["container-plans"],
       });
     },
     { persistKey: `blend-plan:${plan.id}:propose` },
@@ -835,6 +849,14 @@ function PreviewPlan({
           }}
         />
       )}
+      <BlendPlanningDiagnostics
+        containerId={plan.containerId}
+        planId={plan.id}
+        facilityId={facility}
+        scopeRevision={candidates.data?.scopeRevision}
+        candidates={candidates.data?.items ?? []}
+        suggestedAllocations={result?.selection?.allocations}
+      />
       <div className="grid gap-3 sm:grid-cols-2">
         <label>
           {text("Mục tiêu tối ưu", "Optimization objective")}
@@ -1115,7 +1137,7 @@ function PreviewPlan({
                               {locationLabel}
                             </td>
                             <td className="py-2 px-3 text-left font-mono font-medium text-ink-primary">
-                              {a.quantityKg} kg
+                              {massLabel(a.quantityKg, locale)} kg
                             </td>
                           </tr>
                         );

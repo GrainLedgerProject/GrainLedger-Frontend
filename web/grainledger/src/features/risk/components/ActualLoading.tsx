@@ -10,6 +10,7 @@ import { Link } from "react-router-dom";
 import type { LoadingEdge } from "@/api/containerExecution";
 import { useAuthStore } from "@/app/store/authStore";
 import { containerPath, exportPaths } from "@/features/export/paths";
+import { canAccessContainerTrace } from "@/features/export/model/containerTraceLink";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { Decimal } from "@/shared/utils/decimalMass";
@@ -40,13 +41,7 @@ export function ActualLoading({
 }) {
   const text = useWorkflowText();
   const user = useAuthStore((s) => s.user);
-  const canOpenContainerTrace =
-    (user?.role === "CUSTOMER_MANAGER" || user?.role === "MILL_ADMIN") &&
-    Boolean(
-      user.permissions.some(
-        (p) => p === "trace.read.tenant" || p === "trace.read.all",
-      ),
-    );
+  const canOpenContainerTrace = canAccessContainerTrace(user);
   const containerMap = new Map(containers.map((c) => [c.containerId, c]));
 
   return (

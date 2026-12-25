@@ -59,7 +59,7 @@ describe("Farmer registration modal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add farmer" }));
     const dialog = within(screen.getByRole("dialog", { name: "Register farmer" }));
     expect(dialog.getByText("The system assigns a code after registration.")).toBeTruthy();
-    expect(dialog.getAllByRole("textbox")).toHaveLength(2);
+    expect(dialog.getAllByRole("textbox")).toHaveLength(3);
     fireEvent.change(dialog.getByRole("textbox", { name: /Farmer full name/ }), {
       target: { value: "  Farmer Example  " },
     });
@@ -101,7 +101,7 @@ describe("Farmer registration modal", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Edit farmer" }));
     const dialog = within(screen.getByRole("dialog", { name: "Update farmer" }));
     expect(dialog.getByText(farmer.code)).toBeTruthy();
-    expect(dialog.getAllByRole("textbox")).toHaveLength(2);
+    expect(dialog.getAllByRole("textbox")).toHaveLength(3);
     fireEvent.change(dialog.getByRole("textbox", { name: /Farmer full name/ }), {
       target: { value: "Updated farmer" },
     });

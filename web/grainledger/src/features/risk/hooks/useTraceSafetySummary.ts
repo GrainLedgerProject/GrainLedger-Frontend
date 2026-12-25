@@ -38,6 +38,8 @@ export interface LabMrlScopeItem {
 
 export interface TraceSafetySummaryState {
   isLoading: boolean;
+  isSprayLoading: boolean;
+  isEvidenceLoading: boolean;
   stopped: boolean;
   spray: {
     canRead: boolean;
@@ -48,6 +50,7 @@ export interface TraceSafetySummaryState {
     hasMore: boolean;
     forbiddenCount: number;
     errorCount: number;
+    detailErrorCount: number;
     topSubstances: DeclaredSubstanceStat[];
     substancesLoadedCount: number;
   };
@@ -56,6 +59,8 @@ export interface TraceSafetySummaryState {
     canReadLab: boolean;
     targetCount: number;
     processedTargets: number;
+    samplesProcessed: number;
+    labProcessed: number;
     sampleCount: number;
     samplesWithHandoverCount: number;
     totalReportCount: number;
@@ -65,12 +70,20 @@ export interface TraceSafetySummaryState {
     mrlScopes: LabMrlScopeItem[];
     isComplete: boolean;
     hasMore: boolean;
+    samplesHasMore: boolean;
+    labHasMore: boolean;
     forbiddenCount: number;
+    samplesForbiddenCount: number;
+    labForbiddenCount: number;
     errorCount: number;
+    samplesErrorCount: number;
+    labErrorCount: number;
   };
   loadMore: () => void;
   stopLoading: () => void;
   retry: () => void;
+  retrySpray: () => void;
+  retryLab: () => void;
 }
 
 function isForbiddenError(err: unknown): boolean {
@@ -84,15 +97,76 @@ async function runWithConcurrency<T>(
   worker: (item: T) => Promise<void>,
 ) {
   let cursor = 0;
-  const runners = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
-    while (!signal.aborted) {
-      const idx = cursor;
-      cursor += 1;
-      if (idx >= items.length) break;
-      await worker(items[idx]);
-    }
-  });
+  const runners = Array.from(
+    { length: Math.min(concurrency, items.length) },
+    async () => {
+      while (!signal.aborted) {
+        const idx = cursor;
+        cursor += 1;
+        if (idx >= items.length) break;
+        await worker(items[idx]);
+      }
+    },
+  );
   await Promise.all(runners);
+}
+
+interface SafetySnapshot {
+  scope: string;
+  isSprayLoading: boolean;
+  isEvidenceLoading: boolean;
+  sprayProcessed: number;
+  sprayDeclarations: SprayDeclarationSummary[];
+  sprayDetails: Map<string, SprayDeclarationDetail>;
+  substances: ActiveSubstanceDto[];
+  sprayHasMore: boolean;
+  sprayForbidden: number;
+  sprayErrors: number;
+  sprayDetailErrors: number;
+  evidenceProcessed: number;
+  samplesProcessed: number;
+  labProcessed: number;
+  samplesBySource: Map<string, SampleRecord[]>;
+  reportsBySource: Map<string, LabReportResponse[]>;
+  evidenceHasMore: boolean;
+  samplesHasMore: boolean;
+  labHasMore: boolean;
+  evidenceForbidden: number;
+  samplesForbidden: number;
+  labForbidden: number;
+  evidenceErrors: number;
+  samplesErrors: number;
+  labErrors: number;
+}
+
+function createEmptySnapshot(scope = ""): SafetySnapshot {
+  return {
+    scope,
+    isSprayLoading: false,
+    isEvidenceLoading: false,
+    sprayProcessed: 0,
+    sprayDeclarations: [],
+    sprayDetails: new Map(),
+    substances: [],
+    sprayHasMore: false,
+    sprayForbidden: 0,
+    sprayErrors: 0,
+    sprayDetailErrors: 0,
+    evidenceProcessed: 0,
+    samplesProcessed: 0,
+    labProcessed: 0,
+    samplesBySource: new Map(),
+    reportsBySource: new Map(),
+    evidenceHasMore: false,
+    samplesHasMore: false,
+    labHasMore: false,
+    evidenceForbidden: 0,
+    samplesForbidden: 0,
+    labForbidden: 0,
+    evidenceErrors: 0,
+    samplesErrors: 0,
+    labErrors: 0,
+  };
 }
 
 export function useTraceSafetySummary({
@@ -105,6 +179,7 @@ export function useTraceSafetySummary({
   canReadSamples,
   canReadLab,
   enabled,
+  refreshNonce = 0,
 }: {
   scopeKey: string;
   userId?: string | null;
@@ -115,6 +190,7 @@ export function useTraceSafetySummary({
   canReadSamples: boolean;
   canReadLab: boolean;
   enabled: boolean;
+  refreshNonce?: number;
 }): TraceSafetySummaryState {
   const queryClient = useQueryClient();
   const userScope = `${userId ?? "anon"}:${organizationId ?? "none"}`;
@@ -124,7 +200,8 @@ export function useTraceSafetySummary({
 
   const [sprayBatchLimit, setSprayBatchLimit] = useState(TARGET_BATCH_SIZE);
   const [sprayPageBudget, setSprayPageBudget] = useState(PAGES_PER_BATCH);
-  const [evidenceBatchLimit, setEvidenceBatchLimit] = useState(TARGET_BATCH_SIZE);
+  const [evidenceBatchLimit, setEvidenceBatchLimit] =
+    useState(TARGET_BATCH_SIZE);
   const [evidencePageBudget, setEvidencePageBudget] = useState(PAGES_PER_BATCH);
   const [retryNonce, setRetryNonce] = useState(0);
   const [stopped, setStopped] = useState(false);
@@ -142,49 +219,24 @@ export function useTraceSafetySummary({
   const abortRef = useRef<AbortController | null>(null);
   const runIdRef = useRef(0);
 
-  const [snapshot, setSnapshot] = useState<{
-    scope: string;
-    isLoading: boolean;
-    sprayProcessed: number;
-    sprayDeclarations: SprayDeclarationSummary[];
-    sprayDetails: Map<string, SprayDeclarationDetail>;
-    substances: ActiveSubstanceDto[];
-    sprayHasMore: boolean;
-    sprayForbidden: number;
-    sprayErrors: number;
-    evidenceProcessed: number;
-    samplesBySource: Map<string, SampleRecord[]>;
-    reportsBySource: Map<string, LabReportResponse[]>;
-    evidenceHasMore: boolean;
-    evidenceForbidden: number;
-    evidenceErrors: number;
-  }>(() => ({
-    scope: "",
-    isLoading: false,
-    sprayProcessed: 0,
-    sprayDeclarations: [],
-    sprayDetails: new Map(),
-    substances: [],
-    sprayHasMore: false,
-    sprayForbidden: 0,
-    sprayErrors: 0,
-    evidenceProcessed: 0,
-    samplesBySource: new Map(),
-    reportsBySource: new Map(),
-    evidenceHasMore: false,
-    evidenceForbidden: 0,
-    evidenceErrors: 0,
-  }));
+  const [snapshot, setSnapshot] = useState<SafetySnapshot>(() =>
+    createEmptySnapshot(),
+  );
 
   useEffect(() => {
     abortRef.current?.abort();
     if (!enabled || stopped) {
       return;
     }
-    const targetsPlotSeasons = plotSeasonIdsKey ? plotSeasonIdsKey.split(",") : [];
-    const targetsSourceRecords = sourceRecordIdsKey ? sourceRecordIdsKey.split(",") : [];
+    const targetsPlotSeasons = plotSeasonIdsKey
+      ? plotSeasonIdsKey.split(",")
+      : [];
+    const targetsSourceRecords = sourceRecordIdsKey
+      ? sourceRecordIdsKey.split(",")
+      : [];
     const hasSprayWork = canReadSpray && targetsPlotSeasons.length > 0;
-    const hasEvidenceWork = (canReadSamples || canReadLab) && targetsSourceRecords.length > 0;
+    const hasEvidenceWork =
+      (canReadSamples || canReadLab) && targetsSourceRecords.length > 0;
     if (!hasSprayWork && !hasEvidenceWork) {
       return;
     }
@@ -193,38 +245,30 @@ export function useTraceSafetySummary({
     abortRef.current = controller;
     const runId = ++runIdRef.current;
 
-    const isAlive = () => !controller.signal.aborted && runIdRef.current === runId;
+    const isAlive = () =>
+      !controller.signal.aborted && runIdRef.current === runId;
 
-    const run = async () => {
-      await Promise.resolve();
-      if (!isAlive()) return;
-      setSnapshot((prev) => ({
-        ...prev,
-        scope: fullScopeKey,
-        isLoading: true,
-      }));
+    const loadSpray = async () => {
+      if (!hasSprayWork) return;
       const declMap = new Map<string, SprayDeclarationSummary>();
       const detailMap = new Map<string, SprayDeclarationDetail>();
       let sprayProcessed = 0;
       let sprayHasMore = false;
       let sprayForbidden = 0;
       let sprayErrors = 0;
+      let sprayDetailErrors = 0;
       let substancesList: ActiveSubstanceDto[] = [];
 
-      const samplesMap = new Map<string, SampleRecord[]>();
-      const reportsMap = new Map<string, LabReportResponse[]>();
-      let evidenceProcessed = 0;
-      let evidenceHasMore = false;
-      let evidenceForbidden = 0;
-      let evidenceErrors = 0;
+      const targets = targetsPlotSeasons.slice(0, sprayBatchLimit);
+      if (targetsPlotSeasons.length > targets.length) {
+        sprayHasMore = true;
+      }
 
-      // 1. Load spray declarations for current batch of plotSeasonIds
-      if (hasSprayWork && isAlive()) {
-        const targets = targetsPlotSeasons.slice(0, sprayBatchLimit);
-        if (targetsPlotSeasons.length > targets.length) {
-          sprayHasMore = true;
-        }
-        await runWithConcurrency(targets, MAX_CONCURRENCY, controller.signal, async (plotSeasonId) => {
+      await runWithConcurrency(
+        targets,
+        MAX_CONCURRENCY,
+        controller.signal,
+        async (plotSeasonId) => {
           if (!isAlive()) return;
           let targetFailed = false;
           let page = 1;
@@ -240,27 +284,27 @@ export function useTraceSafetySummary({
                   page,
                   SPRAY_PAGE_SIZE,
                 ],
-                  queryFn: () =>
-                    procurementEndpoints.getSprayDeclarations(
-                      {
-                        plotSeasonId,
-                        page,
-                        pageSize: SPRAY_PAGE_SIZE,
-                      },
-                      { signal: controller.signal },
-                    ),
-                  staleTime: 60_000,
-                });
-                if (!isAlive()) return;
-                for (const item of res.items ?? []) {
-                  if (!declMap.has(item.id)) {
-                    declMap.set(item.id, item);
-                  }
+                queryFn: () =>
+                  procurementEndpoints.getSprayDeclarations(
+                    {
+                      plotSeasonId,
+                      page,
+                      pageSize: SPRAY_PAGE_SIZE,
+                    },
+                    { signal: controller.signal },
+                  ),
+                staleTime: 60_000,
+              });
+              if (!isAlive()) return;
+              for (const item of res.items ?? []) {
+                if (!declMap.has(item.id)) {
+                  declMap.set(item.id, item);
                 }
-                hasMoreForTarget = Boolean(res.hasMore);
-                page += 1;
-              } catch (err) {
-                if (!isAlive() || controller.signal.aborted) return;
+              }
+              hasMoreForTarget = Boolean(res.hasMore);
+              page += 1;
+            } catch (err) {
+              if (!isAlive() || controller.signal.aborted) return;
               targetFailed = true;
               if (isForbiddenError(err)) {
                 sprayForbidden += 1;
@@ -276,24 +320,47 @@ export function useTraceSafetySummary({
               sprayHasMore = true;
             }
           }
-        });
+        },
+      );
 
-        // Fetch declaration details & substances only when declarations were read
-        const declIds = Array.from(declMap.keys());
-        if (declIds.length > 0 && isAlive()) {
-          const substancePromise = queryClient
-            .fetchQuery({
-              queryKey: [
-                "field-spray-substances",
-                userId ?? "anon",
-                organizationId ?? "none",
-              ],
-              queryFn: () => collectPages(catalogsEndpoints.getActiveSubstances),
-              staleTime: 300_000,
-            })
-            .catch(() => [] as ActiveSubstanceDto[]);
+      if (!isAlive()) return;
 
-          await runWithConcurrency(declIds, MAX_CONCURRENCY, controller.signal, async (declId) => {
+      // Publish list summary immediately before fetching details
+      setSnapshot((prev) => {
+        const base =
+          prev.scope === fullScopeKey
+            ? prev
+            : createEmptySnapshot(fullScopeKey);
+        return {
+          ...base,
+          scope: fullScopeKey,
+          sprayProcessed,
+          sprayDeclarations: Array.from(declMap.values()),
+          sprayHasMore,
+          sprayForbidden,
+          sprayErrors,
+        };
+      });
+
+      const declIds = Array.from(declMap.keys());
+      if (declIds.length > 0 && isAlive()) {
+        const substancePromise = queryClient
+          .fetchQuery({
+            queryKey: [
+              "field-spray-substances",
+              userId ?? "anon",
+              organizationId ?? "none",
+            ],
+            queryFn: () => collectPages(catalogsEndpoints.getActiveSubstances),
+            staleTime: 300_000,
+          })
+          .catch(() => [] as ActiveSubstanceDto[]);
+
+        await runWithConcurrency(
+          declIds,
+          MAX_CONCURRENCY,
+          controller.signal,
+          async (declId) => {
             if (!isAlive()) return;
             try {
               const detail = await queryClient.fetchQuery({
@@ -313,22 +380,66 @@ export function useTraceSafetySummary({
                 detailMap.set(declId, detail);
               }
             } catch {
-              // Keep summary count even if detail fails
+              if (isAlive() && !controller.signal.aborted) {
+                sprayDetailErrors += 1;
+              }
             }
-          });
+          },
+        );
 
-          const loadedSubs = await substancePromise;
-          if (isAlive()) substancesList = loadedSubs;
-        }
+        const loadedSubs = await substancePromise;
+        if (isAlive()) substancesList = loadedSubs;
       }
 
-      // 2. Load samples & lab reports for current batch of sourceRecordIds
-      if (hasEvidenceWork && isAlive()) {
-        const targets = targetsSourceRecords.slice(0, evidenceBatchLimit);
-        if (targetsSourceRecords.length > targets.length) {
-          evidenceHasMore = true;
-        }
-        await runWithConcurrency(targets, MAX_CONCURRENCY, controller.signal, async (sourceRecordId) => {
+      if (!isAlive()) return;
+      setSnapshot((prev) => {
+        const base =
+          prev.scope === fullScopeKey
+            ? prev
+            : createEmptySnapshot(fullScopeKey);
+        return {
+          ...base,
+          scope: fullScopeKey,
+          isSprayLoading: false,
+          sprayProcessed,
+          sprayDeclarations: Array.from(declMap.values()),
+          sprayDetails: detailMap,
+          substances: substancesList,
+          sprayHasMore,
+          sprayForbidden,
+          sprayErrors,
+          sprayDetailErrors,
+        };
+      });
+    };
+
+    const loadEvidence = async () => {
+      if (!hasEvidenceWork) return;
+      const samplesMap = new Map<string, SampleRecord[]>();
+      const reportsMap = new Map<string, LabReportResponse[]>();
+      let evidenceProcessed = 0;
+      let samplesProcessed = 0;
+      let labProcessed = 0;
+      let evidenceHasMore = false;
+      let samplesHasMore = false;
+      let labHasMore = false;
+      let samplesForbidden = 0;
+      let labForbidden = 0;
+      let samplesErrors = 0;
+      let labErrors = 0;
+
+      const targets = targetsSourceRecords.slice(0, evidenceBatchLimit);
+      if (targetsSourceRecords.length > targets.length) {
+        evidenceHasMore = true;
+        if (canReadSamples) samplesHasMore = true;
+        if (canReadLab) labHasMore = true;
+      }
+
+      await runWithConcurrency(
+        targets,
+        MAX_CONCURRENCY,
+        controller.signal,
+        async (sourceRecordId) => {
           if (!isAlive()) return;
           let targetHadError = false;
           let targetMore = false;
@@ -336,8 +447,9 @@ export function useTraceSafetySummary({
           if (canReadSamples) {
             const collectedSamples = new Map<string, SampleRecord>();
             let page = 1;
-            let hasMoreSamples = true;
-            while (hasMoreSamples && page <= evidencePageBudget && isAlive()) {
+            let hasMoreForSrc = true;
+            let sampleFailed = false;
+            while (hasMoreForSrc && page <= evidencePageBudget && isAlive()) {
               try {
                 const res = await queryClient.fetchQuery({
                   queryKey: [
@@ -362,25 +474,33 @@ export function useTraceSafetySummary({
                 for (const s of res.items ?? []) {
                   if (!collectedSamples.has(s.id)) collectedSamples.set(s.id, s);
                 }
-                hasMoreSamples = Boolean(res.hasMore);
+                hasMoreForSrc = Boolean(res.hasMore);
                 page += 1;
               } catch (err) {
                 if (!isAlive() || controller.signal.aborted) return;
+                sampleFailed = true;
                 targetHadError = true;
-                if (isForbiddenError(err)) evidenceForbidden += 1;
-                else evidenceErrors += 1;
+                if (isForbiddenError(err)) samplesForbidden += 1;
+                else samplesErrors += 1;
                 break;
               }
             }
-            if (hasMoreSamples && !targetHadError) targetMore = true;
+            if (!sampleFailed) {
+              samplesProcessed += 1;
+              if (hasMoreForSrc) {
+                samplesHasMore = true;
+                targetMore = true;
+              }
+            }
             samplesMap.set(sourceRecordId, Array.from(collectedSamples.values()));
           }
 
           if (canReadLab && isAlive()) {
             const collectedReports = new Map<string, LabReportResponse>();
             let page = 1;
-            let hasMoreReports = true;
-            while (hasMoreReports && page <= evidencePageBudget && isAlive()) {
+            let hasMoreForSrc = true;
+            let labFailed = false;
+            while (hasMoreForSrc && page <= evidencePageBudget && isAlive()) {
               try {
                 const res = await queryClient.fetchQuery({
                   queryKey: [
@@ -405,17 +525,24 @@ export function useTraceSafetySummary({
                 for (const r of res.items ?? []) {
                   if (!collectedReports.has(r.id)) collectedReports.set(r.id, r);
                 }
-                hasMoreReports = Boolean(res.hasMore);
+                hasMoreForSrc = Boolean(res.hasMore);
                 page += 1;
               } catch (err) {
                 if (!isAlive() || controller.signal.aborted) return;
+                labFailed = true;
                 targetHadError = true;
-                if (isForbiddenError(err)) evidenceForbidden += 1;
-                else evidenceErrors += 1;
+                if (isForbiddenError(err)) labForbidden += 1;
+                else labErrors += 1;
                 break;
               }
             }
-            if (hasMoreReports && !targetHadError) targetMore = true;
+            if (!labFailed) {
+              labProcessed += 1;
+              if (hasMoreForSrc) {
+                labHasMore = true;
+                targetMore = true;
+              }
+            }
             reportsMap.set(sourceRecordId, Array.from(collectedReports.values()));
           }
 
@@ -423,27 +550,53 @@ export function useTraceSafetySummary({
             evidenceProcessed += 1;
             if (targetMore) evidenceHasMore = true;
           }
-        });
-      }
+        },
+      );
 
       if (!isAlive()) return;
-      setSnapshot({
-        scope: fullScopeKey,
-        isLoading: false,
-        sprayProcessed,
-        sprayDeclarations: Array.from(declMap.values()),
-        sprayDetails: detailMap,
-        substances: substancesList,
-        sprayHasMore,
-        sprayForbidden,
-        sprayErrors,
-        evidenceProcessed,
-        samplesBySource: samplesMap,
-        reportsBySource: reportsMap,
-        evidenceHasMore,
-        evidenceForbidden,
-        evidenceErrors,
+      setSnapshot((prev) => {
+        const base =
+          prev.scope === fullScopeKey
+            ? prev
+            : createEmptySnapshot(fullScopeKey);
+        return {
+          ...base,
+          scope: fullScopeKey,
+          isEvidenceLoading: false,
+          evidenceProcessed,
+          samplesProcessed,
+          labProcessed,
+          samplesBySource: samplesMap,
+          reportsBySource: reportsMap,
+          evidenceHasMore,
+          samplesHasMore,
+          labHasMore,
+          evidenceForbidden: samplesForbidden + labForbidden,
+          samplesForbidden,
+          labForbidden,
+          evidenceErrors: samplesErrors + labErrors,
+          samplesErrors,
+          labErrors,
+        };
       });
+    };
+
+    const run = async () => {
+      await Promise.resolve();
+      if (!isAlive()) return;
+      setSnapshot((prev) => {
+        const base =
+          prev.scope === fullScopeKey
+            ? prev
+            : createEmptySnapshot(fullScopeKey);
+        return {
+          ...base,
+          scope: fullScopeKey,
+          isSprayLoading: hasSprayWork,
+          isEvidenceLoading: hasEvidenceWork,
+        };
+      });
+      await Promise.all([loadSpray(), loadEvidence()]);
     };
 
     void run();
@@ -467,6 +620,7 @@ export function useTraceSafetySummary({
     evidenceBatchLimit,
     evidencePageBudget,
     retryNonce,
+    refreshNonce,
     queryClient,
   ]);
 
@@ -474,7 +628,9 @@ export function useTraceSafetySummary({
 
   const substanceFreq = useMemo<DeclaredSubstanceStat[]>(() => {
     if (!active) return [];
-    const nameMap = new Map(active.substances.map((s) => [s.id, s.name || s.code]));
+    const nameMap = new Map(
+      active.substances.map((s) => [s.id, s.name || s.code]),
+    );
     const counts = new Map<string, { label: string; count: number }>();
     for (const detail of active.sprayDetails.values()) {
       const seenInDeclaration = new Set<string>();
@@ -529,7 +685,8 @@ export function useTraceSafetySummary({
       const sampleIds = sampleIdsBySource.get(srcId) ?? new Set<string>();
       for (const rep of reports) {
         uniqueReports.set(rep.id, rep);
-        const isConfirmed = rep.confirmedAt != null || rep.status === "CONFIRMED";
+        const isConfirmed =
+          rep.confirmedAt != null || rep.status === "CONFIRMED";
         if (!isConfirmed) continue;
 
         let matchedIds = reportResultIds.get(rep.id);
@@ -540,7 +697,8 @@ export function useTraceSafetySummary({
         for (const rs of rep.resultSets ?? []) {
           const matchesSource =
             (rs.sourceLotId != null && rs.sourceLotId === srcId) ||
-            (rs.confirmedSampleId != null && sampleIds.has(rs.confirmedSampleId));
+            (rs.confirmedSampleId != null &&
+              sampleIds.has(rs.confirmedSampleId));
           if (matchesSource) {
             for (const res of rs.results ?? []) {
               const resKey = res.id || `${rep.id}:${rs.id}:${res.testLabel}`;
@@ -574,7 +732,8 @@ export function useTraceSafetySummary({
 
     return {
       sampleCount: samplesArr.length,
-      samplesWithHandoverCount: samplesArr.filter((s) => s.handoverCount > 0).length,
+      samplesWithHandoverCount: samplesArr.filter((s) => s.handoverCount > 0)
+        .length,
       totalReportCount: allReports.length,
       confirmedReportCount: confirmedReports.length,
       confirmedResultCount,
@@ -586,7 +745,11 @@ export function useTraceSafetySummary({
   const stopLoading = useCallback(() => {
     abortRef.current?.abort();
     setStopped(true);
-    setSnapshot((prev) => ({ ...prev, isLoading: false }));
+    setSnapshot((prev) => ({
+      ...prev,
+      isSprayLoading: false,
+      isEvidenceLoading: false,
+    }));
   }, []);
 
   const loadMore = useCallback(() => {
@@ -597,26 +760,95 @@ export function useTraceSafetySummary({
     setEvidencePageBudget((n) => n + PAGES_PER_BATCH);
   }, []);
 
+  const invalidateCurrentSpray = useCallback(() => {
+    const uid = userId ?? "anon";
+    const oid = organizationId ?? "none";
+    for (const psId of plotSeasonIdsKey ? plotSeasonIdsKey.split(",") : []) {
+      void queryClient.invalidateQueries({
+        queryKey: ["trace-spray-list", uid, oid, psId],
+      });
+    }
+    void queryClient.invalidateQueries({
+      queryKey: ["trace-spray-detail", uid, oid],
+    });
+  }, [queryClient, userId, organizationId, plotSeasonIdsKey]);
+
+  const invalidateCurrentLab = useCallback(() => {
+    const uid = userId ?? "anon";
+    const oid = organizationId ?? "none";
+    for (const srcId of sourceRecordIdsKey
+      ? sourceRecordIdsKey.split(",")
+      : []) {
+      void queryClient.invalidateQueries({
+        queryKey: ["trace-source-lab-reports", uid, oid, srcId],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["trace-source-lab-reports-inf", uid, oid, srcId],
+      });
+    }
+  }, [queryClient, userId, organizationId, sourceRecordIdsKey]);
+
+  const invalidateCurrentSamples = useCallback(() => {
+    const uid = userId ?? "anon";
+    const oid = organizationId ?? "none";
+    for (const srcId of sourceRecordIdsKey
+      ? sourceRecordIdsKey.split(",")
+      : []) {
+      void queryClient.invalidateQueries({
+        queryKey: ["trace-source-samples", uid, oid, srcId],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["trace-source-samples-inf", uid, oid, srcId],
+      });
+    }
+  }, [queryClient, userId, organizationId, sourceRecordIdsKey]);
+
   const retry = useCallback(() => {
+    invalidateCurrentSpray();
+    invalidateCurrentSamples();
+    invalidateCurrentLab();
     setStopped(false);
     setRetryNonce((n) => n + 1);
-  }, []);
+  }, [invalidateCurrentSpray, invalidateCurrentSamples, invalidateCurrentLab]);
+
+  const retrySpray = useCallback(() => {
+    invalidateCurrentSpray();
+    setStopped(false);
+    setRetryNonce((n) => n + 1);
+  }, [invalidateCurrentSpray]);
+
+  const retryLab = useCallback(() => {
+    invalidateCurrentLab();
+    setStopped(false);
+    setRetryNonce((n) => n + 1);
+  }, [invalidateCurrentLab]);
 
   const sprayProcessed = active?.sprayProcessed ?? 0;
   const sprayHasMore = active?.sprayHasMore ?? false;
   const sprayForbidden = active?.sprayForbidden ?? 0;
   const sprayErrors = active?.sprayErrors ?? 0;
+  const sprayDetailErrors = active?.sprayDetailErrors ?? 0;
 
   const evidenceProcessed = active?.evidenceProcessed ?? 0;
+  const samplesProcessed = active?.samplesProcessed ?? 0;
+  const labProcessed = active?.labProcessed ?? 0;
   const evidenceHasMore = active?.evidenceHasMore ?? false;
+  const samplesHasMore = active?.samplesHasMore ?? false;
+  const labHasMore = active?.labHasMore ?? false;
   const evidenceForbidden = active?.evidenceForbidden ?? 0;
+  const samplesForbidden = active?.samplesForbidden ?? 0;
+  const labForbidden = active?.labForbidden ?? 0;
   const evidenceErrors = active?.evidenceErrors ?? 0;
+  const samplesErrors = active?.samplesErrors ?? 0;
+  const labErrors = active?.labErrors ?? 0;
 
-  const isLoading = Boolean(active?.isLoading);
+  const isSprayLoading = Boolean(active?.isSprayLoading);
+  const isEvidenceLoading = Boolean(active?.isEvidenceLoading);
+  const isLoading = isSprayLoading || isEvidenceLoading;
 
   const sprayIsComplete =
     canReadSpray &&
-    !isLoading &&
+    !isSprayLoading &&
     !stopped &&
     (plotSeasonIds.length === 0 ||
       (sprayProcessed === plotSeasonIds.length &&
@@ -626,7 +858,7 @@ export function useTraceSafetySummary({
 
   const evidenceIsComplete =
     (canReadSamples || canReadLab) &&
-    !isLoading &&
+    !isEvidenceLoading &&
     !stopped &&
     (sourceRecordIds.length === 0 ||
       (evidenceProcessed === sourceRecordIds.length &&
@@ -636,6 +868,8 @@ export function useTraceSafetySummary({
 
   return {
     isLoading,
+    isSprayLoading,
+    isEvidenceLoading,
     stopped,
     spray: {
       canRead: canReadSpray,
@@ -646,6 +880,7 @@ export function useTraceSafetySummary({
       hasMore: sprayHasMore,
       forbiddenCount: sprayForbidden,
       errorCount: sprayErrors,
+      detailErrorCount: sprayDetailErrors,
       topSubstances: substanceFreq,
       substancesLoadedCount: active?.sprayDetails.size ?? 0,
     },
@@ -654,14 +889,24 @@ export function useTraceSafetySummary({
       canReadLab,
       targetCount: sourceRecordIds.length,
       processedTargets: evidenceProcessed,
+      samplesProcessed,
+      labProcessed,
       ...evidenceAgg,
       isComplete: evidenceIsComplete,
       hasMore: evidenceHasMore,
+      samplesHasMore,
+      labHasMore,
       forbiddenCount: evidenceForbidden,
+      samplesForbiddenCount: samplesForbidden,
+      labForbiddenCount: labForbidden,
       errorCount: evidenceErrors,
+      samplesErrorCount: samplesErrors,
+      labErrorCount: labErrors,
     },
     loadMore,
     stopLoading,
     retry,
+    retrySpray,
+    retryLab,
   };
 }

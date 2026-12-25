@@ -123,6 +123,7 @@ describe("Phân quyền route", () => {
     expect(screen.getAllByRole("link").map((el) => el.getAttribute("href"))).toEqual([
       "/home",
       "/home",
+      "/farmer/accept-invite",
       "/settings/profile",
     ]);
   });

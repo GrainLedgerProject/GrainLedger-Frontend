@@ -4,6 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { catalogsEndpoints } from "@/api/catalogs";
 import { exportEndpoints, type ExportOrderQuery } from "@/api/exports";
 import { collectPages } from "@/api/query";
+import { useAuthStore } from "@/app/store/authStore";
 import type { ExportView } from "../model/exportPresentation";
 
 export interface ExportOrderFilterState {
@@ -32,9 +33,17 @@ export function useExportWorkspaceData(
   view: ExportView,
   selectedOrderId?: string,
 ) {
+  const userKey = useAuthStore((s) => s.user?.id ?? "anon");
   const [params, setParams] = useSearchParams();
   const cache = useQueryClient();
   const [orderFilters, setOrderFilters] = useState<ExportOrderFilterState>(DEFAULT_ORDER_FILTERS);
+  const hasActiveOrderFilters = Boolean(
+    orderFilters.q.trim() ||
+      orderFilters.marketId ||
+      orderFilters.commodityId ||
+      orderFilters.from ||
+      orderFilters.to,
+  );
   const queryArgs: ExportOrderQuery = {
     page: orderFilters.page,
     pageSize: 20,
@@ -47,9 +56,24 @@ export function useExportWorkspaceData(
     sortDirection: orderFilters.sortDirection,
   };
   const ordersPage = useQuery({
-    queryKey: ["export-workspace-orders", queryArgs],
-    queryFn: () => exportEndpoints.getOrders(queryArgs),
-    placeholderData: keepPreviousData,
+    queryKey:
+      view === "orders"
+        ? ["export-workspace-orders", userKey, view, queryArgs]
+        : ["export-workspace-orders", userKey, view],
+    queryFn: async () => {
+      if (view === "orders") return exportEndpoints.getOrders(queryArgs);
+      const items = await collectPages((q) =>
+        exportEndpoints.getOrders({ ...q, pageSize: 100 }),
+      );
+      return {
+        items,
+        page: 1,
+        pageSize: items.length || 100,
+        totalCount: items.length,
+        hasMore: false,
+      };
+    },
+    placeholderData: view === "orders" ? keepPreviousData : undefined,
   });
   const orders = {
     ...ordersPage,
@@ -84,17 +108,20 @@ export function useExportWorkspaceData(
       page: patch.page !== undefined ? patch.page : 1,
     }));
   }
+  function resetOrderFilters() {
+    setOrderFilters(DEFAULT_ORDER_FILTERS);
+  }
   const orderId =
     selectedOrderId ?? params.get("order") ?? orders.data?.[0]?.id ?? "";
   const order = orders.data?.find((o) => o.id === orderId);
   const detail = useQuery({
-    queryKey: ["export-order-detail", orderId],
+    queryKey: ["export-order-detail", userKey, orderId],
     queryFn: () => exportEndpoints.getOrderResource(orderId),
     enabled:
       Boolean(orderId) && view === "orders" && selectedOrderId !== undefined,
   });
   const containers = useQuery({
-    queryKey: ["export-container-list", orderId],
+    queryKey: ["export-container-list", userKey, orderId],
     queryFn: () =>
       collectPages((q) => exportEndpoints.getContainers(orderId, q)),
     enabled:
@@ -110,8 +137,8 @@ export function useExportWorkspaceData(
   async function refresh() {
     await Promise.all([
       cache.invalidateQueries({ queryKey: ["export-workspace-orders"] }),
-      cache.invalidateQueries({ queryKey: ["export-order-detail", orderId] }),
-      cache.invalidateQueries({ queryKey: ["export-container-list", orderId] }),
+      cache.invalidateQueries({ queryKey: ["export-order-detail"] }),
+      cache.invalidateQueries({ queryKey: ["export-container-list"] }),
       cache.invalidateQueries({ queryKey: ["container-plans"] }),
       cache.invalidateQueries({ queryKey: ["container-dossier"] }),
       cache.invalidateQueries({ queryKey: ["container-workflow"] }),
@@ -120,7 +147,9 @@ export function useExportWorkspaceData(
   return {
     orders,
     orderFilters,
+    hasActiveOrderFilters,
     updateOrderFilters,
+    resetOrderFilters,
     markets: marketsQuery.data ?? [],
     commodities: commoditiesQuery.data ?? [],
     order,

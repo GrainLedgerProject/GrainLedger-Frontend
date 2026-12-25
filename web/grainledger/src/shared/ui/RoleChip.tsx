@@ -26,6 +26,7 @@ export const RoleChip: React.FC<RoleChipProps> = ({
     MILL: 'bg-accent-primary/10 text-accent-primary border-accent-primary/30',
     CUSTOMER: 'bg-accent-info/10 text-accent-info border-accent-info/30',
     QUALIFIED_ACCESS: 'bg-accent-warning/10 text-accent-warning border-accent-warning/30',
+    FARMER: 'bg-accent-primary/10 text-accent-primary border-accent-primary/30',
   };
 
   const currentSideStyle = sideStyles[def.side];
@@ -38,7 +39,7 @@ export const RoleChip: React.FC<RoleChipProps> = ({
     >
       <span
         className={`w-1.5 h-1.5 rounded-full ${
-          def.side === 'MILL'
+          def.side === 'MILL' || def.side === 'FARMER'
             ? 'bg-accent-primary'
             : def.side === 'CUSTOMER'
             ? 'bg-accent-info'

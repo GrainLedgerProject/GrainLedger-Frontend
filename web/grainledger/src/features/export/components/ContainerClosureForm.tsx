@@ -7,6 +7,7 @@ import {
 } from "@/api/containerExecution";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { useContainerCommand } from "../hooks/useContainerCommand";
+import { massLabel } from "../model/exportPresentation";
 import { ContainerCommandFeedback } from "./ContainerCommandFeedback";
 import {
   ArrowsClockwise,
@@ -36,6 +37,7 @@ export function ContainerClosureForm({
   saved: () => Promise<void>;
 }) {
   const text = useWorkflowText();
+  const locale = text("vi", "en");
   const uid = useId();
   const [number, setNumber] = useState(c.containerNumber ?? "");
   const [seal, setSeal] = useState(c.sealNumber ?? "");
@@ -116,11 +118,11 @@ export function ContainerClosureForm({
         <p>
           {text("Mục tiêu theo container", "This container's target")}:{" "}
           <strong className="font-mono text-ink-primary">
-            {c.targetKg} kg
+            {massLabel(c.targetKg, locale)} kg
           </strong>{" "}
           · {text("Đã thực xếp", "Actually loaded")}:{" "}
           <strong className="font-mono text-accent-primary">
-            {c.loadedKg} kg
+            {massLabel(c.loadedKg, locale)} kg
           </strong>
         </p>
       </div>

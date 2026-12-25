@@ -108,7 +108,7 @@ export const exportEndpoints = {
     lotId: string,
     query: CandidateResidueQuery,
   ) =>
-    apiFetch<unknown>(
+    apiFetch<CandidateResiduePreviewResponse>(
       withApiQuery(
         `/api/export-containers/${encodeURIComponent(id)}/candidates/${encodeURIComponent(lotId)}/residue-preview`,
         query,
@@ -331,6 +331,31 @@ export interface CandidateLineage {
     operations: { id: string; kind: string; occurredAt: string }[];
     reasons: string[];
   };
+}
+
+export interface CandidateResiduePreviewResult {
+  substanceId: string;
+  status: string;
+  lower?: string | null;
+  upper?: string | null;
+  unit?: string | null;
+  profileCode?: string | null;
+  productStage?: string | null;
+  productIdentity?: string | null;
+  reasons?: string[];
+}
+
+export interface CandidateResiduePreviewResponse {
+  id: string;
+  lotId: string;
+  locationId: string;
+  candidateRevision: string;
+  assessmentStatus: string;
+  residue?: {
+    lotId?: string;
+    snapshotAt?: string;
+    results?: CandidateResiduePreviewResult[];
+  } | null;
 }
 
 export interface CandidatePageSummary {

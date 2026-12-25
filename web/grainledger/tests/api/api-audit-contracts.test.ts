@@ -128,6 +128,22 @@ describe("Audit API contracts", () => {
       collectPages(vi.fn().mockResolvedValue({ items: [], hasMore: true })),
     ).rejects.toThrow("pagination");
   });
+  it("supports plan history pagination and applicable yield rule lookup", async () => {
+    const { planningEndpoints } = await import("@/api/planning");
+    await planningEndpoints.getHistory("plan/1", { page: 2, pageSize: 20 });
+    expect(apiFetch).toHaveBeenLastCalledWith(
+      "/api/blend-plans/plan%2F1/history?page=2&pageSize=20",
+    );
+
+    await planningEndpoints.getApplicableYieldRules({
+      ownerId: "owner-1",
+      facilityId: "fac-1",
+      compatibilityPolicyId: "compat-1",
+    });
+    expect(apiFetch).toHaveBeenLastCalledWith(
+      "/api/ledger/planning-yield-rules/applicable?ownerId=owner-1&facilityId=fac-1&compatibilityPolicyId=compat-1",
+    );
+  });
 
   it("uses the new 4-layer composable policy routes instead of removed Schema-2 routes", async () => {
     await catalogsEndpoints.importMrlVersion({ ...request, effectiveTo: null });

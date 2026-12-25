@@ -3,6 +3,7 @@ import { authPaths } from "@/features/auth/paths";
 import { auditPaths } from "@/features/audit/paths";
 import { adminPaths } from "@/features/admin/paths";
 import { catalogsPaths } from "@/features/catalogs/paths";
+import { farmerPaths } from "@/features/farmer/paths";
 import { fieldPaths } from "@/features/field/paths";
 import { millPaths, requestCorrectionPermission } from "@/features/mill/paths";
 import { compliancePaths } from "@/features/compliance/paths";
@@ -311,9 +312,11 @@ function roleNavigation(
           icon: Factory,
         },
         {
-          label: t("nav.mill.operations", "Ghi bước chế biến"),
+          label: permissions.includes("conversions.write")
+            ? t("nav.mill.operations", "Ghi bước chế biến")
+            : t("nav.mill.operationsView", "Xem bước chế biến"),
           path: millPaths.operation,
-          permission: "conversions.write",
+          anyPermissions: ["conversions.write", "conversions.read"],
           icon: Factory,
           activeMatch: isMillOperationPath,
         },
@@ -363,6 +366,36 @@ function roleNavigation(
           path: fieldPaths.seasons,
           anyPermissions: ["farms.write", "farms.read"],
           icon: CalendarDots,
+        },
+        {
+          label: t("nav.field.cropCalendar", "Lịch mùa vụ"),
+          path: fieldPaths.cropCalendar,
+          anyPermissions: ["farms.write", "farms.read"],
+          icon: CalendarDots,
+        },
+        {
+          label: t("nav.field.preharvest", "Sàng lọc trước thu hoạch"),
+          path: fieldPaths.preharvest,
+          anyPermissions: ["farms.write", "farms.read"],
+          icon: ShieldCheck,
+        },
+        {
+          label: t("nav.field.pesticideProducts", "Danh mục thuốc BVTV"),
+          path: fieldPaths.pesticideProducts,
+          anyPermissions: ["farms.write", "farms.read"],
+          icon: Drop,
+        },
+        {
+          label: t("nav.field.farmerAccess", "Quyền truy cập nông hộ"),
+          path: fieldPaths.farmerAccess,
+          permission: "farmer-access.manage",
+          icon: Users,
+        },
+        {
+          label: t("nav.field.farmerReviews", "Duyệt khai báo nông hộ"),
+          path: fieldPaths.farmerReviews,
+          permission: "farmer-submissions.review",
+          icon: CheckSquare,
         },
         {
           label: t("nav.field.declarations", "Khai báo thuốc BVTV"),
@@ -432,6 +465,24 @@ function roleNavigation(
           path: fieldPaths.seasons,
           anyPermissions: ["farms.read", "farms.write"],
           icon: CalendarDots,
+        },
+        {
+          label: t("nav.field.cropCalendar", "Lịch mùa vụ"),
+          path: fieldPaths.cropCalendar,
+          anyPermissions: ["farms.read", "farms.write"],
+          icon: CalendarDots,
+        },
+        {
+          label: t("nav.field.preharvest", "Sàng lọc trước thu hoạch"),
+          path: fieldPaths.preharvest,
+          anyPermissions: ["farms.read", "farms.write"],
+          icon: ShieldCheck,
+        },
+        {
+          label: t("nav.field.pesticideProducts", "Danh mục thuốc BVTV"),
+          path: fieldPaths.pesticideProducts,
+          anyPermissions: ["farms.read", "farms.write"],
+          icon: Drop,
         },
         {
           label: t("nav.field.declarations", "Khai báo thuốc BVTV"),
@@ -566,6 +617,28 @@ function roleNavigation(
         },
       ];
 
+    case "FARMER":
+      return [
+        {
+          label: t("nav.home", "Trang chủ"),
+          path: dashboardPaths.home,
+          icon: House,
+          isPrimary: true,
+        },
+        {
+          label: t("nav.farmer.submissions", "Khai báo phun thuốc"),
+          path: farmerPaths.submissions,
+          permission: "farmer.self.read",
+          icon: Drop,
+        },
+        {
+          label: t("nav.farmer.calendar", "Lịch mùa vụ"),
+          path: farmerPaths.calendar,
+          permission: "farmer.self.read",
+          icon: CalendarDots,
+        },
+      ];
+
     case "AUTHORIZED_STOCK_VIEWER":
       return [
         {
@@ -617,6 +690,11 @@ export function getSidebarItems(
         label: t("nav.home", "Tổng quan"),
         path: dashboardPaths.home,
         icon: House,
+      },
+      {
+        label: t("nav.farmer.acceptInvite", "Chấp nhận lời mời nông hộ"),
+        path: farmerPaths.acceptInvite,
+        icon: Users,
       },
       {
         label: t("nav.profile", "Thông tin cá nhân"),
@@ -691,11 +769,7 @@ export function getSidebarItems(
       icon: Package,
     });
   }
-  if (
-    role === "CUSTOMER_MANAGER" ||
-    role === "CUSTOMER_EXPORT_OFFICER" ||
-    role === "MILL_ADMIN"
-  ) {
+  if (role === "CUSTOMER_MANAGER" || role === "MILL_ADMIN") {
     navItems.push({
       label: t("nav.risk.containerTrace", "Truy xuất nguồn container"),
       path: riskPaths.containerTrace,

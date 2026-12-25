@@ -271,6 +271,7 @@
       "today": "Hôm nay tại dây chuyền",
       "receiving": "Tiếp nhận & Cân đến",
       "operations": "Ghi bước chế biến",
+      "operationsView": "Xem bước chế biến",
       "containerWork": "Công việc container",
       "newOperation": "Ghi bước chế biến mới",
       "corrections": "Yêu cầu sửa",
@@ -284,9 +285,19 @@
       "farmers": "Nông hộ",
       "plots": "Thửa ruộng",
       "seasons": "Vụ mùa",
+      "cropCalendar": "Lịch mùa vụ",
+      "preharvest": "Sàng lọc trước thu hoạch",
+      "pesticideProducts": "Danh mục thuốc BVTV",
+      "farmerAccess": "Quyền truy cập nông hộ",
+      "farmerReviews": "Duyệt khai báo nông hộ",
       "declarations": "Khai báo thuốc BVTV",
       "receipts": "Thu mua lúa",
       "samples": "Lấy mẫu niêm phong"
+    },
+    "farmer": {
+      "submissions": "Khai báo phun thuốc",
+      "calendar": "Lịch mùa vụ",
+      "acceptInvite": "Chấp nhận lời mời nông hộ"
     },
     "risk": {
       "traceback": "Truy vết hai chiều",
@@ -2173,7 +2184,7 @@
     "eyebrow": "THIẾT LẬP DOANH NGHIỆP",
     "title": "Chính sách trộn phụ phẩm theo giống lúa",
     "subtitle": "Quyết định việc cho phép trộn lẫn nhiều giống lúa đối với từng phụ phẩm CÁM (BRAN) và TRẤU (HUSK). Thay đổi chỉ áp dụng cho công đoạn phát sinh về sau.",
-    "denied": "Cần vai trò Quản lý khách hàng, doanh nghiệp sở hữu hợp lệ và quyền byproduct.variety-policy.manage để truy cập màn hình này.",
+    "denied": "Cần vai trò Quản lý xuất khẩu, doanh nghiệp sở hữu hợp lệ và quyền byproduct.variety-policy.manage để truy cập màn hình này.",
     "reload": "Tải lại",
     "loading": "Đang tải chính sách trộn phụ phẩm...",
     "scopeNote": "Các lô lúa nguyên liệu và gạo thành phẩm luôn tách biệt nghiêm ngặt theo giống. Thiết lập tại đây chỉ chi phối độc lập việc trộn giống cho từng phụ phẩm CÁM và TRẤU về sau.",

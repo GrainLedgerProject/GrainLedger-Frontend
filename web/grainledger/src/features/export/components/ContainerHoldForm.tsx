@@ -31,6 +31,7 @@ export function ContainerHoldForm({
   const text = useWorkflowText();
   const uid = useId();
   const user = useAuthStore((s) => s.user);
+  const userKey = user?.id ?? "anon";
   const [reason, setReason] = useState("");
   const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
   const [manualEvidenceId, setManualEvidenceId] = useState("");
@@ -39,7 +40,7 @@ export function ContainerHoldForm({
   const [localError, setLocalError] = useState<string | null>(null);
 
   const lookups = useQuery({
-    queryKey: ["container-hold-lookups"],
+    queryKey: ["container-hold-lookups", userKey],
     queryFn: () => ledgerEndpoints.getLookups() as Promise<SetupApiResponse>,
     enabled: Boolean(evidenceFile && !container.facilityId),
   });
@@ -133,6 +134,11 @@ export function ContainerHoldForm({
                 required
                 rows={3}
                 maxLength={1000}
+                placeholder={text(
+                  "Nhập lý do ban hành lệnh HOLD...",
+                  "Enter reason for placing HOLD...",
+                )}
+                className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs font-normal text-ink-primary dark:bg-surface-raised"
               />
             </label>
 

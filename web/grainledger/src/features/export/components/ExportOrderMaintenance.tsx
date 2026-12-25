@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
+import { useAuthStore } from "@/app/store/authStore";
 import {
   ClockCounterClockwise,
   PencilSimple,
@@ -163,11 +164,12 @@ function OrderEditorFields({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
+  const userKey = useAuthStore((s) => s.user?.id ?? "anon");
   const uid = useId();
   const catalogs = useExportOrderCatalogs();
   const targetId = action.type === "target" ? action.container.id : "";
   const target = useQuery({
-    queryKey: ["export-target-edit", targetId],
+    queryKey: ["export-target-edit", userKey, targetId],
     queryFn: () => exportEndpoints.getContainerResource(targetId),
     enabled: Boolean(targetId),
     refetchOnWindowFocus: false,
@@ -537,10 +539,11 @@ function OrderEditorFields({
 export function ExportOrderHistory({ orderId }: { orderId: string }) {
   const { t, i18n } = useTranslation();
   const text = useWorkflowText();
+  const userKey = useAuthStore((s) => s.user?.id ?? "anon");
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(1);
   const history = useQuery({
-    queryKey: ["export-order-history", orderId, page],
+    queryKey: ["export-order-history", userKey, orderId, page],
     queryFn: () => exportEndpoints.getOrderHistory(orderId, { page, pageSize: 20 }),
     enabled: open,
   });
@@ -623,6 +626,132 @@ export function ExportOrderHistory({ orderId }: { orderId: string }) {
               {t("field.seasons.next")}
             </button>
           </div>
+        </div>
+      )}
+    </details>
+  );
+}
+
+export function ExportOrderSpecificationHistory({
+  orderId,
+}: {
+  orderId: string;
+}) {
+  const { i18n } = useTranslation();
+  const text = useWorkflowText();
+  const userKey = useAuthStore((s) => s.user?.id ?? "anon");
+  const [open, setOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const specs = useQuery({
+    queryKey: ["export-order-specifications", userKey, orderId, page],
+    queryFn: () =>
+      exportEndpoints.getSpecifications(orderId, { page, pageSize: 10 }),
+    enabled: open,
+  });
+  const date = new Intl.DateTimeFormat(i18n.language, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+
+  return (
+    <details
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+      className="space-y-3 rounded-xl border border-ink-tertiary/15 bg-surface-raised/30 p-4 text-xs dark:bg-surface-overlay/20"
+    >
+      <summary className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink-primary">
+        <ClockCounterClockwise
+          size={16}
+          className="text-accent-primary"
+          aria-hidden="true"
+        />
+        <span>
+          {text(
+            "Lịch sử phiên bản chỉ tiêu",
+            "Specification version history",
+          )}
+        </span>
+      </summary>
+      {open && (
+        <div className="space-y-3 border-t border-ink-tertiary/15 pt-3">
+          <Feedback error={specs.error} pending={specs.isPending} />
+          {specs.data?.items.length === 0 && (
+            <p className="text-ink-secondary">
+              {text("Chưa có phiên bản chỉ tiêu nào.", "No specification versions yet.")}
+            </p>
+          )}
+          <ol className="space-y-3">
+            {specs.data?.items.map((spec) => (
+              <li
+                key={spec.versionNo}
+                className="space-y-2 rounded-lg border border-ink-tertiary/15 bg-surface-base p-3 dark:bg-surface-raised"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono font-bold text-ink-primary">
+                    v{spec.versionNo}
+                  </span>
+                  <time
+                    dateTime={spec.recordedAt}
+                    className="text-[11px] text-ink-secondary"
+                  >
+                    {date.format(new Date(spec.recordedAt))}
+                  </time>
+                </div>
+                {spec.requiredRiceVarietyName && (
+                  <p className="text-[11px] text-ink-secondary">
+                    {text("Giống yêu cầu", "Required variety")}:{" "}
+                    <strong className="text-ink-primary">
+                      {spec.requiredRiceVarietyName}
+                    </strong>
+                  </p>
+                )}
+                {spec.limits.length > 0 ? (
+                  <ul className="space-y-1">
+                    {spec.limits.map((limit) => (
+                      <li
+                        key={limit.attributeId}
+                        className="flex flex-wrap justify-between gap-2 border-t border-ink-tertiary/10 pt-1 text-[11px]"
+                      >
+                        <span className="text-ink-primary">
+                          {limit.attributeName ??
+                            limit.attributeCode ??
+                            limit.attributeId}
+                        </span>
+                        <span className="font-mono text-ink-secondary">
+                          {limit.minValue ?? "—"} … {limit.maxValue ?? "—"}{" "}
+                          {limit.unit ?? ""}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-[11px] text-ink-secondary">
+                    {text("Không có giới hạn chỉ tiêu.", "No attribute limits.")}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ol>
+          {(page > 1 || specs.data?.hasMore) && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={page === 1 || specs.isFetching}
+                onClick={() => setPage(page - 1)}
+                className="inline-flex min-h-9 items-center justify-center rounded-full border border-ink-tertiary/25 bg-surface-base px-3.5 py-1.5 text-xs font-semibold text-ink-secondary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-50 dark:bg-surface-raised"
+              >
+                {text("Trang trước", "Previous")}
+              </button>
+              <button
+                type="button"
+                disabled={!specs.data?.hasMore || specs.isFetching}
+                onClick={() => setPage(page + 1)}
+                className="inline-flex min-h-9 items-center justify-center rounded-full border border-ink-tertiary/25 bg-surface-base px-3.5 py-1.5 text-xs font-semibold text-ink-secondary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-50 dark:bg-surface-raised"
+              >
+                {text("Trang sau", "Next")}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </details>

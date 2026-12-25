@@ -21,6 +21,7 @@ import {
 } from "./ContainerTraceQrCard";
 import { saveExportFile } from "../model/saveExportFile";
 import { assessmentStatusLabel } from "../model/blendCodeLabels";
+import { massLabel } from "../model/exportPresentation";
 import {
   buildPackingListDocument,
   classifyDocumentOrigin,
@@ -55,16 +56,18 @@ export function ContainerDossierPanel({
   saved: () => Promise<void>;
 }) {
   const text = useWorkflowText();
+  const locale = text("vi", "en");
   const user = useAuthStore((s) => s.user);
+  const userKey = user?.id ?? "anon";
   const canOpenContainerTrace = canAccessContainerTrace(user);
   const dossier = useQuery({
-    queryKey: ["container-dossier", c.id],
+    queryKey: ["container-dossier", userKey, c.id],
     queryFn: () => containerExecutionEndpoints.getDossier(c.id),
     enabled: c.dossierAvailable,
   });
 
   const workflow = useQuery({
-    queryKey: ["container-workflow", c.id],
+    queryKey: ["container-workflow", userKey, c.id],
     queryFn: () => containerExecutionEndpoints.getWorkflow(c.id),
     staleTime: 0,
   });
@@ -182,7 +185,7 @@ export function ContainerDossierPanel({
                   <strong className="font-mono text-ink-primary">
                     {d.sealNumber}
                   </strong>{" "}
-                  · <strong className="font-mono">{d.targetKg} kg</strong>
+                  · <strong className="font-mono">{massLabel(d.targetKg, locale)} kg</strong>
                 </p>
               </div>
 

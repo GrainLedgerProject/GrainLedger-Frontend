@@ -27,19 +27,19 @@ export const ConfirmPopover: React.FC<ConfirmPopoverProps> = ({
   onCancel,
 }) => {
   const confirmBtnStyles = {
-    danger: 'bg-accent-danger hover:opacity-90 text-white',
-    warning: 'bg-accent-warning hover:opacity-90 text-ink-primary',
-    primary: 'bg-accent-primary hover:bg-accent-primary-dim text-white',
+    danger: 'bg-accent-danger hover:opacity-90 text-white dark:text-ink-inverse',
+    warning: 'bg-accent-warning hover:opacity-90 text-white dark:text-ink-inverse',
+    primary: 'bg-accent-primary hover:bg-accent-primary-dim text-white dark:text-ink-inverse',
   }[variant];
 
   return (
-    <Modal isOpen={isOpen} onClose={onCancel} ariaLabel={title}>
+    <Modal isOpen={isOpen} onClose={onCancel} ariaLabel={title} className="rounded-lg shadow-xl overflow-hidden">
           <motion.div
             initial={{ scale: 0.95, opacity: 0, y: 8 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.95, opacity: 0, y: 8 }}
             transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="w-[min(28rem,calc(100vw-2rem))] rounded-lg bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 p-6 shadow-xl"
+            className="relative w-[min(28rem,calc(100vw-2rem))] rounded-lg bg-surface-base dark:bg-surface-raised border border-ink-tertiary/20 p-6"
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="confirm-dialog-title"

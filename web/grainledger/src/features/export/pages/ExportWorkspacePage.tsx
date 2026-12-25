@@ -132,7 +132,8 @@ function ExportWorkspaceContent({ view }: { view: ExportView }) {
           pending
           title={text("Đang tải đơn hàng…", "Loading orders…")}
         />
-      ) : data.orders.data?.length === 0 ? (
+      ) : data.orders.data?.length === 0 &&
+        !(view === "orders" && data.hasActiveOrderFilters) ? (
         <ExportEmpty
           title={text("Chưa có đơn hàng.", "No orders available.")}
           description={text(

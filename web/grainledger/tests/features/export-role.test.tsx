@@ -464,7 +464,7 @@ describe("Export role workflow", () => {
         lines: [{ lotId: "lot", locationId: "location", quantityKg: "4" }],
       }),
     );
-    await screen.findByText("4.000000 kg");
+    await screen.findByText("4 kg");
   });
   it("retries an uncertain load with the original command and version after a background refresh", async () => {
     const send = vi
@@ -474,7 +474,7 @@ describe("Export role workflow", () => {
     const cache = mount(route(ContainerLoadingPage));
     fireEvent.submit(await enterLoad());
     await screen.findByText("Connection interrupted");
-    cache.setQueryData(["container-execution", "container"], {
+    cache.setQueryData(["container-execution", "export", "container"], {
       ...detail,
       container: {
         ...detail.container,
@@ -503,7 +503,7 @@ describe("Export role workflow", () => {
     const send = vi.spyOn(containerExecutionEndpoints, "recordLoad");
     const cache = mount(route(ContainerLoadingPage));
     const form = await enterLoad();
-    cache.setQueryData(["container-execution", "container"], {
+    cache.setQueryData(["container-execution", "export", "container"], {
       ...detail,
       container: { ...detail.container, version: 8 },
     });

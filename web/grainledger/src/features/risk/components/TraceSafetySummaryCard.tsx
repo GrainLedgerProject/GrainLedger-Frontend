@@ -12,7 +12,31 @@ export function TraceSafetySummaryCard({
   const { spray, evidence } = safety;
 
   const hasMore = spray.hasMore || evidence.hasMore;
-  const hasErrors = spray.errorCount > 0 || evidence.errorCount > 0;
+  const hasErrors =
+    spray.errorCount > 0 ||
+    spray.detailErrorCount > 0 ||
+    evidence.errorCount > 0;
+  const sprayDetailsIncomplete =
+    spray.declarationCount > 0 &&
+    !safety.isSprayLoading &&
+    (spray.detailErrorCount > 0 ||
+      spray.substancesLoadedCount < spray.declarationCount);
+  const labCanConcludeEmpty =
+    evidence.canReadLab &&
+    !safety.isEvidenceLoading &&
+    !safety.stopped &&
+    evidence.labErrorCount === 0 &&
+    evidence.labForbiddenCount === 0 &&
+    !evidence.labHasMore &&
+    evidence.labProcessed >= evidence.targetCount;
+  const sprayCanConcludeEmpty =
+    spray.canRead &&
+    !safety.isSprayLoading &&
+    !safety.stopped &&
+    spray.errorCount === 0 &&
+    spray.forbiddenCount === 0 &&
+    !spray.hasMore &&
+    spray.processedTargets >= spray.targetCount;
 
   return (
     <section
@@ -75,7 +99,11 @@ export function TraceSafetySummaryCard({
         <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-semibold text-ink-primary">
-              <SprayBottle size={14} className="text-accent-primary" aria-hidden="true" />
+              <SprayBottle
+                size={14}
+                className="text-accent-primary"
+                aria-hidden="true"
+              />
               <span>{text("Khai báo phun thuốc", "Spray declarations")}</span>
             </span>
             {spray.canRead && spray.targetCount > 0 && (
@@ -97,10 +125,7 @@ export function TraceSafetySummaryCard({
             <p className="flex items-center gap-1.5 text-ink-secondary">
               <LockSimple size={13} aria-hidden="true" />
               <span>
-                {text(
-                  "Thiếu quyền đọc khai báo phun thuốc (farms.read).",
-                  "Missing permission to read spray declarations (farms.read).",
-                )}
+                {text("Không có quyền xem", "No permission to view")}
               </span>
             </p>
           ) : spray.targetCount === 0 ? (
@@ -112,27 +137,58 @@ export function TraceSafetySummaryCard({
             </p>
           ) : (
             <div className="space-y-1.5">
-              {(spray.hasMore ||
-                spray.forbiddenCount > 0 ||
-                spray.errorCount > 0 ||
-                safety.stopped) && (
+              {safety.isSprayLoading && (
+                <p className="text-[11px] text-ink-secondary">
+                  {text(
+                    `Đang tải khai báo phun (${spray.processedTargets}/${spray.targetCount} ruộng–vụ)...`,
+                    `Loading spray declarations (${spray.processedTargets}/${spray.targetCount} plot-seasons)...`,
+                  )}
+                </p>
+              )}
+
+              {spray.errorCount > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-accent-danger">
+                  <span>
+                    {text(
+                      `Không thể tải (${spray.errorCount} ruộng–vụ lỗi)`,
+                      `Unable to load (${spray.errorCount} failed)`,
+                    )}
+                  </span>
+                  {!safety.isSprayLoading && (
+                    <button
+                      type="button"
+                      onClick={safety.retrySpray}
+                      className="rounded border border-functional-rejected-border bg-surface-base px-2 py-0.5 font-semibold hover:bg-surface-raised"
+                    >
+                      {text("Thử lại", "Retry")}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {spray.forbiddenCount > 0 && (
+                <p className="flex items-center gap-1 text-[11px] text-accent-warning">
+                  <LockSimple size={12} aria-hidden="true" />
+                  <span>
+                    {text(
+                      `Không có quyền xem (${spray.forbiddenCount} ruộng–vụ)`,
+                      `No permission to view (${spray.forbiddenCount} plot-seasons)`,
+                    )}
+                  </span>
+                </p>
+              )}
+
+              {(spray.hasMore || safety.stopped) && (
                 <p className="text-[11px] text-accent-warning">
                   {[
                     spray.hasMore
-                      ? text("Còn phạm vi/trang chưa tải", "More targets/pages remaining")
-                      : null,
-                    safety.stopped ? text("Đã dừng tải", "Loading stopped") : null,
-                    spray.forbiddenCount > 0
                       ? text(
-                          `${spray.forbiddenCount} mục bị từ chối quyền (403)`,
-                          `${spray.forbiddenCount} permission denied (403)`,
+                          `Còn ruộng–vụ/trang chưa tải (${spray.processedTargets}/${spray.targetCount})`,
+                          `More plot-seasons/pages remaining (${spray.processedTargets}/${spray.targetCount})`,
                         )
                       : null,
-                    spray.errorCount > 0
-                      ? text(
-                          `${spray.errorCount} mục lỗi tải`,
-                          `${spray.errorCount} failed to load`,
-                        )
+                    safety.stopped
+                      ? text("Đã dừng tải", "Loading stopped")
                       : null,
                   ]
                     .filter(Boolean)
@@ -140,40 +196,55 @@ export function TraceSafetySummaryCard({
                 </p>
               )}
 
-              {spray.declarationCount === 0 && !safety.isLoading ? (
+              {spray.declarationCount === 0 && sprayCanConcludeEmpty ? (
                 <p className="text-ink-secondary">
                   {text(
                     "Chưa có khai báo phun thuốc trong phạm vi đã đọc.",
                     "No spray declarations in the loaded scope.",
                   )}
                 </p>
-              ) : spray.topSubstances.length > 0 ? (
+              ) : spray.declarationCount > 0 ? (
                 <div className="space-y-1">
-                  <p className="text-[11px] font-medium text-ink-secondary">
-                    {text(
-                      "Hoạt chất kê khai từ bản khai đã đọc (độc lập với kết quả đo Lab):",
-                      "Declared active substances from read declarations (independent of Lab results):",
-                    )}
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {spray.topSubstances.slice(0, 6).map((sub) => (
-                      <span
-                        key={sub.key}
-                        className="rounded-full border border-ink-tertiary/20 bg-surface-base px-2.5 py-0.5 text-[11px] font-medium text-ink-primary"
-                      >
-                        {sub.label} ({sub.count})
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <p className="text-[11px] text-ink-secondary">
-                  {text(
-                    `Đã đọc ${spray.substancesLoadedCount} chi tiết khai báo.`,
-                    `Read ${spray.substancesLoadedCount} declaration details.`,
+                  {spray.topSubstances.length > 0 && (
+                    <>
+                      <p className="text-[11px] font-medium text-ink-secondary">
+                        {text(
+                          "Hoạt chất kê khai từ bản khai đã đọc (khác với dư lượng đo tại Lab):",
+                          "Declared active substances from read declarations (distinct from Lab residue results):",
+                        )}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {spray.topSubstances.slice(0, 6).map((sub) => (
+                          <span
+                            key={sub.key}
+                            className="rounded-full border border-ink-tertiary/20 bg-surface-base px-2.5 py-0.5 text-[11px] font-medium text-ink-primary"
+                          >
+                            {sub.label} ({sub.count})
+                          </span>
+                        ))}
+                      </div>
+                    </>
                   )}
-                </p>
-              )}
+                  {sprayDetailsIncomplete && (
+                    <p className="text-[11px] text-accent-warning">
+                      {text(
+                        `Hoạt chất chưa tải đủ (${spray.substancesLoadedCount}/${spray.declarationCount} bản khai).`,
+                        `Declared substances not fully loaded (${spray.substancesLoadedCount}/${spray.declarationCount} declarations).`,
+                      )}
+                    </p>
+                  )}
+                  {!sprayDetailsIncomplete &&
+                    spray.topSubstances.length === 0 &&
+                    !safety.isSprayLoading && (
+                      <p className="text-[11px] text-ink-secondary">
+                        {text(
+                          `Đã đọc ${spray.substancesLoadedCount} chi tiết khai báo.`,
+                          `Read ${spray.substancesLoadedCount} declaration details.`,
+                        )}
+                      </p>
+                    )}
+                </div>
+              ) : null}
             </div>
           )}
         </div>
@@ -182,8 +253,14 @@ export function TraceSafetySummaryCard({
         <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-semibold text-ink-primary">
-              <Flask size={14} className="text-accent-primary" aria-hidden="true" />
-              <span>{text("Mẫu & Kiểm nghiệm Lab / MRL", "Samples & Lab / MRL")}</span>
+              <Flask
+                size={14}
+                className="text-accent-primary"
+                aria-hidden="true"
+              />
+              <span>
+                {text("Mẫu & Kiểm nghiệm Lab / MRL", "Samples & Lab / MRL")}
+              </span>
             </span>
             {(evidence.canReadSamples || evidence.canReadLab) &&
               evidence.targetCount > 0 && (
@@ -205,42 +282,38 @@ export function TraceSafetySummaryCard({
             <p className="flex items-center gap-1.5 text-ink-secondary">
               <LockSimple size={13} aria-hidden="true" />
               <span>
-                {text(
-                  "Thiếu quyền đọc mẫu và kết quả phòng Lab.",
-                  "Missing permission to read samples and lab reports.",
-                )}
+                {text("Không có quyền xem", "No permission to view")}
               </span>
             </p>
           ) : evidence.targetCount === 0 ? (
             <p className="text-ink-secondary">
               {text(
-                "Chưa có hồ sơ nguồn (sourceRecordId) để đối chiếu mẫu và Lab.",
-                "No source record identifiers to match samples and lab reports.",
+                "Chưa có nguồn xác định để đối chiếu mẫu và Lab.",
+                "No identified sources to match samples and lab reports.",
               )}
             </p>
           ) : (
             <div className="space-y-1.5">
-              {(evidence.hasMore ||
-                evidence.forbiddenCount > 0 ||
-                evidence.errorCount > 0 ||
-                safety.stopped) && (
+              {safety.isEvidenceLoading && (
+                <p className="text-[11px] text-ink-secondary">
+                  {text(
+                    `Đang tải mẫu và kết quả Lab (${evidence.processedTargets}/${evidence.targetCount} nguồn)...`,
+                    `Loading samples and Lab results (${evidence.processedTargets}/${evidence.targetCount} sources)...`,
+                  )}
+                </p>
+              )}
+
+              {(evidence.hasMore || safety.stopped) && (
                 <p className="text-[11px] text-accent-warning">
                   {[
                     evidence.hasMore
-                      ? text("Còn nguồn/trang chưa tải", "More sources/pages remaining")
-                      : null,
-                    safety.stopped ? text("Đã dừng tải", "Loading stopped") : null,
-                    evidence.forbiddenCount > 0
                       ? text(
-                          `${evidence.forbiddenCount} mục bị từ chối quyền (403)`,
-                          `${evidence.forbiddenCount} permission denied (403)`,
+                          `Còn nguồn/trang chưa tải (${evidence.processedTargets}/${evidence.targetCount})`,
+                          `More sources/pages remaining (${evidence.processedTargets}/${evidence.targetCount})`,
                         )
                       : null,
-                    evidence.errorCount > 0
-                      ? text(
-                          `${evidence.errorCount} mục lỗi tải`,
-                          `${evidence.errorCount} failed to load`,
-                        )
+                    safety.stopped
+                      ? text("Đã dừng tải", "Loading stopped")
                       : null,
                   ]
                     .filter(Boolean)
@@ -252,33 +325,72 @@ export function TraceSafetySummaryCard({
                 {evidence.canReadSamples && (
                   <span>
                     {text("Mẫu đã nhận:", "Samples received:")}{" "}
-                    <strong className="font-mono text-ink-primary">
-                      {evidence.sampleCount}
-                    </strong>
-                    {evidence.samplesWithHandoverCount > 0
-                      ? ` (${evidence.samplesWithHandoverCount} ${text("có bàn giao", "with handover")})`
-                      : ""}
+                    {evidence.samplesErrorCount > 0 &&
+                    evidence.sampleCount === 0 ? (
+                      <strong className="text-accent-danger">
+                        {text("Không thể tải", "Unable to load")}
+                      </strong>
+                    ) : evidence.samplesForbiddenCount > 0 &&
+                      evidence.sampleCount === 0 ? (
+                      <strong className="text-ink-secondary">
+                        {text("Không có quyền xem", "No permission to view")}
+                      </strong>
+                    ) : (
+                      <>
+                        <strong className="font-mono text-ink-primary">
+                          {evidence.sampleCount}
+                        </strong>
+                        {evidence.samplesWithHandoverCount > 0
+                          ? ` (${evidence.samplesWithHandoverCount} ${text("có bàn giao", "with handover")})`
+                          : ""}
+                      </>
+                    )}
                   </span>
                 )}
+
                 {evidence.canReadLab && (
-                  <span>
-                    {text("Kết quả Lab xác nhận:", "Confirmed lab results:")}{" "}
-                    <strong className="font-mono text-ink-primary">
-                      {evidence.confirmedResultCount > 0
-                        ? `${evidence.confirmedResultCount} (${evidence.confirmedReportCount} ${text("phiếu", "reports")})`
-                        : text("Chưa có kết quả", "No results yet")}
-                    </strong>
+                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                    <span>
+                      {text("Kết quả Lab xác nhận:", "Confirmed lab results:")}{" "}
+                      {evidence.labErrorCount > 0 ? (
+                        <strong className="text-accent-danger">
+                          {text("Không thể tải", "Unable to load")}
+                        </strong>
+                      ) : evidence.labForbiddenCount > 0 &&
+                        evidence.confirmedReportCount === 0 ? (
+                        <strong className="text-ink-secondary">
+                          {text("Không có quyền xem", "No permission to view")}
+                        </strong>
+                      ) : evidence.confirmedResultCount > 0 ? (
+                        <strong className="font-mono text-ink-primary">
+                          {`${evidence.confirmedResultCount} (${evidence.confirmedReportCount} ${text("phiếu", "reports")})`}
+                        </strong>
+                      ) : labCanConcludeEmpty ? (
+                        <strong className="font-mono text-ink-primary">
+                          {text("Chưa có kết quả", "No results yet")}
+                        </strong>
+                      ) : (
+                        <strong className="text-ink-secondary">
+                          {text("Chưa tải đủ", "Incomplete")}
+                        </strong>
+                      )}
+                    </span>
+                    {evidence.labErrorCount > 0 && !safety.isEvidenceLoading && (
+                      <button
+                        type="button"
+                        onClick={safety.retryLab}
+                        className="rounded border border-functional-rejected-border bg-surface-base px-2 py-0.5 text-[11px] font-semibold text-accent-danger hover:bg-surface-raised"
+                      >
+                        {text("Thử lại Lab", "Retry Lab")}
+                      </button>
+                    )}
                   </span>
                 )}
               </div>
 
-              {evidence.canReadLab && (
+              {evidence.canReadLab && evidence.labErrorCount === 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  {evidence.mrlScopes.length === 0 ? (
-                    <span className="rounded-full border border-ink-tertiary/20 bg-surface-base px-2.5 py-0.5 text-[11px] text-ink-secondary">
-                      {text("MRL: Chưa được đánh giá", "MRL: Not evaluated yet")}
-                    </span>
-                  ) : (
+                  {evidence.mrlScopes.length > 0 ? (
                     evidence.mrlScopes.map((item) => (
                       <span
                         key={item.reportId}
@@ -287,7 +399,7 @@ export function TraceSafetySummaryCard({
                         {item.reportNumber} ·{" "}
                         {item.assessmentStatus &&
                         item.assessmentStatus.toUpperCase() !== "NOT_ASSESSED"
-                          ? `${text("Đánh giá cấp báo cáo", "Report MRL")}: ${item.assessmentStatus}${
+                          ? `${text("Đánh giá cấp báo cáo", "Report-level MRL")}: ${item.assessmentStatus}${
                               item.suggestedMarketCode
                                 ? ` (${item.suggestedMarketCode})`
                                 : ""
@@ -295,9 +407,35 @@ export function TraceSafetySummaryCard({
                           : text("Chưa được đánh giá", "Not evaluated yet")}
                       </span>
                     ))
-                  )}
+                  ) : labCanConcludeEmpty ? (
+                    <span className="rounded-full border border-ink-tertiary/20 bg-surface-base px-2.5 py-0.5 text-[11px] text-ink-secondary">
+                      {text("MRL: Chưa được đánh giá", "MRL: Not evaluated yet")}
+                    </span>
+                  ) : null}
                 </div>
               )}
+              {evidence.canReadLab &&
+                evidence.labErrorCount > 0 &&
+                evidence.mrlScopes.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {evidence.mrlScopes.map((item) => (
+                      <span
+                        key={item.reportId}
+                        className="rounded-full border border-ink-tertiary/20 bg-surface-base px-2.5 py-0.5 text-[11px] text-ink-primary"
+                      >
+                        {item.reportNumber} ·{" "}
+                        {item.assessmentStatus &&
+                        item.assessmentStatus.toUpperCase() !== "NOT_ASSESSED"
+                          ? `${text("Đánh giá cấp báo cáo", "Report-level MRL")}: ${item.assessmentStatus}${
+                              item.suggestedMarketCode
+                                ? ` (${item.suggestedMarketCode})`
+                                : ""
+                            }`
+                          : text("Chưa được đánh giá", "Not evaluated yet")}
+                      </span>
+                    ))}
+                  </div>
+                )}
             </div>
           )}
         </div>

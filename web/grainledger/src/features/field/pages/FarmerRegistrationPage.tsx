@@ -48,6 +48,7 @@ interface FarmerRecord {
   code: string;
   name: string;
   contact?: string;
+  email?: string | null;
   createdAt?: string;
   version?: number;
   totalPlots?: number;
@@ -102,6 +103,7 @@ export const FarmerRegistrationPage: React.FC = () => {
   const [formData, setFormData] = useState({
     name: "",
     contact: "",
+    email: "",
   });
   const [formError, setFormError] = useState<Error | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -283,6 +285,7 @@ export const FarmerRegistrationPage: React.FC = () => {
     setFormData({
       name: pending?.payload?.name ?? "",
       contact: pending?.payload?.contact ?? "",
+      email: pending?.payload?.email ?? "",
     });
     setIsModalOpen(true);
   };
@@ -293,6 +296,7 @@ export const FarmerRegistrationPage: React.FC = () => {
     setFormData({
       name: farmer.name || "",
       contact: farmer.contact || "",
+      email: farmer.email || "",
     });
     setIsModalOpen(true);
   };
@@ -302,6 +306,7 @@ export const FarmerRegistrationPage: React.FC = () => {
     if (submitting) return;
     const name = formData.name.trim();
     const contact = formData.contact.trim() || null;
+    const email = formData.email.trim();
     if (!name) {
       setFormError(
         new Error(
@@ -331,6 +336,11 @@ export const FarmerRegistrationPage: React.FC = () => {
           name,
           contact,
           expectedVersion: version,
+          ...(email
+            ? { email }
+            : editingFarmer.email
+              ? { email: null }
+              : {}),
         });
         setSuccessMsg(
           t(
@@ -347,7 +357,13 @@ export const FarmerRegistrationPage: React.FC = () => {
           clientOperationId: crypto.randomUUID(),
           capturedAt: new Date().toISOString(),
           payloadSchemaVersion: 2,
-          payload: { entityId: crypto.randomUUID(), code: null, name, contact },
+          payload: {
+            entityId: crypto.randomUUID(),
+            code: null,
+            name,
+            contact,
+            ...(email ? { email } : {}),
+          },
         };
         setPendingRegistration(request);
         const farmer = await (storageKey
@@ -621,6 +637,11 @@ export const FarmerRegistrationPage: React.FC = () => {
                           {t("field.farmer.notRecorded", "Chưa ghi nhận")}
                         </span>
                       )}
+                      {farmer.email && (
+                        <span className="mt-0.5 block text-xs text-ink-tertiary">
+                          {farmer.email}
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-4">
                       <span className="inline-flex items-center gap-1 font-mono text-xs">
@@ -741,7 +762,7 @@ export const FarmerRegistrationPage: React.FC = () => {
             </header>
 
             <div className="p-5 space-y-4 text-xs">
-              <dl className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-xl bg-surface-raised/60 dark:bg-surface-overlay/40 border border-ink-tertiary/15">
+              <dl className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-3.5 rounded-xl bg-surface-raised/60 dark:bg-surface-overlay/40 border border-ink-tertiary/15">
                 <div>
                   <dt className="text-ink-tertiary">
                     {text("Mã nông hộ", "Farmer code")}
@@ -756,6 +777,14 @@ export const FarmerRegistrationPage: React.FC = () => {
                   </dt>
                   <dd className="text-ink-primary mt-0.5">
                     {viewingFarmer.contact || "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-ink-tertiary">
+                    {text("Email", "Email")}
+                  </dt>
+                  <dd className="text-ink-primary mt-0.5 [overflow-wrap:anywhere]">
+                    {viewingFarmer.email || "—"}
                   </dd>
                 </div>
                 <div>
@@ -953,6 +982,28 @@ export const FarmerRegistrationPage: React.FC = () => {
                   setFormData({ ...formData, contact: e.target.value })
                 }
                 placeholder="VD: 0912 345 678 · Huyện Cái Bè, Tiền Giang"
+                className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor={`${formId}-email`}
+                className="block font-semibold text-ink-secondary mb-1"
+              >
+                {text("Email (tùy chọn)", "Email (optional)")}
+              </label>
+              <input
+                id={`${formId}-email`}
+                type="email"
+                value={formData.email}
+                disabled={
+                  submitting || (!editingFarmer && Boolean(pendingRegistration))
+                }
+                onChange={(e) =>
+                  setFormData({ ...formData, email: e.target.value })
+                }
+                placeholder="nongho@example.com"
                 className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
               />
             </div>

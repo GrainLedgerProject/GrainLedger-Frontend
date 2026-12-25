@@ -37,6 +37,7 @@ export const dashboardPermissions: Record<UserRole, string[]> = {
     "blend.propose",
     "export-orders.read",
   ],
+  FARMER: ["farmer.self.read", "farmer.submissions.write"],
   AUTHORIZED_STOCK_VIEWER: [],
 };
 const page = (items: unknown[], totalCount = items.length) => ({
@@ -326,6 +327,85 @@ export const dashboardFixtures: Record<Source, unknown> = {
     ],
     18,
   ),
+  farmerOverview: {
+    plots: [
+      {
+        id: "plot-f1",
+        companyId: "org-1",
+        companyName: "Doanh nghiệp An Hòa",
+        code: "PLT-DT-01",
+        areaHa: 2.5,
+      },
+    ],
+    procurements: [
+      {
+        id: "proc-f1",
+        companyId: "org-1",
+        companyName: "Doanh nghiệp An Hòa",
+        code: "PR-2026-F01",
+        receivedAt: "2026-11-20T08:00:00Z",
+        status: "RECEIVED_MATCHED",
+        lines: [
+          {
+            id: "line-f1",
+            lineNo: 1,
+            plotSeasonId: "ps-f1",
+            plotCode: "PLT-DT-01",
+            riceVariety: "ST25",
+            netMassKg: "5000.000000",
+            moisturePercent: "18.5",
+            unitPricePerKg: "8500",
+            purchaseValueVnd: "42500000",
+          },
+        ],
+      },
+    ],
+    page: 1,
+    pageSize: 25,
+    totalCount: 1,
+    hasMore: false,
+    purchaseSummary: {
+      currency: "VND",
+      recordedValue: "42500000",
+      pricedLines: 1,
+      totalLines: 1,
+      completeness: "COMPLETE",
+    },
+  },
+  farmerAssignments: {
+    items: [
+      {
+        id: "asgn-f1",
+        companyId: "org-1",
+        companyName: "Doanh nghiệp An Hòa",
+        plotSeasonId: "ps-f1",
+        code: "PLT-DT-01",
+        name: "Đông Xuân 2026",
+        riceVariety: "ST25",
+        startsOn: "2026-11-01",
+        endsOn: "2027-03-01",
+        version: 1,
+      },
+    ],
+  },
+  farmerSubmissions: page([
+    {
+      id: "sub-f1",
+      companyId: "org-1",
+      assignmentId: "asgn-f1",
+      status: "SUBMITTED",
+      revisionNo: 1,
+      version: 1,
+    },
+    {
+      id: "sub-f2",
+      companyId: "org-1",
+      assignmentId: "asgn-f1",
+      status: "NEEDS_INFORMATION",
+      revisionNo: 1,
+      version: 1,
+    },
+  ]),
 };
 export const dashboardPaths: Record<string, Source> = {
   "/api/admin/organizations": "organizations",
@@ -342,4 +422,7 @@ export const dashboardPaths: Record<string, Source> = {
   "/api/lab-reports": "labs",
   "/api/samples": "samples",
   "/api/export-orders": "orders",
+  "/api/farmer/me/overview": "farmerOverview",
+  "/api/farmer/me/assignments": "farmerAssignments",
+  "/api/farmer/me/spray-submissions": "farmerSubmissions",
 };

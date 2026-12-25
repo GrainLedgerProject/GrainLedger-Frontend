@@ -4,6 +4,7 @@ import Decimal from "decimal.js";
 import { Plus, ShieldCheck, Truck } from "@phosphor-icons/react";
 import { ExportDialogFrame } from "./ExportDialogFrame";
 import { exportEndpoints } from "@/api/exports";
+import { useAuthStore } from "@/app/store/authStore";
 import { useExportCommand } from "@/features/export/hooks/useExportCommand";
 import { Modal } from "@/shared/ui/Modal";
 import { Feedback } from "@/shared/ui/Workflow";
@@ -25,6 +26,7 @@ export function AllocateContainerModal({
 }: AllocateContainerModalProps) {
   const text = useWorkflowText();
   const locale = text("vi", "en");
+  const userKey = useAuthStore((s) => s.user?.id ?? "anon");
   const cache = useQueryClient();
   const id = useId();
   const [mass, setMass] = useState("");
@@ -35,7 +37,7 @@ export function AllocateContainerModal({
   };
 
   const detail = useQuery({
-    queryKey: ["export-order-detail", orderId],
+    queryKey: ["export-order-detail", userKey, orderId],
     queryFn: () => exportEndpoints.getOrderResource(orderId),
     enabled: isOpen && Boolean(orderId),
   });
@@ -50,10 +52,8 @@ export function AllocateContainerModal({
     async () => {
       setMass("");
       await Promise.all([
-        cache.invalidateQueries({
-          queryKey: ["export-container-list", orderId],
-        }),
-        cache.invalidateQueries({ queryKey: ["export-order-detail", orderId] }),
+        cache.invalidateQueries({ queryKey: ["export-container-list"] }),
+        cache.invalidateQueries({ queryKey: ["export-order-detail"] }),
         cache.invalidateQueries({ queryKey: ["export-workspace-orders"] }),
       ]);
       onClose();
@@ -63,6 +63,7 @@ export function AllocateContainerModal({
 
   const order = detail.data?.data;
   const etag = detail.data?.etag;
+  const isLocked = order ? !order.canEdit : false;
 
   const percent = order
     ? allocationPercent(order.allocatedMassKg, order.requiredMassKg)
@@ -196,7 +197,28 @@ export function AllocateContainerModal({
               </div>
             </div>
 
-            {isFullyAllocated ? (
+            {isLocked ? (
+              <div
+                role="alert"
+                className="rounded-xl border border-accent-warning/30 bg-accent-warning/10 p-4 text-xs text-ink-primary"
+              >
+                <p className="font-semibold text-accent-warning">
+                  {text(
+                    "Đơn hàng hiện không cho phép phân bổ thêm container.",
+                    "This order is currently locked and cannot allocate additional containers.",
+                  )}
+                </p>
+                <div className="mt-4 flex justify-end">
+                  <button
+                    type="button"
+                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border py-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:min-h-12 border-ink-tertiary/25 bg-surface-base text-ink-secondary hover:bg-surface-raised hover:text-ink-primary px-4"
+                    onClick={onClose}
+                  >
+                    {text("Đóng", "Close")}
+                  </button>
+                </div>
+              </div>
+            ) : isFullyAllocated ? (
               <div className="rounded-xl border border-accent-warning/30 bg-accent-warning/10 p-4 text-xs text-ink-primary">
                 <p className="font-semibold text-accent-warning">
                   {text(
@@ -353,7 +375,7 @@ export function AllocateContainerModal({
                   <button
                     type="submit"
                     className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border py-2.5 text-xs font-semibold transition-colors motion-reduce:transition-none disabled:cursor-not-allowed disabled:opacity-50 [@media(pointer:coarse)]:min-h-12 border-accent-primary bg-accent-primary px-4 text-ink-inverse hover:bg-accent-primary-dim"
-                    disabled={add.isPending || add.uncertain || !mass}
+                    disabled={add.isPending || add.uncertain || !mass || !etag}
                   >
                     <Plus size={16} aria-hidden="true" />
                     {add.isPending

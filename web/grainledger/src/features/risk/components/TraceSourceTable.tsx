@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
   CaretDown,
   CaretRight,
@@ -22,6 +22,24 @@ import { TraceSprayHistoryPanel } from "./TraceSprayHistoryPanel";
 
 type ExpandedMode = "evidence" | "spray";
 
+function useIsMobileViewport(): boolean {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(max-width: 767px)").matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mq = window.matchMedia("(max-width: 767px)");
+    const onChange = (event: MediaQueryListEvent) => setIsMobile(event.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+  return isMobile;
+}
+
 export function TraceSourceTable({
   summary,
   complete,
@@ -42,14 +60,19 @@ export function TraceSourceTable({
       ["purchases.write", "farms.read", "lab.read", "lab.write"].includes(p),
     ),
   );
+  const canReadSpray = Boolean(
+    user?.permissions.some((p) => p === "farms.read" || p === "farms.write"),
+  );
 
   const [expandedRow, setExpandedRow] = useState<{
     key: string;
     mode: ExpandedMode;
   } | null>(null);
+  const [showAllGroups, setShowAllGroups] = useState(false);
   const [expandedMissingSourceId, setExpandedMissingSourceId] = useState<
     string | null
   >(null);
+  const isMobile = useIsMobileViewport();
 
   const openOrToggleRow = (key: string, mode: ExpandedMode) => {
     setExpandedRow((cur) => {
@@ -105,6 +128,11 @@ export function TraceSourceTable({
   const hasGroups = summary.groups.length > 0;
   const hasMissing = summary.missingProvenanceSources.length > 0;
   const hasUnquantified = summary.unquantifiedSources.length > 0;
+  const hasHiddenGroups = summary.groups.length > 3;
+  const visibleGroups =
+    showAllGroups || !hasHiddenGroups
+      ? summary.groups
+      : summary.groups.slice(0, 3);
 
   return (
     <div className="space-y-3">
@@ -134,122 +162,253 @@ export function TraceSourceTable({
       </div>
 
       {hasGroups ? (
-        <div className="overflow-x-auto rounded-xl border border-ink-tertiary/20 bg-surface-base shadow-xs dark:bg-surface-raised">
-          <table className="w-full border-collapse text-left text-xs">
-            <caption className="sr-only">
-              {text(
-                "Bảng tổng hợp nguồn đóng góp theo nông hộ và ruộng–vụ",
-                "Unified source contributions by farmer and plot-season",
-              )}
-            </caption>
-            <thead className="border-b border-ink-tertiary/15 bg-surface-raised text-[11px] font-semibold uppercase tracking-wider text-ink-secondary dark:bg-surface-overlay">
-              <tr>
-                <th scope="col" className="px-3.5 py-2.5">
-                  {text("Nông hộ", "Farmer")}
-                </th>
-                <th scope="col" className="px-3.5 py-2.5">
-                  {text("Ruộng / Vụ", "Plot / Season")}
-                </th>
-                <th scope="col" className="px-3.5 py-2.5">
-                  {text("Khối lượng đóng góp", "Contributed mass")}
-                </th>
-                <th scope="col" className="px-3.5 py-2.5 min-w-[9rem]">
-                  {text("Tỷ lệ", "Share")}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-ink-tertiary/10">
-              {summary.groups.map((group) => {
-                const isExpanded = expandedRow?.key === group.groupKey;
-                const activeMode = isExpanded ? expandedRow.mode : null;
-                return (
-                  <Fragment key={group.groupKey}>
-                    <tr className="transition-colors hover:bg-surface-raised/60 dark:hover:bg-surface-overlay/40">
-                      <th
-                        scope="row"
-                        className="px-3.5 py-3 font-semibold text-ink-primary"
-                      >
-                        <button
-                          type="button"
-                          aria-expanded={isExpanded}
-                          onClick={() =>
-                            openOrToggleRow(group.groupKey, "evidence")
-                          }
-                          className="inline-flex items-center gap-1.5 text-left hover:text-accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary rounded"
+        <div className="space-y-2.5">
+          {!isMobile ? (
+            /* Desktop Table */
+            <div className="overflow-x-auto rounded-xl border border-ink-tertiary/20 bg-surface-base shadow-xs dark:bg-surface-raised">
+            <table className="w-full border-collapse text-left text-xs">
+              <caption className="sr-only">
+                {text(
+                  "Bảng tổng hợp nguồn đóng góp theo nông hộ và ruộng–vụ",
+                  "Unified source contributions by farmer and plot-season",
+                )}
+              </caption>
+              <thead className="border-b border-ink-tertiary/15 bg-surface-raised text-[11px] font-semibold uppercase tracking-wider text-ink-secondary dark:bg-surface-overlay">
+                <tr>
+                  <th scope="col" className="px-3.5 py-2.5">
+                    {text("Nông hộ", "Farmer")}
+                  </th>
+                  <th scope="col" className="px-3.5 py-2.5">
+                    {text("Ruộng / Vụ", "Plot / Season")}
+                  </th>
+                  <th scope="col" className="px-3.5 py-2.5">
+                    {text("Khối lượng đóng góp", "Contributed mass")}
+                  </th>
+                  <th scope="col" className="px-3.5 py-2.5 min-w-[9rem]">
+                    {text("Tỷ lệ", "Share")}
+                  </th>
+                  <th scope="col" className="px-3.5 py-2.5 text-end">
+                    {text("Thao tác", "Actions")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink-tertiary/10">
+                {visibleGroups.map((group) => {
+                  const isExpanded = expandedRow?.key === group.groupKey;
+                  const activeMode = isExpanded ? expandedRow.mode : null;
+                  return (
+                    <Fragment key={group.groupKey}>
+                      <tr className="transition-colors hover:bg-surface-raised/60 dark:hover:bg-surface-overlay/40">
+                        <th
+                          scope="row"
+                          className="px-3.5 py-3 font-semibold text-ink-primary"
                         >
-                          {isExpanded ? (
-                            <CaretDown
-                              size={13}
-                              className="shrink-0 text-accent-primary"
-                              aria-hidden="true"
-                            />
-                          ) : (
-                            <CaretRight
-                              size={13}
-                              className="shrink-0 text-ink-tertiary"
-                              aria-hidden="true"
-                            />
-                          )}
-                          <span>{group.farmerLabel}</span>
-                        </button>
-                      </th>
-                      <td className="px-3.5 py-3">
-                        <div className="font-mono font-semibold text-ink-primary">
-                          {group.plotLabel}
-                        </div>
-                        {group.seasonLabel && (
-                          <div className="text-[11px] text-ink-secondary">
-                            {group.seasonLabel}
-                            {group.lotCount > 1
-                              ? ` · ${group.lotCount} ${text("lô nguồn", "source lots")}`
-                              : ""}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-3.5 py-3 font-mono font-semibold tabular-nums text-ink-primary whitespace-nowrap">
-                        {group.mass.compactKg} kg
-                      </td>
-                      <td className="px-3.5 py-3">
-                        <div className="flex items-center gap-2">
-                          <div
-                            className="h-2 flex-1 min-w-[3.5rem] overflow-hidden rounded-full bg-surface-raised border border-ink-tertiary/15 dark:bg-surface-overlay"
-                            aria-hidden="true"
-                          >
-                            <div
-                              className="h-full rounded-full bg-accent-primary transition-all"
-                              style={{
-                                width: `${group.mass.barWidthPercent}%`,
-                              }}
-                            />
-                          </div>
-                          <span className="font-mono font-semibold tabular-nums text-accent-primary whitespace-nowrap">
-                            {group.mass.compactPercent}
-                          </span>
-                        </div>
-                      </td>
-                    </tr>
-                    {isExpanded && activeMode && (
-                      <tr className="bg-surface-raised/25 dark:bg-surface-overlay/15">
-                        <td colSpan={5} className="px-4 py-3.5">
-                          <ExpandedGroupContent
-                            group={group}
-                            mode={activeMode}
-                            locale={locale}
-                            canOpenReceipt={canOpenReceipt}
-                            canReadSourceEvidence={canReadSourceEvidence}
-                            onSwitchMode={(mode) =>
-                              setExpandedRow({ key: group.groupKey, mode })
+                          <button
+                            type="button"
+                            aria-expanded={isExpanded}
+                            onClick={() =>
+                              openOrToggleRow(group.groupKey, "evidence")
                             }
-                            onTraceFromLab={onTraceFromLab}
-                          />
+                            className="inline-flex items-center gap-1.5 text-left hover:text-accent-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-primary rounded"
+                          >
+                            {isExpanded ? (
+                              <CaretDown
+                                size={13}
+                                className="shrink-0 text-accent-primary"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <CaretRight
+                                size={13}
+                                className="shrink-0 text-ink-tertiary"
+                                aria-hidden="true"
+                              />
+                            )}
+                            <span>{group.farmerLabel}</span>
+                          </button>
+                        </th>
+                        <td className="px-3.5 py-3">
+                          <div className="font-mono font-semibold text-ink-primary">
+                            {group.plotLabel}
+                          </div>
+                          {group.seasonLabel && (
+                            <div className="text-[11px] text-ink-secondary">
+                              {group.seasonLabel}
+                              {group.lotCount > 1
+                                ? ` · ${group.lotCount} ${text("lô nguồn", "source lots")}`
+                                : ""}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-3.5 py-3 font-mono font-semibold tabular-nums text-ink-primary whitespace-nowrap">
+                          {group.mass.compactKg} kg
+                        </td>
+                        <td className="px-3.5 py-3">
+                          <div className="flex items-center gap-2">
+                            <div
+                              className="h-2 flex-1 min-w-[3.5rem] overflow-hidden rounded-full bg-surface-raised border border-ink-tertiary/15 dark:bg-surface-overlay"
+                              aria-hidden="true"
+                            >
+                              <div
+                                className="h-full rounded-full bg-accent-primary transition-all"
+                                style={{
+                                  width: `${group.mass.barWidthPercent}%`,
+                                }}
+                              />
+                            </div>
+                            <span className="font-mono font-semibold tabular-nums text-accent-primary whitespace-nowrap">
+                              {group.mass.compactPercent}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-3.5 py-3 text-end whitespace-nowrap">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            {canReadSpray && (
+                              <button
+                                type="button"
+                                aria-expanded={isExpanded && activeMode === "spray"}
+                                onClick={() => openOrToggleRow(group.groupKey, "spray")}
+                                className="inline-flex items-center gap-1 rounded-full border border-ink-tertiary/20 bg-surface-raised px-2.5 py-1 text-[11px] font-semibold text-ink-primary hover:text-accent-primary"
+                              >
+                                <SprayBottle size={12} aria-hidden="true" />
+                                <span>{text("Lịch sử phun", "Spray history")}</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              aria-expanded={isExpanded && activeMode === "evidence"}
+                              onClick={() => openOrToggleRow(group.groupKey, "evidence")}
+                              className="inline-flex items-center gap-1 rounded-full border border-ink-tertiary/20 bg-surface-base px-2.5 py-1 text-[11px] font-semibold text-accent-primary"
+                            >
+                              <Flask size={12} aria-hidden="true" />
+                              <span>{text("Hồ sơ & chứng cứ", "Records & evidence")}</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
+                      {isExpanded && activeMode && (
+                        <tr className="bg-surface-raised/25 dark:bg-surface-overlay/15">
+                          <td colSpan={5} className="px-4 py-3.5">
+                            <ExpandedGroupContent
+                              group={group}
+                              mode={activeMode}
+                              locale={locale}
+                              canOpenReceipt={canOpenReceipt}
+                              canReadSourceEvidence={canReadSourceEvidence}
+                              onSwitchMode={(mode) =>
+                                setExpandedRow({ key: group.groupKey, mode })
+                              }
+                              onClose={() => setExpandedRow(null)}
+                              onTraceFromLab={onTraceFromLab}
+                            />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+            </div>
+          ) : (
+            /* Mobile Card List (no horizontal scrolling at 390px) */
+            <ul className="space-y-2.5">
+            {visibleGroups.map((group) => {
+              const isExpanded = expandedRow?.key === group.groupKey;
+              const activeMode = isExpanded ? expandedRow.mode : null;
+              return (
+                <li
+                  key={group.groupKey}
+                  className="rounded-xl border border-ink-tertiary/20 bg-surface-base p-3 shadow-xs dark:bg-surface-raised space-y-2.5 text-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 [overflow-wrap:anywhere]">
+                      <p className="font-semibold text-ink-primary">
+                        {group.farmerLabel}
+                      </p>
+                      <p className="font-mono text-[11px] font-semibold text-ink-secondary">
+                        {group.plotLabel}
+                        {group.seasonLabel ? ` · ${group.seasonLabel}` : ""}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right font-mono font-semibold tabular-nums">
+                      <p className="text-ink-primary">
+                        {group.mass.compactKg} kg
+                      </p>
+                      <p className="text-accent-primary">
+                        {group.mass.compactPercent}
+                      </p>
+                    </div>
+                  </div>
+                  <div
+                    className="h-1.5 w-full overflow-hidden rounded-full bg-surface-raised border border-ink-tertiary/15 dark:bg-surface-overlay"
+                    aria-hidden="true"
+                  >
+                    <div
+                      className="h-full rounded-full bg-accent-primary"
+                      style={{ width: `${group.mass.barWidthPercent}%` }}
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {canReadSpray && (
+                      <button
+                        type="button"
+                        aria-expanded={isExpanded && activeMode === "spray"}
+                        onClick={() => openOrToggleRow(group.groupKey, "spray")}
+                        className="inline-flex items-center gap-1 rounded-full border border-ink-tertiary/20 bg-surface-raised px-2.5 py-1 text-[11px] font-semibold text-ink-primary"
+                      >
+                        <SprayBottle size={12} aria-hidden="true" />
+                        <span>{text("Lịch sử phun", "Spray history")}</span>
+                      </button>
                     )}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
+                    <button
+                      type="button"
+                      aria-expanded={isExpanded && activeMode === "evidence"}
+                      onClick={() => openOrToggleRow(group.groupKey, "evidence")}
+                      className="inline-flex items-center gap-1 rounded-full border border-ink-tertiary/20 bg-surface-base px-2.5 py-1 text-[11px] font-semibold text-accent-primary"
+                    >
+                      <Flask size={12} aria-hidden="true" />
+                      <span>{text("Mẫu & Lab", "Samples & Lab")}</span>
+                    </button>
+                  </div>
+                  {isExpanded && activeMode && (
+                    <div className="border-t border-ink-tertiary/15 pt-2.5">
+                      <ExpandedGroupContent
+                        group={group}
+                        mode={activeMode}
+                        locale={locale}
+                        canOpenReceipt={canOpenReceipt}
+                        canReadSourceEvidence={canReadSourceEvidence}
+                        onSwitchMode={(mode) =>
+                          setExpandedRow({ key: group.groupKey, mode })
+                        }
+                        onClose={() => setExpandedRow(null)}
+                        onTraceFromLab={onTraceFromLab}
+                      />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+            </ul>
+          )}
+
+          {hasHiddenGroups && (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => setShowAllGroups((cur) => !cur)}
+                className="rounded-full border border-accent-primary/35 bg-surface-base px-4 py-1.5 text-xs font-semibold text-accent-primary hover:bg-surface-raised"
+              >
+                {showAllGroups
+                  ? text("Thu gọn", "Collapse")
+                  : text(
+                      `Xem tất cả ${summary.groups.length} nhóm nguồn`,
+                      `Show all ${summary.groups.length} source groups`,
+                    )}
+              </button>
+            </div>
+          )}
         </div>
       ) : !hasMissing && !hasUnquantified ? (
         <p className="rounded-xl border border-dashed border-ink-tertiary/25 bg-surface-raised/30 px-4 py-4 text-xs text-ink-secondary">
@@ -433,6 +592,7 @@ function ExpandedGroupContent({
   canOpenReceipt,
   canReadSourceEvidence,
   onSwitchMode,
+  onClose,
   onTraceFromLab,
 }: {
   group: PlotSeasonSourceGroup;
@@ -441,6 +601,7 @@ function ExpandedGroupContent({
   canOpenReceipt: boolean;
   canReadSourceEvidence: boolean;
   onSwitchMode: (mode: ExpandedMode) => void;
+  onClose: () => void;
   onTraceFromLab?: (reportId: string, resultId: string) => void;
 }) {
   const text = useWorkflowText();
@@ -459,28 +620,37 @@ function ExpandedGroupContent({
           {text("Lô nguồn đóng góp", "Contributing source lots")} (
           {group.lots.length})
         </p>
-        <div className="inline-flex rounded-full border border-ink-tertiary/20 bg-surface-base p-0.5 text-[11px]">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-full border border-ink-tertiary/20 bg-surface-base p-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => onSwitchMode("evidence")}
+              className={`rounded-full px-3 py-1 font-semibold transition-colors ${
+                mode === "evidence"
+                  ? "bg-accent-primary text-white"
+                  : "text-ink-secondary hover:text-ink-primary"
+              }`}
+            >
+              {text("Hồ sơ & chứng cứ", "Records & evidence")}
+            </button>
+            <button
+              type="button"
+              onClick={() => onSwitchMode("spray")}
+              className={`rounded-full px-3 py-1 font-semibold transition-colors ${
+                mode === "spray"
+                  ? "bg-accent-primary text-white"
+                  : "text-ink-secondary hover:text-ink-primary"
+              }`}
+            >
+              {text("Lịch sử phun", "Spray history")}
+            </button>
+          </div>
           <button
             type="button"
-            onClick={() => onSwitchMode("evidence")}
-            className={`rounded-full px-3 py-1 font-semibold transition-colors ${
-              mode === "evidence"
-                ? "bg-accent-primary text-white"
-                : "text-ink-secondary hover:text-ink-primary"
-            }`}
+            onClick={onClose}
+            className="rounded-full border border-ink-tertiary/25 bg-surface-base px-2.5 py-1 text-[11px] font-semibold text-ink-secondary hover:text-ink-primary"
           >
-            {text("Hồ sơ & chứng cứ", "Records & evidence")}
-          </button>
-          <button
-            type="button"
-            onClick={() => onSwitchMode("spray")}
-            className={`rounded-full px-3 py-1 font-semibold transition-colors ${
-              mode === "spray"
-                ? "bg-accent-primary text-white"
-                : "text-ink-secondary hover:text-ink-primary"
-            }`}
-          >
-            {text("Lịch sử phun", "Spray history")}
+            {text("Đóng", "Close")}
           </button>
         </div>
       </div>

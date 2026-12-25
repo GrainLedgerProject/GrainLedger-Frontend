@@ -63,8 +63,6 @@ export const authEndpoints = {
         : "/api/auth/google",
     ),
 
-  getHealth: () => apiFetch<void>("/health"),
-
   logout: () =>
     apiFetch<void>("/api/auth/logout", {
       method: "POST",

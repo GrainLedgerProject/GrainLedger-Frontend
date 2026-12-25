@@ -11,6 +11,10 @@ import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { catalogsEndpoints } from "@/api/catalogs";
 import {
+  plotSeasonContextEndpoints,
+  type SprayAdvisoryResponse,
+} from "@/api/captureExtended";
+import {
   procurementEndpoints,
   type RecordSprayDeclarationRequest,
   type SprayDeclarationSummary,
@@ -29,6 +33,7 @@ import {
   RecordWorkspace,
 } from "@/shared/ui/RecordWorkspace";
 import { Feedback } from "@/shared/ui/Workflow";
+import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { fieldPaths } from "../paths";
 import {
@@ -69,6 +74,12 @@ export function PesticideDeclarationPage() {
   );
   const activeId = selected?.id ?? declarationIdParam;
   const [status, setStatus] = useState("");
+  const [showAdvisory, setShowAdvisory] = useState(false);
+  const [advisorySubstances, setAdvisorySubstances] = useState<string[]>([]);
+  const [advisoryResult, setAdvisoryResult] =
+    useState<SprayAdvisoryResponse | null>(null);
+  const [detailAdvisory, setDetailAdvisory] =
+    useState<SprayAdvisoryResponse | null>(null);
   const list = useQuery({
     queryKey: [...scope, owner, plotSeasonId, page],
     queryFn: () =>
@@ -85,7 +96,26 @@ export function PesticideDeclarationPage() {
   });
   const substances = useQuery({
     ...substancesQuery,
-    enabled: Boolean(activeId),
+    enabled: Boolean(activeId) || showAdvisory,
+  });
+  const advisoryMutation = useMutation({
+    mutationFn: ({
+      targetPlotSeasonId,
+      substanceIds,
+    }: {
+      targetPlotSeasonId: string;
+      substanceIds: string[];
+    }) =>
+      plotSeasonContextEndpoints.previewSprayAdvisory(targetPlotSeasonId, {
+        substanceIds,
+      }),
+    onSuccess: (data, variables) => {
+      if (activeId && variables.targetPlotSeasonId === detail.data?.plotSeasonId) {
+        setDetailAdvisory(data);
+      } else {
+        setAdvisoryResult(data);
+      }
+    },
   });
   const historyTitle = text("Lịch sử khai báo", "Declaration history");
   const appliedOnLabel = text("Ngày phun", "Application date");
@@ -129,6 +159,93 @@ export function PesticideDeclarationPage() {
       }
     >
       <RecordSuccess message={status} />
+      {plotSeasonId && (
+        <section className="record-card rounded-xl">
+          <div className="record-card-header">
+            <h2 className="record-card-title">
+              <SprayBottle
+                aria-hidden="true"
+                size={20}
+                className="text-accent-primary"
+              />
+              {text(
+                "Tư vấn dư lượng theo thị trường mục tiêu",
+                "Target market spray advisory preview",
+              )}
+            </h2>
+            <button
+              type="button"
+              className="record-button rounded-full"
+              onClick={() => {
+                setShowAdvisory((prev) => !prev);
+                if (!showAdvisory) {
+                  advisoryMutation.reset();
+                }
+              }}
+            >
+              {showAdvisory
+                ? text("Ẩn tư vấn", "Hide advisory")
+                : text("Xem tư vấn dư lượng", "Preview spray advisory")}
+            </button>
+          </div>
+          {showAdvisory && (
+            <div className="space-y-4 p-4 sm:p-5 text-xs">
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="min-w-60 flex-1 space-y-1">
+                  <span className="font-semibold text-ink-secondary">
+                    {text(
+                      "Chọn hoạt chất để tra cứu ngưỡng MRL (tùy chọn)",
+                      "Select active substances to preview MRL limits (optional)",
+                    )}
+                  </span>
+                  <select
+                    multiple
+                    size={3}
+                    value={advisorySubstances}
+                    onChange={(event) => {
+                      const next = Array.from(
+                        event.target.selectedOptions,
+                        (option) => option.value,
+                      );
+                      setAdvisorySubstances(next);
+                    }}
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base p-2 text-xs"
+                  >
+                    {(substances.data ?? []).map((row) => (
+                      <option key={row.id} value={row.id}>
+                        {row.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className="record-button record-primary rounded-full"
+                  disabled={advisoryMutation.isPending}
+                  onClick={() =>
+                    advisoryMutation.mutate({
+                      targetPlotSeasonId: plotSeasonId,
+                      substanceIds: advisorySubstances,
+                    })
+                  }
+                >
+                  {text("Kiểm tra tư vấn", "Run advisory preview")}
+                </button>
+              </div>
+              <Feedback
+                error={advisoryMutation.error}
+                pending={advisoryMutation.isPending}
+              />
+              {advisoryResult && (
+                <SprayAdvisorySummary
+                  advisory={advisoryResult}
+                  substanceNames={substances.data}
+                />
+              )}
+            </div>
+          )}
+        </section>
+      )}
       <section className="record-card rounded-xl" aria-labelledby={historyId}>
         <div className="record-card-header">
           <h2 id={historyId} className="record-card-title">
@@ -264,6 +381,7 @@ export function PesticideDeclarationPage() {
           icon={<ClipboardText size={22} />}
           onClose={() => {
             setSelected(null);
+            setDetailAdvisory(null);
             if (declarationIdParam) {
               const next = new URLSearchParams(params);
               next.delete("declarationId");
@@ -336,11 +454,103 @@ export function PesticideDeclarationPage() {
                   })}
                 </ul>
               </div>
+              <div className="space-y-3 border-t border-ink-tertiary/15 pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="font-display text-sm font-semibold">
+                    {text("Tư vấn dư lượng MRL", "MRL spray advisory")}
+                  </h3>
+                  <button
+                    type="button"
+                    className="record-button rounded-full"
+                    disabled={advisoryMutation.isPending}
+                    onClick={() =>
+                      advisoryMutation.mutate({
+                        targetPlotSeasonId: detail.data!.plotSeasonId,
+                        substanceIds: detail.data!.items
+                          .map((item) => item.substanceId)
+                          .filter((id): id is string => Boolean(id)),
+                      })
+                    }
+                  >
+                    {text("Kiểm tra tư vấn", "Preview advisory")}
+                  </button>
+                </div>
+                <Feedback
+                  error={advisoryMutation.error}
+                  pending={advisoryMutation.isPending}
+                />
+                {detailAdvisory && (
+                  <SprayAdvisorySummary
+                    advisory={detailAdvisory}
+                    substanceNames={substances.data}
+                  />
+                )}
+              </div>
             </div>
           )}
         </RecordDialog>
       )}
     </RecordWorkspace>
+  );
+}
+
+function SprayAdvisorySummary({
+  advisory,
+  substanceNames,
+}: {
+  advisory: SprayAdvisoryResponse;
+  substanceNames?: Array<{ id: string; name: string }>;
+}) {
+  const text = useWorkflowText();
+  return (
+    <div className="space-y-3 rounded-xl border border-ink-tertiary/20 bg-surface-raised/60 p-3.5 text-xs dark:bg-surface-overlay/30">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="space-y-0.5">
+          <p className="font-semibold text-ink-primary">
+            {advisory.targetMarket
+              ? `${advisory.targetMarket.name} (${advisory.targetMarket.code})`
+              : text("Chưa gán thị trường mục tiêu", "No target market assigned")}
+          </p>
+          {advisory.commitmentNote && (
+            <p className="text-ink-secondary">{advisory.commitmentNote}</p>
+          )}
+        </div>
+        <StatusBadge
+          status={advisory.status === "READY" || advisory.status === "ACTIVE" ? "BALANCED" : "STALE"}
+          label={advisory.status}
+          size="sm"
+        />
+      </div>
+      {advisory.mrlVersion && (
+        <p className="font-mono text-ink-secondary">
+          {text("Phiên bản MRL:", "MRL version:")} v{advisory.mrlVersion.versionNo}
+          {advisory.mrlVersion.sourceRef ? ` · ${advisory.mrlVersion.sourceRef}` : ""}
+        </p>
+      )}
+      {advisory.items.length > 0 && (
+        <ul className="divide-y divide-ink-tertiary/15 rounded-lg border border-ink-tertiary/15 bg-surface-base dark:bg-surface-raised">
+          {advisory.items.map((item) => {
+            const label =
+              substanceNames?.find((s) => s.id === item.substanceId)?.name ??
+              item.substanceId;
+            return (
+              <li
+                key={item.substanceId}
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+              >
+                <span className="font-medium text-ink-primary">{label}</span>
+                <span className="font-mono text-ink-secondary">
+                  {item.limitValue != null
+                    ? `${item.limitValue} ${item.unit ?? ""}`.trim()
+                    : "—"}{" "}
+                  · {item.status}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
   );
 }
 
