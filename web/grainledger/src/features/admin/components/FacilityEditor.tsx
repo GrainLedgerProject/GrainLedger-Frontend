@@ -22,6 +22,8 @@ export function FacilityEditor(props: FacilityConfigModel["editor"]) {
     setFormKind,
     formMixedBulk,
     setFormMixedBulk,
+    formCapacityKg,
+    setFormCapacityKg,
     handleSubmit,
   } = props;
   return (
@@ -181,6 +183,23 @@ export function FacilityEditor(props: FacilityConfigModel["editor"]) {
                     {text("Khu vực cách ly kiểm định / Hàng lỗi (ISOLATION)", "Isolation Area (ISOLATION)")}
                   </option>
                 </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="modal-capacity-input" className="block font-semibold text-ink-primary">
+                  {text("Sức chứa tối đa (kg)", "Max capacity (kg)")}
+                </label>
+                <input
+                  id="modal-capacity-input"
+                  inputMode="decimal"
+                  aria-describedby="modal-capacity-help"
+                  value={formCapacityKg}
+                  onChange={(e) => setFormCapacityKg(e.target.value)}
+                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
+                />
+                <p id="modal-capacity-help" className="text-ink-secondary">
+                  {text("Để trống nếu không giới hạn sức chứa.", "Leave blank for unlimited capacity.")}
+                </p>
               </div>
 
               <div className="p-3 rounded-xl bg-surface-raised border border-ink-tertiary/15 space-y-1">

@@ -344,7 +344,7 @@ function roleNavigation(
         {
           label: t("nav.field.sync", "Đồng bộ / Hàng đợi"),
           path: fieldPaths.sync,
-          permission: "purchases.write",
+          anyPermissions: ["purchases.write", "farms.write"],
           icon: ArrowsClockwise,
           badge: pendingOfflineCount > 0 ? pendingOfflineCount : undefined,
           badgeTone: pendingOfflineCount > 0 ? "warning" : undefined,
@@ -440,6 +440,14 @@ function roleNavigation(
           label: t("nav.customerManager.home", "Điều phối Chất lượng & Rủi ro"),
           path: dashboardPaths.home,
           icon: House,
+        },
+        {
+          label: t("nav.field.sync", "Đồng bộ / Hàng đợi"),
+          path: fieldPaths.sync,
+          anyPermissions: ["purchases.write", "farms.write"],
+          icon: ArrowsClockwise,
+          badge: pendingOfflineCount > 0 ? pendingOfflineCount : undefined,
+          badgeTone: pendingOfflineCount > 0 ? "warning" : undefined,
         },
         {
           label: t("nav.risk.traceback", "Truy vết hai chiều"),

@@ -1,13 +1,21 @@
 import { confirmAction } from "@/app/store/feedbackStore";
 import React, { useEffect, useState, useCallback, useId, useRef } from "react";
-import { selectSessionOwner } from "@/app/store/sessionOwner";
+import { currentOfflineOwnerKey, selectSessionOwner } from "@/app/store/sessionOwner";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { DuplicateWarning } from "../components/DuplicateWarning";
 import {
-  captureWasRejected,
+  clearPendingCapture,
   loadPendingCapture,
   submitPendingCapture,
 } from "../offline/pendingCapture";
+import {
+  browserIsOnline,
+  farmerRegistrationWasRejected,
+  getQueuedFarmers,
+  onFarmerQueueChanged,
+  queueFarmer,
+  type QueuedFarmer,
+} from "../offline/farmerQueue";
 import { fieldPaths } from "../paths";
 import { useTranslation } from "react-i18next";
 import {
@@ -19,7 +27,6 @@ import { useUiStore } from "@/app/store/uiStore";
 import {
   getCachedFarmers,
   saveCachedFarmers,
-  type CachedFarmer,
 } from "@/features/field/offline/offlineCache";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
@@ -63,7 +70,12 @@ interface FarmerPlotSummary {
   areaHa: number;
 }
 
-export const FarmerRegistrationPage: React.FC = () => {
+export function FarmerRegistrationPage() {
+  const owner = useAuthStore(selectSessionOwner);
+  return <FarmerRegistration key={owner} />;
+}
+
+const FarmerRegistration: React.FC = () => {
   const { t } = useTranslation();
   const inRouter = useInRouterContext();
   const { user } = useAuthStore();
@@ -76,6 +88,7 @@ export const FarmerRegistrationPage: React.FC = () => {
   const storageKey = owner ? `grainledger:farmer:${owner}` : "";
   const isOnline = useUiStore((state) => state.isOnline);
   const [farmers, setFarmers] = useState<FarmerRecord[]>([]);
+  const [queuedFarmers, setQueuedFarmers] = useState<QueuedFarmer[]>([]);
   const [page, setPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -113,115 +126,90 @@ export const FarmerRegistrationPage: React.FC = () => {
   const [pendingRegistration, setPendingRegistration] =
     useState<RegisterFarmerRequest | null>(null);
 
-  // Manual reload / refresh handler used by user actions (reload button, submit, delete)
+  const listRequest = useRef({ sequence: 0, loadedKey: "" });
   const loadFarmers = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+    const request = listRequest.current;
+    const sequence = ++request.sequence;
+    const current = () => request.sequence === sequence && currentOfflineOwnerKey() === owner;
+    const listKey = JSON.stringify([page, searchQuery]);
     try {
       const cached = await getCachedFarmers();
-      if (cached && cached.length > 0) {
-        setFarmers(cached as FarmerRecord[]);
+      if (!current()) return;
+      setLoading(true);
+      setError(null);
+      if (request.loadedKey !== listKey || (!browserIsOnline() && cached.length > 0)) {
+        const query = searchQuery.trim().toLocaleLowerCase();
+        const matches = cached.filter(({ name, code }) =>
+          [name, code].some((value) => value.toLocaleLowerCase().includes(query)),
+        );
+        setFarmers(matches.slice((page - 1) * 20, page * 20));
+        setTotalCount(matches.length);
+        setHasMore(matches.length > page * 20);
       }
 
-      if (isOnline) {
-        const params: Record<string, string | number> = { page, pageSize: 20 };
-        if (searchQuery) params.search = searchQuery;
-        const res = await procurementEndpoints.getFarmers(params);
-        const items = Array.isArray(res)
-          ? res
-          : (res as { items?: FarmerRecord[] })?.items || [];
-        const total = Array.isArray(res)
-          ? res.length
-          : ((res as { totalCount?: number })?.totalCount ?? items.length);
-        const more = Array.isArray(res)
-          ? false
-          : Boolean((res as { hasMore?: boolean })?.hasMore);
-        setFarmers(items as FarmerRecord[]);
-        setTotalCount(total);
-        setHasMore(more);
-        if (!searchQuery && page === 1 && !more && items.length > 0) {
-          void saveCachedFarmers(items as CachedFarmer[], false);
-        }
+      if (!browserIsOnline()) return;
+      const params: Record<string, string | number> = { page, pageSize: 20 };
+      if (searchQuery) params.search = searchQuery;
+      const res = await procurementEndpoints.getFarmers(params);
+      if (!current()) return;
+      const result = res as { items?: FarmerRecord[]; totalCount?: number; hasMore?: boolean } | null;
+      const items: FarmerRecord[] = Array.isArray(res) ? res : result?.items ?? [];
+      const more = !Array.isArray(res) && Boolean(result?.hasMore);
+      request.loadedKey = listKey;
+      setFarmers(items);
+      setTotalCount(Array.isArray(res) ? items.length : result?.totalCount ?? items.length);
+      setHasMore(more);
+      if (!searchQuery && page === 1 && !more && items.length > 0) {
+        void saveCachedFarmers(items, false, owner);
       }
     } catch (err: unknown) {
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError(
-          t(
-            "field.farmer.errLoad",
-            "Không thể tải danh sách nông hộ từ máy chủ.",
-          ),
-        );
-      }
+      if (!current()) return;
+      setError(err instanceof Error
+        ? err.message
+        : t("field.farmer.errLoad", "Không thể tải danh sách nông hộ từ máy chủ."));
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  }, [isOnline, page, searchQuery, t]);
+  }, [owner, page, searchQuery, t]);
 
-  // Synchronize effect with external system (network / cache) using active cancellation flag
   useEffect(() => {
+    const request = listRequest.current;
     let active = true;
-
-    async function syncFarmers() {
-      try {
-        // 1. Immediately read cached farmers
-        const cached = await getCachedFarmers();
-        if (!active) return;
-        if (cached && cached.length > 0 && page === 1 && !searchQuery) {
-          setFarmers(cached as FarmerRecord[]);
-        }
-
-        // 2. If online, fetch fresh farmers from server
-        if (isOnline) {
-          const params: Record<string, string | number> = {
-            page,
-            pageSize: 20,
-          };
-          if (searchQuery) params.search = searchQuery;
-          const res = await procurementEndpoints.getFarmers(params);
-          if (!active) return;
-          const items = Array.isArray(res)
-            ? res
-            : (res as { items?: FarmerRecord[] })?.items || [];
-          const total = Array.isArray(res)
-            ? res.length
-            : ((res as { totalCount?: number })?.totalCount ?? items.length);
-          const more = Array.isArray(res)
-            ? false
-            : Boolean((res as { hasMore?: boolean })?.hasMore);
-          setFarmers(items as FarmerRecord[]);
-          setTotalCount(total);
-          setHasMore(more);
-          if (!searchQuery && page === 1 && !more && items.length > 0) {
-            void saveCachedFarmers(items as CachedFarmer[], false);
-          }
-        }
-      } catch (err: unknown) {
-        if (!active) return;
-        if (err instanceof Error) {
-          setError(err.message);
-        } else {
-          setError(
-            t(
-              "field.farmer.errLoad",
-              "Không thể tải danh sách nông hộ từ máy chủ.",
-            ),
-          );
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void syncFarmers();
-
+    const refresh = () => {
+      if (active) void loadFarmers();
+    };
+    queueMicrotask(refresh);
+    window.addEventListener("online", refresh);
     return () => {
       active = false;
+      request.sequence++;
+      window.removeEventListener("online", refresh);
     };
-  }, [isOnline, page, searchQuery, t]);
+  }, [isOnline, loadFarmers]);
+
+  useEffect(() => {
+    let active = true;
+    let sequence = 0;
+    async function refreshQueue() {
+      const request = ++sequence;
+      const records = await getQueuedFarmers();
+      if (active && sequence === request) setQueuedFarmers(records);
+    }
+    void refreshQueue();
+    const unsubscribe = onFarmerQueueChanged((reason) => {
+      void refreshQueue();
+      if (reason === "synced") void loadFarmers();
+    });
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [loadFarmers]);
+
+  const queuedRows = page === 1 ? queuedFarmers.filter(({ request }) =>
+    request.payload?.name?.toLocaleLowerCase().includes(searchQuery.trim().toLocaleLowerCase()) &&
+    !farmers.some((farmer) => farmer.id === request.payload?.entityId),
+  ) : [];
 
   const loadFarmerDetail = useCallback(
     async (farmer: FarmerRecord, targetPage = 1) => {
@@ -369,13 +357,38 @@ export const FarmerRegistrationPage: React.FC = () => {
           },
         };
         setPendingRegistration(request);
-        const farmer = await (storageKey
-          ? submitPendingCapture(
-              storageKey,
-              request,
-              procurementEndpoints.createFarmer,
-            )
-          : procurementEndpoints.createFarmer(request));
+        const saveOffline = async () => {
+          await queueFarmer(request, owner);
+          if (storageKey) clearPendingCapture(storageKey);
+          setPendingRegistration(null);
+          setSuccessMsg(text(
+            "Đã lưu nông hộ trên thiết bị. Hồ sơ đang chờ đồng bộ.",
+            "Farmer saved on this device and waiting to sync.",
+          ));
+          setIsModalOpen(false);
+        };
+
+        if (!isOnline || !browserIsOnline()) {
+          await saveOffline();
+          return;
+        }
+
+        const send = async (command: RegisterFarmerRequest) => {
+          const farmer = await procurementEndpoints.createFarmer(command);
+          if (!farmer?.id) throw new Error(text(
+            "Máy chủ chưa xác nhận đăng ký nông hộ.",
+            "The server has not confirmed the registration.",
+          ));
+          return farmer;
+        };
+        let farmer;
+        try {
+          farmer = await (storageKey ? submitPendingCapture(storageKey, request, send) : send(request));
+        } catch (error) {
+          if (farmerRegistrationWasRejected(error)) throw error;
+          await saveOffline();
+          return;
+        }
         setPendingRegistration(null);
         setSuccessMsg(
           t(
@@ -392,8 +405,10 @@ export const FarmerRegistrationPage: React.FC = () => {
       setIsModalOpen(false);
       await loadFarmers();
     } catch (err: unknown) {
-      if (!editingFarmer && captureWasRejected(err))
+      if (!editingFarmer && farmerRegistrationWasRejected(err)) {
+        if (storageKey) clearPendingCapture(storageKey);
         setPendingRegistration(null);
+      }
       setFormError(
         err instanceof Error
           ? err
@@ -516,7 +531,7 @@ export const FarmerRegistrationPage: React.FC = () => {
         </div>
       )}
       {successMsg && (
-        <div className="p-3.5 rounded-lg bg-functional-balanced-bg border border-functional-balanced-border/40 text-accent-primary text-xs flex items-center gap-2">
+        <div role="status" className="p-3.5 rounded-lg bg-functional-balanced-bg border border-functional-balanced-border/40 text-accent-primary text-xs flex items-center gap-2">
           <CheckCircle size={18} weight="fill" className="shrink-0" />
           <span>{successMsg}</span>
         </div>
@@ -549,7 +564,7 @@ export const FarmerRegistrationPage: React.FC = () => {
           <div>
             {t("field.farmer.totalFarmers", "Tổng số nông hộ:")}{" "}
             <strong className="font-mono text-ink-primary font-bold">
-              {totalCount || farmers.length}
+              {totalCount + queuedRows.length}
             </strong>
           </div>
           <div className="hidden md:block">
@@ -564,13 +579,13 @@ export const FarmerRegistrationPage: React.FC = () => {
 
       {/* Farmers Data Table */}
       <div className="border dark:border-surface-overlay rounded-xl border-ink-tertiary/20 bg-surface-base dark:bg-surface-raised overflow-hidden shadow-xs">
-        {loading ? (
+        {loading && farmers.length === 0 && queuedRows.length === 0 ? (
           <div className="py-16 flex justify-center">
             <GrainLoader
               label={t("field.farmer.loading", "Đang tải danh sách nông hộ...")}
             />
           </div>
-        ) : farmers.length === 0 ? (
+        ) : farmers.length === 0 && queuedRows.length === 0 ? (
           <div className="py-16 text-center space-y-2">
             <IdentificationCard
               size={40}
@@ -612,6 +627,18 @@ export const FarmerRegistrationPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink-tertiary/10">
+                {queuedRows.map(({ id, request, lastError }) => (
+                  <tr key={id}>
+                    <td className="py-3 px-4">—</td>
+                    <td className="py-3 px-4 font-semibold text-ink-primary">{request.payload?.name}</td>
+                    <td className="py-3 px-4">{request.payload?.contact || "—"}</td>
+                    <td className="py-3 px-4">—</td>
+                    <td className="py-3 px-4" colSpan={2}>
+                      <StatusBadge status="PENDING" label={text("Chờ đồng bộ", "Pending sync")} />
+                      {lastError && <p className="mt-1 text-accent-warning">{lastError}</p>}
+                    </td>
+                  </tr>
+                ))}
                 {farmers.map((farmer) => (
                   <tr
                     key={farmer.id}

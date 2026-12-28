@@ -21,6 +21,7 @@ export interface LocationDto {
   kind: LocationKind | string;
   cleared: boolean;
   mixedBulk: boolean;
+  capacityKg?: number | string | null;
   ownerId: string | null;
   version: string;
   canEdit?: boolean;

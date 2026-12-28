@@ -1,3 +1,17 @@
+import { useAuthStore } from "@/app/store/authStore";
+import { confirmAction } from "@/app/store/feedbackStore";
+import { currentOfflineOwnerKey, selectSessionOwner } from "@/app/store/sessionOwner";
+import { StatusBadge } from "@/shared/ui/StatusBadge";
+import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+import {
+  getQueuedFarmers,
+  isFarmerSyncing,
+  onFarmerQueueChanged,
+  onFarmerSyncStateChanged,
+  removeQueuedFarmer,
+  syncQueuedFarmers,
+  type QueuedFarmer,
+} from "../offline/farmerQueue";
 import { useUiStore } from "@/app/store/uiStore";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { QueuedProcurementScreeningDialog } from "../components/QueuedProcurementScreeningDialog";
@@ -18,88 +32,126 @@ import {
   CloudSlash,
   MapPin,
   Trash,
+  UserPlus,
   WarningCircle,
 } from "@phosphor-icons/react";
 import React, {
-  useCallback,
   useEffect,
   useState,
   useSyncExternalStore,
 } from "react";
 
-export const OfflineSyncQueuePage: React.FC = () => {
+export function OfflineSyncQueuePage() {
+  const owner = useAuthStore(selectSessionOwner);
+  return <OfflineSyncQueue key={owner} />;
+}
+
+const OfflineSyncQueue: React.FC = () => {
+  const text = useWorkflowText();
+  const owner = useAuthStore(selectSessionOwner);
+  const canWriteFarms = useAuthStore((state) => Boolean(state.user?.permissions.includes("farms.write")));
+  const canPurchase = useAuthStore((state) => Boolean(state.user?.permissions.includes("purchases.write")));
   const {
     isOnline,
-    setPendingOfflineCount,
     procurementSyncMode,
     setProcurementSyncMode,
   } = useUiStore();
   const [records, setRecords] = useState<QueuedProcurement[]>([]);
+  const [farmers, setFarmers] = useState<QueuedFarmer[]>([]);
+  const [manualSync, setManualSync] = useState(false);
   const [unassignedCount, setUnassignedCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
-  const isSyncing = useSyncExternalStore(
+  const receiptsSyncing = useSyncExternalStore(
     onProcurementSyncStateChanged,
     isProcurementSyncing,
   );
+  const farmersSyncing = useSyncExternalStore(onFarmerSyncStateChanged, isFarmerSyncing);
+  const isSyncing = manualSync || receiptsSyncing || farmersSyncing;
   const [summary, setSummary] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [hasFailures, setHasFailures] = useState(false);
   const [editing, setEditing] = useState<QueuedProcurement | null>(null);
-  const sendable = records.filter((record) => record.screeningState !== "needs-completion").length;
-
-  const refresh = useCallback(async () => {
-    const [queued, unassigned] = await Promise.all([
-      getQueuedProcurements(),
-      getUnassignedProcurementCount(),
-    ]);
-    setRecords(queued);
-    setUnassignedCount(unassigned);
-    setPendingOfflineCount(queued.length);
-    setIsLoading(false);
-    return queued.length;
-  }, [setPendingOfflineCount]);
+  const sendableReceipts = canPurchase
+    ? records.filter((record) => record.screeningState !== "needs-completion").length : 0;
+  const sendable = sendableReceipts + (canWriteFarms ? farmers.length : 0);
 
   useEffect(() => {
     let active = true;
-    void Promise.all([
-      getQueuedProcurements(),
-      getUnassignedProcurementCount(),
-    ]).then(([queued, unassigned]) => {
-      if (!active) return;
+    let sequence = 0;
+    async function refresh() {
+      const request = ++sequence;
+      const [queued, unassigned, queuedFarmers] = await Promise.all([
+        getQueuedProcurements(),
+        getUnassignedProcurementCount(),
+        getQueuedFarmers(),
+      ]);
+      if (!active || request !== sequence) return;
       setRecords(queued);
       setUnassignedCount(unassigned);
-      setPendingOfflineCount(queued.length);
+      setFarmers(queuedFarmers);
       setIsLoading(false);
-    });
-    const unsubscribe = onProcurementQueueChanged(() => void refresh());
+    }
+    void refresh();
+    const unsubscribeReceipts = onProcurementQueueChanged(() => void refresh());
+    const unsubscribeFarmers = onFarmerQueueChanged(() => void refresh());
     return () => {
       active = false;
-      unsubscribe();
+      unsubscribeReceipts();
+      unsubscribeFarmers();
     };
-  }, [refresh, setPendingOfflineCount]);
+  }, []);
 
-  const synchronize = async () => {
+  const synchronize = async (farmerId?: string) => {
     if (!isOnline || isSyncing || sendable === 0) return;
+    setManualSync(true);
     setSummary(null);
     setSyncError(null);
     setHasFailures(false);
     try {
-      const result = await syncQueuedProcurements(
-        () => useUiStore.getState().isOnline,
-      );
-      const remaining = await refresh();
+      const canSync = (permission: string) => {
+        const session = useAuthStore.getState();
+        const connection = useUiStore.getState();
+        return connection.isOnline && connection.isBackendConnected &&
+          currentOfflineOwnerKey() === owner && session.isAuthenticated &&
+          Boolean(session.user?.permissions.includes(permission));
+      };
+      const farmerResult = canWriteFarms && farmers.length
+        ? await syncQueuedFarmers(() => canSync("farms.write"), farmerId)
+        : { synced: 0, failed: 0 };
+      const receiptResult = !farmerId && sendableReceipts && canSync("purchases.write")
+        ? await syncQueuedProcurements(() => canSync("purchases.write"))
+        : { synced: 0, failed: 0 };
+      const [remainingReceipts, remainingFarmers] = await Promise.all([
+        getQueuedProcurements(), getQueuedFarmers(),
+      ]);
+      const remaining = remainingReceipts.length + remainingFarmers.length;
       setHasFailures(remaining > 0);
-      setSummary(
-        remaining > 0
-          ? `Đã ghi sổ ${result.synced} phiếu; ${remaining} phiếu cần bổ sung thông tin hoặc thử lại.`
-          : `Đã đồng bộ an toàn ${result.synced} phiếu thu mua.`,
-      );
+      setSummary(text(
+        `Đã đồng bộ ${farmerResult.synced} nông hộ và ${receiptResult.synced} phiếu thu mua. Còn ${remaining} bản ghi trong hàng đợi.`,
+        `Synced ${farmerResult.synced} farmer registrations and ${receiptResult.synced} purchase receipts. ${remaining} records remain in the queue.`,
+      ));
     } catch (error) {
-      setSyncError(
-        error instanceof Error
-          ? error.message
-          : "Không thể đồng bộ. Phiếu vẫn được giữ trong hàng đợi để thử lại.",
-      );
+      setSyncError(error instanceof Error ? error.message : text(
+        "Không thể đồng bộ. Dữ liệu vẫn được giữ lại để thử lại.",
+        "Sync failed. The records are still available to retry.",
+      ));
+    } finally {
+      setManualSync(false);
+    }
+  };
+
+  const removeFarmer = async (record: QueuedFarmer) => {
+    const confirmed = await confirmAction({
+      title: text("Xóa hồ sơ khỏi hàng đợi?", "Remove registration from the queue?"),
+      description: record.request.payload?.name ?? "",
+      confirmLabel: text("Xóa hồ sơ", "Remove registration"),
+      variant: "danger",
+    });
+    if (!confirmed) return;
+    try {
+      await removeQueuedFarmer(record.id);
+    } catch (error) {
+      setSyncError(error instanceof Error ? error.message : text("Không thể xóa hồ sơ.", "Could not remove the registration."));
     }
   };
 
@@ -114,7 +166,7 @@ export const OfflineSyncQueuePage: React.FC = () => {
             Hiện trường · Offline Capable
           </p>
           <h1 className="text-2xl font-display font-bold tracking-tight text-ink-primary">
-            Hàng đợi thu mua
+            {text("Hàng đợi đồng bộ", "Offline sync queue")}
           </h1>
           <p
             data-ui-detail="secondary"
@@ -149,7 +201,7 @@ export const OfflineSyncQueuePage: React.FC = () => {
             id="procurement-sync-mode-label"
             className="font-semibold text-sm text-ink-primary"
           >
-            Tự động đồng bộ thu mua
+            {text("Tự động đồng bộ", "Automatic sync")}
           </p>
           <p
             id="procurement-sync-mode-description"
@@ -218,8 +270,8 @@ export const OfflineSyncQueuePage: React.FC = () => {
           </p>
           <p className="text-ink-secondary mt-0.5">
             {isOnline
-              ? "Bạn có thể kiểm tra và gửi các phiếu đang chờ, hoặc bổ sung thông tin cho phiếu được đánh dấu."
-              : "Các phiếu mới vẫn được lưu trữ trên thiết bị này."}
+              ? "Bạn có thể gửi bản ghi đang chờ hoặc bổ sung thông tin cho phiếu được đánh dấu."
+              : "Hồ sơ nông hộ và phiếu mới được lưu trên thiết bị này."}
           </p>
         </div>
       </section>
@@ -235,6 +287,44 @@ export const OfflineSyncQueuePage: React.FC = () => {
           )}
           <span className="font-semibold">{summary}</span>
         </div>
+      )}
+      {(canWriteFarms || farmers.length > 0) && (
+        <section className="rounded-2xl overflow-hidden border border-ink-tertiary/20 bg-surface-base shadow-xs">
+          <h2 className="bg-surface-raised px-5 py-3.5 font-semibold text-sm text-ink-primary">
+            {text("Nông hộ chờ đồng bộ", "Pending farmer registrations")} ({farmers.length})
+          </h2>
+          {!isLoading && farmers.length === 0 && (
+            <p className="px-5 py-4 text-xs text-ink-secondary">{text("Không có hồ sơ chờ gửi.", "No registrations waiting to sync.")}</p>
+          )}
+          <div className="divide-y divide-ink-tertiary/10">
+            {farmers.map((record) => (
+              <article key={record.id} className="p-4 sm:p-5 flex flex-wrap items-start gap-3">
+                <UserPlus size={18} aria-hidden="true" className="text-accent-primary" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-sm text-ink-primary">{record.request.payload?.name}</p>
+                  <p className="text-xs text-ink-secondary">
+                    {[record.request.payload?.contact, record.request.payload?.email].filter(Boolean).join(" · ")}
+                  </p>
+                  <StatusBadge status="PENDING" label={text("Chờ đồng bộ", "Pending sync")} />
+                  {record.lastError && <p className="mt-2 text-xs text-accent-warning">{record.lastError}</p>}
+                </div>
+                {canWriteFarms && (
+                  <div className="flex gap-2">
+                    <button type="button" className="record-button" disabled={!isOnline || isSyncing}
+                      onClick={() => void synchronize(record.id)}>
+                      {text("Gửi hồ sơ", "Send registration")}
+                    </button>
+                    <button type="button" className="record-button" disabled={isSyncing}
+                      onClick={() => void removeFarmer(record)}
+                      aria-label={text("Xóa hồ sơ khỏi hàng đợi", "Remove registration from the queue")}>
+                      <Trash size={14} />
+                    </button>
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
       )}
       <section className="rounded-2xl overflow-hidden border dark:border-surface-overlay border-ink-tertiary/20 bg-surface-base shadow-xs">
         <div className="dark:bg-surface-overlay bg-surface-raised px-5 py-3.5 border-b dark:border-surface-overlay border-ink-tertiary/15 flex justify-between items-center">
@@ -286,7 +376,7 @@ export const OfflineSyncQueuePage: React.FC = () => {
                         </span>
                         <button
                           type="button"
-                          disabled={isSyncing}
+                          disabled={isSyncing || !canPurchase}
                           onClick={() =>
                             void removeQueuedProcurement(record.id)
                           }
@@ -329,7 +419,7 @@ export const OfflineSyncQueuePage: React.FC = () => {
                     {record.screeningState === "needs-completion" && (
                       <button
                         type="button"
-                        disabled={!isOnline || isSyncing}
+                        disabled={!isOnline || isSyncing || !canPurchase}
                         onClick={() => setEditing(record)}
                         className="record-button mt-3"
                       >

@@ -1,13 +1,14 @@
 /**
  * Shared IndexedDB instance for Field Operations & Offline Cache
- * Database: grainledger-field (Version 2)
+ * Database: grainledger-field
  */
 
 export const DB_NAME = "grainledger-field";
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
 
 export const STORES = {
   PROCUREMENT_QUEUE: "procurement-queue",
+  FARMER_QUEUE: "farmer-queue",
   OFFLINE_CACHE: "offline-cache",
 } as const;
 
@@ -27,6 +28,9 @@ export function openDatabase(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORES.OFFLINE_CACHE)) {
         db.createObjectStore(STORES.OFFLINE_CACHE, { keyPath: "key" });
+      }
+      if (!db.objectStoreNames.contains(STORES.FARMER_QUEUE)) {
+        db.createObjectStore(STORES.FARMER_QUEUE, { keyPath: "id" });
       }
     };
 

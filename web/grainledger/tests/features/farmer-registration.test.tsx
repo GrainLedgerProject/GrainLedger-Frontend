@@ -1,14 +1,20 @@
+import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import i18n from "@/app/i18n";
 import { useAuthStore } from "@/app/store/authStore";
 import { useUiStore } from "@/app/store/uiStore";
 import { FarmerRegistrationPage } from "@/features/field/pages/FarmerRegistrationPage";
+import { getQueuedFarmers, syncQueuedFarmers } from "@/features/field/offline/farmerQueue";
+import { useProcurementSync } from "@/features/field/offline/useProcurementSync";
+import { STORES, withStore } from "@/pwa/db";
 
 vi.mock("@/features/field/offline/offlineCache", () => ({
   getCachedFarmers: vi.fn().mockResolvedValue([]),
   saveCachedFarmers: vi.fn().mockResolvedValue(undefined),
+  syncOfflineCache: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock("@/api/health", () => ({ checkBackendHealth: vi.fn().mockResolvedValue(false) }));
 
 const farmer = {
   id: "10000000-0000-4000-8000-000000000001",
@@ -34,7 +40,9 @@ beforeEach(async () => {
       isActive: true,
     },
   });
-  useUiStore.setState({ isOnline: true });
+  await useUiStore.getState().checkConnection();
+  await withStore(STORES.FARMER_QUEUE, "readwrite", (store) => store.clear());
+  useUiStore.setState({ isOnline: true, isBackendConnected: true, procurementSyncMode: "auto" });
   request.mockReset();
   vi.stubGlobal("fetch", request);
 });
@@ -64,9 +72,10 @@ describe("Farmer registration modal", () => {
       target: { value: "  Farmer Example  " },
     });
     fireEvent.click(dialog.getByRole("button", { name: "Register" }));
-    await dialog.findByRole("alert");
-    fireEvent.click(dialog.getByRole("button", { name: "Register" }));
-    await screen.findByText("Registered farmer Farmer Example (code FRM-0042)");
+    expect(await screen.findByText("Farmer saved on this device and waiting to sync.")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(await screen.findByText("Pending sync")).toBeTruthy();
+    expect(await syncQueuedFarmers()).toEqual({ synced: 1, failed: 0 });
 
     const submissions = request.mock.calls.filter(([, init]) => init?.method === "POST");
     expect(submissions).toHaveLength(2);
@@ -85,6 +94,54 @@ describe("Farmer registration modal", () => {
       },
     });
     expect(submissions[1][1]?.body).toBe(submissions[0][1]?.body);
+  });
+
+  it("loads farmers while health is offline but the browser can still reach the farmer API", async () => {
+    useUiStore.setState({ isOnline: false, isBackendConnected: false });
+    request.mockResolvedValue(Response.json({ items: [farmer] }));
+    render(<FarmerRegistrationPage />);
+    expect(await screen.findByRole("button", { name: farmer.name })).toBeTruthy();
+  });
+
+  it("preserves an offline registration across remount and syncs it once on reconnect", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      useUiStore.setState({ isOnline: false, isBackendConnected: false });
+      let saved = false;
+      request.mockImplementation(async (_url, init) => {
+        if (init?.method === "POST") {
+          saved = true;
+          const operation = JSON.parse(String(init.body));
+          return Response.json({ ...farmer, id: operation.payload.entityId });
+        }
+        return Response.json({ items: saved ? [farmer] : [] });
+      });
+      const first = render(<FarmerRegistrationPage />);
+      fireEvent.click(screen.getByRole("button", { name: "Add farmer" }));
+      const dialog = within(screen.getByRole("dialog", { name: "Register farmer" }));
+      fireEvent.change(dialog.getByRole("textbox", { name: /Farmer full name/ }), { target: { value: farmer.name } });
+      fireEvent.click(dialog.getByRole("button", { name: "Register" }));
+      expect(await screen.findByText("Pending sync")).toBeTruthy();
+      expect(request).not.toHaveBeenCalled();
+      const [queued] = await getQueuedFarmers();
+      first.unmount();
+
+      render(<FarmerRegistrationPage />);
+      renderHook(() => useProcurementSync());
+      expect(await screen.findByText("Pending sync")).toBeTruthy();
+      await waitFor(() => expect(useUiStore.getState().pendingOfflineCount).toBe(1));
+
+      online.mockReturnValue(true);
+      act(() => useUiStore.setState({ isOnline: true, isBackendConnected: true }));
+      expect(await screen.findByRole("button", { name: farmer.name })).toBeTruthy();
+      await waitFor(() => expect(screen.queryByText("Pending sync")).toBeNull());
+      await waitFor(() => expect(useUiStore.getState().pendingOfflineCount).toBe(0));
+      const posts = request.mock.calls.filter(([, init]) => init?.method === "POST");
+      expect(posts).toHaveLength(1);
+      expect(JSON.parse(String(posts[0][1]?.body))).toEqual(queued.request);
+    } finally {
+      online.mockRestore();
+    }
   });
 
   it("updates the current version without changing the code and shows API errors in the modal", async () => {

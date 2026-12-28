@@ -16,11 +16,11 @@ import { selectSessionOwner, selectSessionScope } from "@/app/store/sessionOwner
 import { ConfirmPopover } from "@/shared/ui/ConfirmPopover";
 import { useAuthStore } from "@/app/store/authStore";
 import {
-  getQueuedProcurementCount,
   getQueuedProcurements,
   onProcurementQueueChanged,
   queueProcurement,
 } from "@/features/field/offline/procurementQueue";
+import { getPendingFieldCount } from "../offline/pendingFieldCount";
 import {
   getCachedFarmers,
   getCachedRefData,
@@ -667,14 +667,14 @@ export const ProcurementReceiptPage: React.FC = () => {
       if (selectSessionScope(useAuthStore.getState()) !== scope) throw new ApiError(401, "Phiên đăng nhập đã thay đổi.");
       await queueProcurement(request, needsScreeningCheck);
       if (selectSessionScope(useAuthStore.getState()) !== scope) return;
-      setPendingOfflineCount(await getQueuedProcurementCount());
+      setPendingOfflineCount(await getPendingFieldCount());
       setSuccessMsg(needsScreeningCheck
         ? "Đã lưu phiếu trên thiết bị. Khi có mạng, hàng đợi sẽ kiểm tra lịch mùa vụ và sàng lọc trước khi gửi."
         : t(
         procurementSyncMode === "auto" ? "field.receipt.savedOfflineAuto" : "field.receipt.savedOfflineManual",
         procurementSyncMode === "auto"
           ? "Đã lưu phiếu trên thiết bị. Phiếu sẽ tự đồng bộ khi kết nối máy chủ trở lại."
-          : "Đã lưu phiếu trên thiết bị. Vào Hàng đợi thu mua và bấm Đồng bộ để gửi phiếu.",
+          : "Đã lưu phiếu trên thiết bị. Vào Hàng đợi đồng bộ và bấm Đồng bộ để gửi phiếu.",
       ));
     }
 

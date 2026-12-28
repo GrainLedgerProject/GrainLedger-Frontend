@@ -8,19 +8,20 @@ export function loadPendingCapture<T>(key: string): T | null {
   }
 }
 
+export function clearPendingCapture(key: string) {
+  try { localStorage.removeItem(key); } catch { /* Storage can be restricted. */ }
+}
+
 export async function submitPendingCapture<T, TResult>(
   key: string, request: T, send: (request: T) => Promise<TResult>,
 ): Promise<TResult> {
   try { localStorage.setItem(key, JSON.stringify(request)); } catch { /* In-memory retry is still available. */ }
-  const clear = () => {
-    try { localStorage.removeItem(key); } catch { /* Storage can be restricted. */ }
-  };
   try {
     const result = await send(request);
-    clear();
+    clearPendingCapture(key);
     return result;
   } catch (error) {
-    if (captureWasRejected(error)) clear();
+    if (captureWasRejected(error)) clearPendingCapture(key);
     throw error;
   }
 }

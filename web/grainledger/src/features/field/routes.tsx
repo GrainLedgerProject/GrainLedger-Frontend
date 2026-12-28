@@ -91,5 +91,8 @@ export const fieldRoutes = [
     roles: ["CUSTOMER_PROCUREMENT_OFFICER", "CUSTOMER_MANAGER", "CUSTOMER_EXPORT_OFFICER"],
     anyPermissions: ["purchases.write", "farms.read", "lab.read", "lab.write"],
   }),
-  screenRoute(fieldPaths.sync, offlineSyncQueuePage, { roles: ["CUSTOMER_PROCUREMENT_OFFICER"], permission: "purchases.write" }),
+  screenRoute(fieldPaths.sync, offlineSyncQueuePage, {
+    roles: ["CUSTOMER_PROCUREMENT_OFFICER", "CUSTOMER_MANAGER"],
+    anyPermissions: ["purchases.write", "farms.write"],
+  }),
 ];

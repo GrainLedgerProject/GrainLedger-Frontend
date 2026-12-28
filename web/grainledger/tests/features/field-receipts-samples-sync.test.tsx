@@ -17,6 +17,7 @@ import { ApiError, ApiTimeoutError } from "@/api/client";
 import { procurementEndpoints } from "@/api/procurement";
 import { useAuthStore } from "@/app/store/authStore";
 import { useUiStore } from "@/app/store/uiStore";
+import { getQueuedFarmers, queueFarmer, removeQueuedFarmer } from "@/features/field/offline/farmerQueue";
 import {
   getQueuedProcurements,
   queueProcurement,
@@ -67,6 +68,9 @@ describe("ProcurementReceiptPage, FieldSampleRegistrationPage & OfflineSyncQueue
     const queued = await getQueuedProcurements();
     for (const item of queued) {
       await removeQueuedProcurement(item.id);
+    }
+    for (const item of await getQueuedFarmers()) {
+      await removeQueuedFarmer(item.id);
     }
     useAuthStore.setState({ isAuthenticated: false, user: null, accessToken: null });
   });
@@ -494,7 +498,17 @@ describe("ProcurementReceiptPage, FieldSampleRegistrationPage & OfflineSyncQueue
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
   });
 
-  it("displays queued offline receipts on OfflineSyncQueuePage and syncs when online", async () => {
+  it("displays queued farmers and receipts and sends both from the manual sync screen", async () => {
+    const user = useAuthStore.getState().user!;
+    useAuthStore.setState({ user: { ...user, permissions: [...user.permissions, "farms.write"] } });
+    const farmerRequest = {
+      deviceId: "dev-1",
+      clientOperationId: "farmer-sync-1",
+      capturedAt: "2026-12-06T09:00:00Z",
+      payloadSchemaVersion: 2,
+      payload: { entityId: "farmer-1", code: null, name: "Nông hộ chờ gửi", contact: null },
+    };
+    await queueFarmer(farmerRequest);
     await queueProcurement({
       deviceId: "dev-1",
       clientOperationId: "op-sync-1",
@@ -526,17 +540,25 @@ describe("ProcurementReceiptPage, FieldSampleRegistrationPage & OfflineSyncQueue
       id: "rec-synced",
       code: "PRC-SYNC",
     });
+    const createFarmer = vi.spyOn(procurementEndpoints, "createFarmer").mockResolvedValue({
+      id: "farmer-1",
+      code: "FRM-01",
+      name: "Nông hộ chờ gửi",
+      contact: null,
+      createdAt: farmerRequest.capturedAt,
+    });
 
-    useUiStore.setState({ isOnline: false });
+    useUiStore.setState({ isOnline: false, isBackendConnected: false });
     renderPage(<OfflineSyncQueuePage />);
 
     expect(await screen.findByText(/1200\s*KG.*Độ ẩm\s*22%/)).toBeTruthy();
+    expect(screen.getByText("Nông hộ chờ gửi")).toBeTruthy();
     const syncButton = screen.getByRole("button", {
-      name: /Đồng bộ \(1\)/,
+      name: /Đồng bộ \(2\)/,
     }) as HTMLButtonElement;
     expect(syncButton.disabled).toBe(true);
 
-    useUiStore.setState({ isOnline: true });
+    useUiStore.setState({ isOnline: true, isBackendConnected: true });
     await waitFor(() => expect(syncButton.disabled).toBe(false));
     fireEvent.click(syncButton);
 
@@ -544,6 +566,8 @@ describe("ProcurementReceiptPage, FieldSampleRegistrationPage & OfflineSyncQueue
       const remaining = await getQueuedProcurements();
       expect(remaining).toHaveLength(0);
     });
+    expect(await getQueuedFarmers()).toHaveLength(0);
+    expect(createFarmer).toHaveBeenCalledWith(farmerRequest);
     // Ensure sync helper export remains healthy
     expect(typeof syncQueuedProcurements).toBe("function");
   });

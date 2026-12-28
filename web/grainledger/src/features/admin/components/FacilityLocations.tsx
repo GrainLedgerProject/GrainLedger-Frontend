@@ -28,6 +28,9 @@ export function FacilityLocations({
   handleCopyId: FacilityConfigModel["facilities"]["handleCopyId"];
 }) {
   const text = useWorkflowText();
+  const capacityFormat = new Intl.NumberFormat(text("vi-VN", "en-US"), {
+    maximumFractionDigits: 6,
+  });
   return (
     <div className="space-y-4">
       {displayLocations.length === 0 ? (
@@ -117,6 +120,14 @@ export function FacilityLocations({
 
                   {/* Status attributes */}
                   <div className="space-y-1.5 pt-1 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-ink-secondary">{text("Sức chứa tối đa", "Max capacity")}</span>
+                      <span className="font-semibold text-ink-primary">
+                        {loc.capacityKg == null
+                          ? text("Không giới hạn", "Unlimited")
+                          : `${capacityFormat.format(loc.capacityKg as number | Intl.StringNumericLiteral)} kg`}
+                      </span>
+                    </div>
                     <div className="flex items-center justify-between">
                       <span className="text-ink-secondary text-[11px]">
                         {text("Trạng thái mặt bằng:", "Clearance status:")}

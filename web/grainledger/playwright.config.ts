@@ -2,6 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 const port = Number(process.env.PLAYWRIGHT_PORT || 4173);
 const baseURL = process.env.PLAYWRIGHT_BASE_URL || `http://127.0.0.1:${port}`;
+const demo = process.env.PW_DEMO === "1";
 
 export default defineConfig({
   testDir: "./e2e",
@@ -10,19 +11,19 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     baseURL,
-    channel: "chrome",
-    headless: false,
+    headless: !demo,
+    ...(demo && { channel: "chrome", launchOptions: { slowMo: 1000 } }),
     serviceWorkers: "block",
     locale: "vi-VN",
     trace: "on-first-retry",
-    launchOptions: {
-      slowMo: 1000,
-    },
   },
   webServer: {
-    command: `npx vite --host 127.0.0.1 --port ${port}`,
+    command: demo
+      ? `npx vite --host 127.0.0.1 --port ${port} --strictPort`
+      : `npm run build && npm run preview -- --host 127.0.0.1 --port ${port} --strictPort`,
     url: baseURL,
     reuseExistingServer: !process.env.CI,
+    timeout: 240_000,
     env: {
       DEV_PORT: String(port),
     },

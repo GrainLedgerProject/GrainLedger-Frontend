@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import React, { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { FacilityDto, LocationDto, EquipmentDto, LocationKind } from "@/api/ledger";
+import Decimal from "decimal.js";
 
 const emptySetup = { facilities: [], locations: [], equipment: [], policies: [] };
 
@@ -59,6 +60,8 @@ export function useFacilityConfig() {
   const [formFacilityId, setFormFacilityId] = useState("");
   const [formKind, setFormKind] = useState<LocationKind>("STORE");
   const [formMixedBulk, setFormMixedBulk] = useState(false);
+  const [formCapacityKg, setFormCapacityKg] = useState("");
+  const originalCapacityKg = useRef("");
 
   // Clearance Modal State
   const [clearanceTarget, setClearanceTarget] = useState<LocationDto | null>(
@@ -132,6 +135,7 @@ export function useFacilityConfig() {
     );
     setFormKind("STORE");
     setFormMixedBulk(false);
+    setFormCapacityKg("");
     createIdRef.current = null;
     setIsModalOpen(true);
   };
@@ -163,6 +167,8 @@ export function useFacilityConfig() {
         : "STORE";
     setFormKind(normalizedKind);
     setFormMixedBulk(location.mixedBulk);
+    originalCapacityKg.current = location.capacityKg == null ? "" : String(location.capacityKg);
+    setFormCapacityKg(originalCapacityKg.current);
     setIsModalOpen(true);
   };
 
@@ -185,12 +191,30 @@ export function useFacilityConfig() {
       return;
     }
 
+    let capacityKg: number | string | null = null;
+    const capacityInput = formCapacityKg.trim().replace(",", ".");
+    const includeCapacity = modalType === "LOCATION" &&
+      (!isEdit || capacityInput !== originalCapacityKg.current);
+    if (includeCapacity && capacityInput) {
+      const validDecimal = /^(?:\d+(?:\.\d{1,6})?|\.\d{1,6})$/.test(capacityInput);
+      const capacity = validDecimal ? new Decimal(capacityInput) : null;
+      if (!capacity || capacity.lte(0) || capacity.gte(1e12)) {
+        setModalError(text(
+          "Sức chứa phải lớn hơn 0, nhỏ hơn 1.000.000.000.000 kg và có tối đa 6 chữ số thập phân.",
+          "Capacity must be greater than 0, below 1,000,000,000,000 kg and have up to 6 decimal places.",
+        ));
+        return;
+      }
+      const numeric = capacity.toNumber();
+      capacityKg = capacity.eq(numeric) ? numeric : capacity.toFixed();
+    }
+
     try {
       setSubmitting(true);
       setModalError(null);
 
       const trimmedName = formName.trim();
-      const fingerprint = JSON.stringify([modalType, formFacilityId, trimmedName, formKind, formMixedBulk]);
+      const fingerprint = JSON.stringify([modalType, formFacilityId, trimmedName, formKind, formMixedBulk, capacityKg]);
       const createId = isEdit
         ? undefined
         : createIdRef.current?.fingerprint === fingerprint
@@ -223,6 +247,7 @@ export function useFacilityConfig() {
             kind: formKind,
             version: editingVersion,
             mixedBulk: formMixedBulk,
+            ...(includeCapacity ? { capacityKg } : {}),
           });
           toast.success(text(`Đã cập nhật vị trí "${formName}" thành công.`, `Updated location "${formName}".`));
         } else {
@@ -232,6 +257,7 @@ export function useFacilityConfig() {
             name: trimmedName,
             kind: formKind,
             mixedBulk: formMixedBulk,
+            ...(capacityKg === null ? {} : { capacityKg }),
           });
           toast.success(text(`Đã tạo vị trí lưu trữ "${formName}" thành công.`, `Created location "${formName}".`));
         }
@@ -488,6 +514,8 @@ export function useFacilityConfig() {
       setFormKind,
       formMixedBulk,
       setFormMixedBulk,
+      formCapacityKg,
+      setFormCapacityKg,
       handleSubmit,
     },
     clearance: {

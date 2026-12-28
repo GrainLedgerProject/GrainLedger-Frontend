@@ -67,14 +67,6 @@ export function FacilityOverview(props: FacilityConfigModel["overview"]) {
               className={loading ? "animate-spin text-accent-primary" : ""}
             />
           </button>
-          {!canConfigure && (
-            <span className="inline-flex items-center px-3 py-1.5 rounded-full border border-ink-tertiary/20 bg-surface-raised text-ink-secondary font-semibold text-xs">
-              {text(
-                "Chế độ chỉ đọc (platform.read)",
-                "Read-only mode (platform.read)",
-              )}
-            </span>
-          )}
           {canConfigure && (
             <button
               type="button"
