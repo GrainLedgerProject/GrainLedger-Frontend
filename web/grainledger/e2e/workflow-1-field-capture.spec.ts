@@ -46,7 +46,7 @@ test.describe("Report 6 · Workflow 1: Field Capture", () => {
 
     // 3. Link plot to crop season with rice variety
     await page.goto("/field/crop-seasons");
-    await page.getByRole("button", { name: /Đông Xuân 2026-2027/ }).click();
+    await expect(page.locator('select[name="seasonId"]')).toHaveValue(WF_IDS.season1);
     await expect(page.getByRole("heading", { name: "Thửa ruộng trong vụ" })).toBeVisible();
     await page.getByRole("button", { name: "Gắn thửa ruộng" }).click();
     const seasonDialog = page.getByRole("dialog", { name: "Gắn thửa ruộng" });

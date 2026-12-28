@@ -184,7 +184,7 @@ describe("ProcurementReceiptPage, FieldSampleRegistrationPage & OfflineSyncQueue
     }));
     fireEvent.submit(rejectedReceipt.querySelector("form")!);
     expect(await within(rejectedReceipt).findByText("Khối lượng vượt giới hạn.")).toBeTruthy();
-    expect(document.activeElement).toBe(weight);
+    await waitFor(() => expect(document.activeElement).toBe(weight));
     expect((weight as HTMLInputElement).value).toBe("1500");
 
     regSpy.mockRejectedValueOnce(new ApiTimeoutError());

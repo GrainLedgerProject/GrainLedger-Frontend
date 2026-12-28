@@ -1,11 +1,8 @@
-import { useId, useState } from "react";
+import { useId } from "react";
 import { ShieldCheck } from "@phosphor-icons/react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useInRouterContext } from "react-router-dom";
-import {
-  preharvestEndpoints,
-  type PreharvestReviewDto,
-} from "@/api/captureExtended";
+import { preharvestEndpoints } from "@/api/captureExtended";
 import type { PlotSeasonReference } from "@/api/procurement";
 import {
   RecordDialog,
@@ -25,39 +22,29 @@ import { fieldPaths } from "../paths";
 export function PlotSeasonPreharvestModal({
   link,
   seasonName,
-  canCheck,
+  result: latestResult,
+  pending,
+  error,
+  onRetry,
   onClose,
 }: {
   link: PlotSeasonReference;
   seasonName?: string;
-  canCheck: boolean;
+  result?: Awaited<ReturnType<typeof preharvestEndpoints.quickCheck>>;
+  pending: boolean;
+  error: Error | null;
+  onRetry?: () => void;
   onClose: () => void;
 }) {
   const text = useWorkflowText();
   const inRouter = useInRouterContext();
   const titleId = useId();
-  const cache = useQueryClient();
-  const [latestResult, setLatestResult] = useState<
-    PreharvestReviewDto | { status: string; findings: string[] } | null
-  >(null);
 
   const reviews = useQuery({
     queryKey: ["preharvest-reviews-modal", link.id],
     queryFn: () => preharvestEndpoints.getReviews(link.id),
   });
 
-  const checkMutation = useMutation({
-    mutationFn: () => preharvestEndpoints.quickCheck({ plotSeasonId: link.id }),
-    onSuccess: async (res) => {
-      setLatestResult(res);
-      await Promise.all([
-        cache.invalidateQueries({
-          queryKey: ["preharvest-reviews-modal", link.id],
-        }),
-        cache.invalidateQueries({ queryKey: ["preharvest-reviews"] }),
-      ]);
-    },
-  });
 
   const marketLabel =
     link.targetMarketName ||
@@ -118,30 +105,19 @@ export function PlotSeasonPreharvestModal({
               "Uses saved target market, crop calendar, recorded spray declarations and use rules automatically. No re-entry required; this does not replace lab/MRL testing.",
             )}
           </p>
-          {canCheck && (
+          {error && onRetry && (
             <button
               type="button"
-              disabled={checkMutation.isPending}
-              onClick={() => checkMutation.mutate()}
+              onClick={onRetry}
               className="record-button record-primary shrink-0 rounded-full"
             >
               <ShieldCheck size={16} weight="bold" aria-hidden="true" />
-              <span>
-                {checkMutation.isPending
-                  ? text("Đang kiểm tra…", "Checking…")
-                  : text(
-                      "Kiểm tra điều kiện thu mua",
-                      "Check purchase eligibility",
-                    )}
-              </span>
+              <span>{text("Thử lại", "Retry")}</span>
             </button>
           )}
         </div>
 
-        <Feedback
-          error={checkMutation.error}
-          pending={checkMutation.isPending}
-        />
+        <Feedback error={error} pending={pending} />
 
         {latestResult && (
           <section

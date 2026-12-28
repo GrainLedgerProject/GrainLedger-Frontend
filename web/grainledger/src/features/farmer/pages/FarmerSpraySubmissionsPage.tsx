@@ -398,6 +398,12 @@ export function FarmerSpraySubmissionsPage() {
         (a) => a.id === detail.data!.submission.assignmentId,
       )
     : undefined;
+  const selectedPlotSeason = [
+    detail.data?.submission.plotCode ?? selectedAssignment?.code,
+    detail.data?.submission.seasonName ?? selectedAssignment?.name,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div className="space-y-6 pb-8">
@@ -669,10 +675,15 @@ export function FarmerSpraySubmissionsPage() {
                     >
                       <td className="px-4 py-3">
                         <span className="font-mono font-bold text-ink-primary">
-                          {assignment?.code || sub.assignmentId.slice(0, 8)}
+                          {sub.plotCode ||
+                            assignment?.code ||
+                            sub.assignmentId.slice(0, 8)}
                         </span>
                         <span className="block text-[11px] text-ink-secondary">
-                          {[assignment?.name, assignment?.companyName]
+                          {[
+                            sub.seasonName ?? assignment?.name,
+                            sub.companyName ?? assignment?.companyName,
+                          ]
                             .filter(Boolean)
                             .join(" · ") ||
                             text("Phân công cũ", "Assignment unavailable")}
@@ -766,9 +777,7 @@ export function FarmerSpraySubmissionsPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-semibold text-ink-primary">
                 {text("Chi tiết khai báo", "Declaration detail")}
-                {selectedAssignment
-                  ? ` · ${selectedAssignment.code ?? ""} ${selectedAssignment.name ?? ""}`
-                  : ""}
+                {selectedPlotSeason && ` · ${selectedPlotSeason}`}
               </h3>
               <StatusBadge
                 status={statusMeta(detail.data.submission.status, text).badge}

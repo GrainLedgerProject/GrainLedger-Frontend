@@ -91,7 +91,7 @@ it("links a plot with schema v1, replays the exact request after a lost response
     return page([season]);
   });
   openAs("CUSTOMER_PROCUREMENT_OFFICER", ["farms.write"]);
-  fireEvent.click(await screen.findByRole("button", { name: season.name }));
+  expect(await screen.findByLabelText(/Crop season/)).toBeTruthy();
   fireEvent.click(await screen.findByRole("button", { name: "Link plot" }));
   const dialog = within(screen.getByRole("dialog", { name: "Link plot" }));
   await dialog.findByRole("option", { name: plot.code });
@@ -119,8 +119,8 @@ it("keeps the season and plot actions read-only for the customer manager", async
     return page([season]);
   });
   openAs("CUSTOMER_MANAGER", ["farms.read"]);
-  fireEvent.click(await screen.findByRole("button", { name: season.name }));
   expect(await screen.findByText("ST25")).toBeTruthy();
+  expect((screen.getByLabelText(/Crop season/) as HTMLSelectElement).value).toBe(season.id);
   expect(screen.queryByText("Loading crop season details…")).toBeNull();
   for (const name of ["Add season", "Edit season", "Link plot", `Edit plot ${plot.code}`, `Unlink plot ${plot.code}`]) {
     expect(screen.queryByRole("button", { name })).toBeNull();
@@ -169,7 +169,6 @@ it("opens spray history in a modal for a plot link and loads declaration details
   });
 
   openAs("CUSTOMER_MANAGER", ["farms.read"]);
-  fireEvent.click(await screen.findByRole("button", { name: season.name }));
   fireEvent.click(await screen.findByRole("button", { name: /Spray history/ }));
 
   const dialog = within(await screen.findByRole("dialog", { name: "Spray history" }));
@@ -211,7 +210,6 @@ it("filters catalog rice varieties in the link-plot selector by name or code and
   });
 
   openAs("CUSTOMER_PROCUREMENT_OFFICER", ["farms.write"]);
-  fireEvent.click(await screen.findByRole("button", { name: season.name }));
   fireEvent.click(await screen.findByRole("button", { name: "Link plot" }));
   const dialog = within(screen.getByRole("dialog", { name: "Link plot" }));
   await dialog.findByRole("option", { name: plot.code });
@@ -297,15 +295,129 @@ it("runs one-click preharvest purchase eligibility check from a plot-season row"
   });
 
   openAs("CUSTOMER_PROCUREMENT_OFFICER", ["farms.write"]);
-  fireEvent.click(await screen.findByRole("button", { name: season.name }));
   expect(await screen.findByText("European Union")).toBeTruthy();
   fireEvent.click(await screen.findByRole("button", { name: /Check purchase eligibility/ }));
 
   const dialog = within(await screen.findByRole("dialog", { name: "Check purchase eligibility" }));
-  fireEvent.click(dialog.getByRole("button", { name: "Check purchase eligibility" }));
 
   expect(await dialog.findByText("All spray intervals satisfy market rules.")).toBeTruthy();
   expect(dialog.getByText("PHI passed for Tricyclazole (16 days >= 14 days).")).toBeTruthy();
-  const quickCheck = requests("POST").find(([input]) => url(input).pathname === "/api/preharvest/quick-check");
-  expect(JSON.parse(String(quickCheck?.[1]?.body))).toEqual({ plotSeasonId: "link-check" });
+  const checks = requests("POST").filter(([input]) => url(input).pathname === "/api/preharvest/quick-check");
+  expect(checks).toHaveLength(1);
+  expect(JSON.parse(String(checks[0]?.[1]?.body))).toEqual({ plotSeasonId: "link-check" });
+});
+
+it("displays season phase badges, filters seasons by phase, and shows duration in detail", async () => {
+  const ongoingSeason = {
+    ...season,
+    id: "season-ongoing",
+    name: "Ongoing Season 2026",
+    startsOn: "2026-11-01",
+    endsOn: "2027-02-28",
+  };
+  const upcomingSeason = {
+    ...season,
+    id: "season-upcoming",
+    name: "Upcoming Season 2027",
+    startsOn: "2027-04-01",
+    endsOn: "2027-07-31",
+  };
+  const endedSeason = {
+    ...season,
+    id: "season-ended",
+    name: "Ended Season 2025",
+    startsOn: "2025-01-01",
+    endsOn: "2025-04-30",
+  };
+  const allSeasons = [ongoingSeason, upcomingSeason, endedSeason];
+
+  calls.mockImplementation(async (input) => {
+    const endpoint = url(input);
+    const matched = allSeasons.find((item) => endpoint.pathname === `/api/crop-seasons/${item.id}`);
+    if (matched) return Response.json(matched);
+    if (endpoint.pathname === "/api/plot-seasons") return page([]);
+    return page(allSeasons);
+  });
+
+  openAs("CUSTOMER_MANAGER", ["farms.read"]);
+  const seasonSelect = (await screen.findByLabelText(/Crop season/)) as HTMLSelectElement;
+  expect(within(seasonSelect).getByRole("option", { name: new RegExp(ongoingSeason.name) })).toBeTruthy();
+  expect(within(seasonSelect).getByRole("option", { name: new RegExp(upcomingSeason.name) })).toBeTruthy();
+  expect(within(seasonSelect).getByRole("option", { name: new RegExp(endedSeason.name) })).toBeTruthy();
+  expect(seasonSelect.value).toBe(ongoingSeason.id);
+
+  const phaseGroup = screen.getByRole("group", { name: "Filter by season phase" });
+  fireEvent.click(within(phaseGroup).getByRole("button", { name: /Ongoing/ }));
+  expect(within(seasonSelect).getByRole("option", { name: new RegExp(ongoingSeason.name) })).toBeTruthy();
+  expect(within(seasonSelect).queryByRole("option", { name: new RegExp(upcomingSeason.name) })).toBeNull();
+  expect(within(seasonSelect).queryByRole("option", { name: new RegExp(endedSeason.name) })).toBeNull();
+
+  fireEvent.click(within(phaseGroup).getByRole("button", { name: /Upcoming/ }));
+  expect(within(seasonSelect).getByRole("option", { name: new RegExp(upcomingSeason.name) })).toBeTruthy();
+  expect(within(seasonSelect).queryByRole("option", { name: new RegExp(ongoingSeason.name) })).toBeNull();
+
+  fireEvent.click(within(phaseGroup).getByRole("button", { name: /Ended/ }));
+  expect(within(seasonSelect).getByRole("option", { name: new RegExp(endedSeason.name) })).toBeTruthy();
+  fireEvent.change(seasonSelect, { target: { value: endedSeason.id } });
+  expect(await screen.findByRole("heading", { name: endedSeason.name })).toBeTruthy();
+  expect(await screen.findByText("Duration")).toBeTruthy();
+  expect(screen.getAllByText("120 days").length).toBeGreaterThanOrEqual(1);
+});
+
+it("renders plot commitment notes and target market flags and filters linked plots inline", async () => {
+  calls.mockImplementation(async (input) => {
+    const endpoint = url(input);
+    if (endpoint.pathname === `/api/crop-seasons/${season.id}`) return Response.json(season);
+    if (endpoint.pathname === "/api/plot-seasons") {
+      return page([
+        {
+          id: "link-eu",
+          plotId: "plot-1",
+          seasonId: season.id,
+          plotCode: "PLT-EU-01",
+          seasonName: season.name,
+          riceVariety: "ST25",
+          targetMarketId: "mkt-eu",
+          targetMarketCode: "EU",
+          targetMarketName: "European Union",
+          commitmentNote: "No spraying 14 days before harvest",
+          canEdit: true,
+          canDelete: false,
+        },
+        {
+          id: "link-jp",
+          plotId: "plot-2",
+          seasonId: season.id,
+          plotCode: "PLT-JP-02",
+          seasonName: season.name,
+          riceVariety: "Đài Thơm 8",
+          targetMarketId: "mkt-jp",
+          targetMarketCode: "JP",
+          targetMarketName: "Japan",
+          canEdit: true,
+          canDelete: false,
+        },
+      ]);
+    }
+    return page([season]);
+  });
+
+  const { container } = openAs("CUSTOMER_MANAGER", ["farms.read"]);
+
+  expect(await screen.findByText("No spraying 14 days before harvest")).toBeTruthy();
+  expect(screen.getByText("PLT-EU-01")).toBeTruthy();
+  expect(screen.getByText("PLT-JP-02")).toBeTruthy();
+  expect(container.querySelector('svg[data-market-flag="EU"]')).not.toBeNull();
+  expect(container.querySelector('svg[data-market-flag="JP"]')).not.toBeNull();
+
+  const filterInput = screen.getByLabelText("Filter linked plots in this season");
+  fireEvent.change(filterInput, { target: { value: "dai thom" } });
+  expect(screen.queryByText("PLT-EU-01")).toBeNull();
+  expect(screen.getByText("PLT-JP-02")).toBeTruthy();
+
+  fireEvent.change(filterInput, { target: { value: "non-existent" } });
+  expect(screen.getByText("No linked plots match your filter.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
+  expect(screen.getByText("PLT-EU-01")).toBeTruthy();
+  expect(screen.getByText("PLT-JP-02")).toBeTruthy();
 });

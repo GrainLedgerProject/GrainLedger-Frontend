@@ -209,6 +209,7 @@ describe("Role dashboards", () => {
       name: /Tất cả phiếu thu mua \(PRC\)/,
     });
     expect(within(receiptsSection).getByText("PR-2026-F01")).toBeTruthy();
+    expect(within(receiptsSection).getByText(/Đông Xuân 2026/)).toBeTruthy();
     expect(within(receiptsSection).getByText(/Giá \/ kg/)).toBeTruthy();
     expect(within(receiptsSection).getByText(/Trạng thái tiếp nhận/)).toBeTruthy();
     const calledPaths = vi

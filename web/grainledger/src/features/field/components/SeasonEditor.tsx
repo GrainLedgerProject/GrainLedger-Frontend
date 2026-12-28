@@ -22,6 +22,7 @@ import { RecordDialog } from "@/shared/ui/RecordWorkspace";
 import { Feedback } from "@/shared/ui/Workflow";
 import { MarketSelect } from "@/shared/ui/MarketSelect";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+import { computeSeasonTimeline } from "../model/cropSeasonPresentation";
 
 export type SeasonAction =
   | { type: "createSeason"; companyId: string }
@@ -357,12 +358,20 @@ export function SeasonEditor({
                     )}
                   </div>
                 )}
-                <PlotPicker
-                  userId={userId}
-                  initial={link && { id: link.plotId, code: link.plotCode }}
-                  disabled={assignOnly}
-                />
-                <div>
+                <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3.5">
+                  <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-ink-tertiary">
+                    {text("1. Chọn thửa ruộng", "1. Select plot")}
+                  </p>
+                  <PlotPicker
+                    userId={userId}
+                    initial={link && { id: link.plotId, code: link.plotCode }}
+                    disabled={assignOnly}
+                  />
+                </div>
+                <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3.5">
+                  <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-ink-tertiary">
+                    {text("2. Giống lúa canh tác", "2. Rice variety")}
+                  </p>
                   {varietyOptions.length > 0 ? (
                     <div className="record-filter space-y-2">
                       <label htmlFor={`${id}-variety-search`}>
@@ -467,7 +476,10 @@ export function SeasonEditor({
                     </div>
                   )}
                 </div>
-                <div className="space-y-3 rounded-xl border border-ink-tertiary/15 p-3">
+                <div className="space-y-3 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3.5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-ink-tertiary">
+                    {text("3. Thị trường & cam kết", "3. Market & commitment")}
+                  </p>
                   <div>
                     <label htmlFor={`${id}-target-market`}>
                       {text(
@@ -513,6 +525,10 @@ export function SeasonEditor({
                       disabled={assignOnly}
                       value={commitmentNote}
                       onChange={(event) => setCommitmentNote(event.target.value)}
+                      placeholder={text(
+                        "VD: Cam kết không phun thuốc trước thu hoạch 14 ngày…",
+                        "e.g., No spraying within 14 days before harvest…",
+                      )}
                       className="mt-1.5"
                     />
                   </div>
@@ -569,6 +585,31 @@ export function SeasonEditor({
                     />
                   </div>
                 </div>
+                {startsOn && endsOn && (
+                  endsOn >= startsOn ? (
+                    (() => {
+                      const preview = computeSeasonTimeline(startsOn, endsOn);
+                      return preview.totalDays !== null ? (
+                        <p className="inline-flex items-center gap-1.5 rounded-lg border border-accent-primary/20 bg-accent-primary/[0.06] px-3 py-1.5 text-xs font-medium text-accent-primary">
+                          <CalendarDots aria-hidden="true" size={14} />
+                          <span>
+                            {text(
+                              `Thời lượng vụ mùa: ${preview.totalDays} ngày`,
+                              `Season duration: ${preview.totalDays} days`,
+                            )}
+                          </span>
+                        </p>
+                      ) : null;
+                    })()
+                  ) : (
+                    <p role="alert" className="text-xs font-medium text-accent-danger">
+                      {text(
+                        "Ngày kết thúc phải sau hoặc bằng ngày bắt đầu.",
+                        "End date must be on or after the start date.",
+                      )}
+                    </p>
+                  )
+                )}
               </>
             )}
           </fieldset>

@@ -351,6 +351,7 @@ export const dashboardFixtures: Record<Source, unknown> = {
             lineNo: 1,
             plotSeasonId: "ps-f1",
             plotCode: "PLT-DT-01",
+            seasonName: "Đông Xuân 2026",
             riceVariety: "ST25",
             netMassKg: "5000.000000",
             moisturePercent: "18.5",

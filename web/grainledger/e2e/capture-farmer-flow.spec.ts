@@ -97,6 +97,7 @@ interface SharedState {
   procurements: Array<Record<string, unknown>>;
   lastProcurementPayload: Record<string, unknown> | null;
   lastSprayPayload: Record<string, unknown> | null;
+  quickCheckCount: number;
 }
 
 async function installApi(context: BrowserContext, state: SharedState) {
@@ -211,6 +212,7 @@ async function installApi(context: BrowserContext, state: SharedState) {
                 lineNo: 1,
                 plotSeasonId: IDS.plotSeason1,
                 plotCode: "PLT-0007-01",
+                seasonName: "Đông Xuân 2026-2027",
                 riceVariety: "OM5451",
                 netMassKg: String(p.totalNetMassKg || "5000"),
                 moisturePercent: "22",
@@ -371,6 +373,7 @@ async function installApi(context: BrowserContext, state: SharedState) {
         return json({ items: state.reviews });
       }
       if (path === "/api/preharvest/quick-check" && method === "POST") {
+        state.quickCheckCount++;
         const review = {
           id: IDS.review1,
           plotSeasonId: IDS.plotSeason1,
@@ -593,6 +596,7 @@ test("Capture & Farmer portal end-to-end flow: multi-ingredient spray -> one-cli
     procurements: [],
     lastProcurementPayload: null,
     lastSprayPayload: null,
+    quickCheckCount: 0,
   };
 
   // 1. Farmer records direct multi-ingredient spray declaration
@@ -650,20 +654,18 @@ test("Capture & Farmer portal end-to-end flow: multi-ingredient spray -> one-cli
   await seedUser(poPage, PO_USER);
 
   await poPage.goto("/field/crop-seasons");
-  await poPage.getByRole("button", { name: /Đông Xuân 2026-2027/ }).click();
-  await poPage.getByRole("button", { name: "Kiểm tra điều kiện thu mua" }).click();
+  const season = poPage.getByRole("region", { name: "Đông Xuân 2026-2027" });
+  await season.getByRole("button", { name: "Kiểm tra điều kiện thu mua" }).click();
   const checkDialog = poPage.getByRole("dialog", {
     name: "Kiểm tra điều kiện thu mua",
   });
-  await checkDialog
-    .getByRole("button", { name: "Kiểm tra điều kiện thu mua" })
-    .click();
   await expect(
     checkDialog.getByText("Đủ điều kiện thu mua / lấy mẫu").first(),
   ).toBeVisible();
   await expect(
     checkDialog.getByText(/PHI đạt/).first(),
   ).toBeVisible();
+  expect(state.quickCheckCount).toBe(1);
   await checkDialog.getByRole("button", { name: "Đóng", exact: true }).last().click();
 
   // Create PRC with auto-linked review & farmer harvest hint
@@ -729,6 +731,7 @@ test("Capture & Farmer portal end-to-end flow: multi-ingredient spray -> one-cli
   });
   await expect(receiptsRegion.getByText("PRC-20261221-0099")).toBeVisible();
   await expect(receiptsRegion.getByText(/8\.500 VND/)).toBeVisible();
+  await expect(receiptsRegion.getByText(/Đông Xuân 2026-2027/)).toBeVisible();
   await expect(receiptsRegion.getByText("Đã nhận đúng khối lượng")).toBeVisible();
   await farmerHomeCtx.close();
 });

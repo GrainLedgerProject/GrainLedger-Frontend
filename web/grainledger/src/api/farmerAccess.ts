@@ -140,6 +140,7 @@ export interface FarmerOverviewDto {
       lineNo: number;
       plotSeasonId: string;
       plotCode: string;
+      seasonName?: string | null;
       riceVariety: string;
       netMassKg: string;
       moisturePercent: string;
@@ -165,6 +166,9 @@ export interface FarmerSpraySubmissionDto {
   companyId: string;
   assignmentId: string;
   farmerUserId: string;
+  plotCode?: string | null;
+  seasonName?: string | null;
+  companyName?: string | null;
   status: string;
   payload: string;
   revisionNo: number;

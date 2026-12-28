@@ -85,7 +85,22 @@ describe("New Farmer Portal & Field Capture Screens", () => {
     expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
   });
 
-  it("renders FarmerSpraySubmissionsPage", async () => {
+  it("shows plot and season in Farmer spray history after the assignment expires", async () => {
+    const submission = {
+      id: "expired-submission",
+      companyId: "company-1",
+      assignmentId: "expired-assignment",
+      farmerUserId: "farmer-1",
+      plotCode: "THUA-HET-HAN",
+      seasonName: "Hè Thu 2025",
+      companyName: "Công ty thu mua",
+      status: "RECORDED",
+      payload: JSON.stringify({ appliedOn: "2025-06-10", items: [], noSpraysConfirmed: true }),
+      revisionNo: 1,
+      version: 1,
+      createdAt: "2025-06-10T08:00:00Z",
+      updatedAt: "2025-06-10T08:00:00Z",
+    };
     vi.spyOn(farmerPortalEndpoints, "getAssignments").mockResolvedValue({
       items: [],
     });
@@ -93,16 +108,25 @@ describe("New Farmer Portal & Field Capture Screens", () => {
       items: [],
     });
     vi.spyOn(farmerPortalEndpoints, "getSubmissions").mockResolvedValue({
-      items: [],
+      items: [submission],
       page: 1,
       pageSize: 20,
       hasMore: false,
+    });
+    vi.spyOn(farmerPortalEndpoints, "getSubmission").mockResolvedValue({
+      submission,
+      reviews: [],
+      revisions: [],
     });
     vi.spyOn(farmerPortalEndpoints, "getCorrectionRequests").mockResolvedValue({
       items: [],
     });
     wrap(<FarmerSpraySubmissionsPage />);
-    expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
+    const row = await screen.findByRole("row", { name: /THUA-HET-HAN.*Hè Thu 2025/ });
+    fireEvent.click(within(row).getByRole("button", { name: "Chi tiết" }));
+    expect(await screen.findByRole("heading", {
+      name: "Chi tiết khai báo · THUA-HET-HAN · Hè Thu 2025",
+    })).toBeTruthy();
   });
 
   it("renders FarmerCropCalendarPage", async () => {
@@ -345,16 +369,28 @@ describe("New Farmer Portal & Field Capture Screens", () => {
 
     const { container } = wrap(<FarmerSprayReviewsPage />);
 
-    expect(await screen.findByText(/Beam 75WP \(0.5 KG\)/)).toBeTruthy();
+    const submissionSelect = (await screen.findByLabelText(
+      /Chọn tờ khai/,
+    )) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(submissionSelect.value).toBe("rev-11112222");
+    });
+    expect(
+      within(submissionSelect).getByRole("option", {
+        name: /Beam 75WP \(0.5 KG\)/,
+      }),
+    ).toBeTruthy();
+    expect(
+      within(submissionSelect).getByRole("option", {
+        name: /Xác nhận không phun thuốc/,
+      }),
+    ).toBeTruthy();
     expect((await screen.findAllByText(/Nguyễn Văn A/)).length).toBeGreaterThan(0);
     await waitFor(() => {
       expect(container.querySelector("svg[data-market-flag='EU']")).not.toBeNull();
     });
 
-    // Open the first submission
-    fireEvent.click(
-      screen.getByRole("button", { name: /Beam 75WP \(0.5 KG\)/ }),
-    );
+    // First pending submission is auto-selected and its full details render immediately
     expect(await screen.findByText("Tricyclazole (TCZ)")).toBeTruthy();
     expect(screen.getByText("75 %")).toBeTruthy();
     expect(screen.getByText("1.5 ha")).toBeTruthy();
@@ -386,15 +422,26 @@ describe("New Farmer Portal & Field Capture Screens", () => {
       );
     });
 
-    // Switch to the no-spray submission
-    fireEvent.click(
-      screen.getByRole("button", { name: /Xác nhận không phun thuốc/ }),
-    );
+    // Switch to the no-spray submission via the single selector
+    fireEvent.change(submissionSelect, { target: { value: "rev-33334444" } });
     expect(
       await screen.findByText(
         "Nông hộ xác nhận KHÔNG phun thuốc BVTV trong vụ mùa này.",
       ),
     ).toBeTruthy();
+
+    // Status filter tabs narrow the selector options
+    fireEvent.click(screen.getByRole("tab", { name: /Đã duyệt/ }));
+    expect(
+      within(submissionSelect).getByRole("option", {
+        name: /Xác nhận không phun thuốc/,
+      }),
+    ).toBeTruthy();
+    expect(
+      within(submissionSelect).queryByRole("option", {
+        name: /Beam 75WP \(0.5 KG\)/,
+      }),
+    ).toBeNull();
   });
 
   it("renders PesticideProductsPage", async () => {
@@ -546,7 +593,7 @@ describe("New Farmer Portal & Field Capture Screens", () => {
       { target: { value: "Rầy nâu" } },
     );
     fireEvent.click(
-      within(createDialog).getByRole("button", { name: "Tạo sản phẩm" }),
+      within(createDialog).getByRole("button", { name: "Thêm sản phẩm" }),
     );
     await waitFor(() => expect(createSpy).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

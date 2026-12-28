@@ -224,7 +224,9 @@ export function FarmerReceiptsSection({ locale }: { locale: Locale }) {
                         {line.plotCode}
                       </span>
                       <span className="block text-[11px] text-ink-secondary">
-                        {line.riceVariety} · {line.moisturePercent}%
+                        {[line.seasonName, line.riceVariety, `${line.moisturePercent}%`]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </span>
                     </td>
                     <td className="px-4 py-3 text-end font-mono font-semibold text-ink-primary whitespace-nowrap">
