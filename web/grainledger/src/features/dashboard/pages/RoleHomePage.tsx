@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from "@phosphor-icons/react";
 import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useUiStore } from "@/app/store/uiStore";
 import { useDashboard } from "../model/useDashboard";
@@ -38,10 +39,12 @@ import {
   SectionHeading,
   ShortcutList,
 } from "../components/DashboardWidgets";
+import { FarmerReceiptsSection } from "../components/FarmerReceiptsSection";
 import { dashboardPanel as panel } from "../model/dashboardStyles";
 
 export function RoleHomePage() {
   const { i18n } = useTranslation();
+  const queryClient = useQueryClient();
   const locale: Locale = i18n.language.startsWith("en") ? "en" : "vi";
   const dashboard = useDashboard();
   const {
@@ -316,7 +319,12 @@ export function RoleHomePage() {
           </span>
           <button
             type="button"
-            onClick={() => void dashboard.refresh()}
+            onClick={() => {
+              void dashboard.refresh();
+              void queryClient.invalidateQueries({
+                queryKey: ["dashboard", "farmer-receipts"],
+              });
+            }}
             disabled={fetching}
             className="inline-flex min-h-11 items-center gap-2 rounded-full border border-ink-tertiary/20 bg-surface-base px-4 py-2 text-xs font-semibold text-ink-secondary transition-colors hover:bg-surface-raised disabled:opacity-50"
           >
@@ -571,6 +579,10 @@ export function RoleHomePage() {
           </div>
         </aside>
       </div>
+      {role === "FARMER" &&
+        user?.permissions.includes("farmer.self.read") && (
+          <FarmerReceiptsSection locale={locale} />
+        )}
       <footer className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs leading-5 text-ink-tertiary">
         <span className="inline-flex items-center gap-1.5">
           <ShieldCheck size={14} aria-hidden="true" />

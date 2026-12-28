@@ -36,6 +36,8 @@ import { useTranslation } from "react-i18next";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { authPaths } from "../paths";
 import { sanitizeInternalReturnUrl } from "../utils/returnUrl";
+import { farmerPaths } from "@/features/farmer/paths";
+import { getPendingFarmerInvite } from "@/features/farmer/model/pendingFarmerInvite";
 import { GoogleAuthButton } from "../components/GoogleAuthButton";
 
 export const SignInPage: React.FC = () => {
@@ -76,8 +78,11 @@ export const SignInPage: React.FC = () => {
   // Auto-redirect to dashboard if already authenticated
   useEffect(() => {
     if (isAuthenticated && !restoringSession) {
+      const invite = getPendingFarmerInvite();
+      const invitedUser = invite && (!invite.email || invite.email.toLowerCase() === user?.email.toLowerCase());
       navigate(
         returnUrl ||
+          (invitedUser ? farmerPaths.acceptInvite : "") ||
           (!isPendingUserAccess(user) && user?.organizationId
             ? ROLE_DEFINITIONS[user.role].defaultPath
             : "/home"),

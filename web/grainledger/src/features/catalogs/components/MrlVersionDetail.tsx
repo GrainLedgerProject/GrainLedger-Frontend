@@ -9,6 +9,7 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
+import { MarketFlag } from "@/shared/ui/MarketFlag";
 import {
   field,
   iconButton,
@@ -113,15 +114,22 @@ export function MrlVersionDetail(props: MrlWorkspaceModel["detailDialog"]) {
           <span>{detail.error.message}</span>
         </div>
       ) : (
-        selected && (
+        selected && (() => {
+          const selectedMarket = data?.markets.find(
+            (item) => item.id === selected.marketId,
+          );
+          return (
           <>
             <div className="flex flex-wrap items-center gap-2">
               {<MrlStatusBadge version={selected} />}
               <span className="inline-flex items-center gap-1.5 rounded-full border border-ink-tertiary/20 px-3 py-1 text-xs text-ink-secondary">
-                <Globe size={14} aria-hidden="true" className="shrink-0" />
+                <MarketFlag
+                  code={selectedMarket?.code}
+                  name={selectedMarket?.name}
+                  size="xs"
+                />
                 {t("apiAudit.mrl.market")}:{" "}
-                {data?.markets.find((item) => item.id === selected.marketId)
-                  ?.code || selected.marketId}
+                {selectedMarket?.code || selected.marketId}
               </span>
               <span className="rounded-full bg-accent-primary/10 px-3 py-1 font-mono text-xs text-accent-primary">
                 MRL
@@ -133,9 +141,13 @@ export function MrlVersionDetail(props: MrlWorkspaceModel["detailDialog"]) {
                   <Globe size={14} aria-hidden="true" className="shrink-0" />
                   {t("apiAudit.mrl.market")}
                 </dt>
-                <dd className="mt-1 break-words font-semibold text-ink-primary">
-                  {data?.markets.find((item) => item.id === selected.marketId)
-                    ?.name || selected.marketId}
+                <dd className="mt-1 inline-flex items-center gap-2 break-words font-semibold text-ink-primary">
+                  <MarketFlag
+                    code={selectedMarket?.code}
+                    name={selectedMarket?.name}
+                    size="sm"
+                  />
+                  <span>{selectedMarket?.name || selected.marketId}</span>
                 </dd>
               </div>
               <div>
@@ -336,7 +348,8 @@ export function MrlVersionDetail(props: MrlWorkspaceModel["detailDialog"]) {
               </p>
             )}
           </>
-        )
+          );
+        })()
       )}
     </MrlDialog>
   );

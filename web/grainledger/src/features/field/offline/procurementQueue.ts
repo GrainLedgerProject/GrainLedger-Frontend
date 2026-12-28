@@ -2,6 +2,9 @@ import { procurementEndpoints, type RegisterProcurementRequest } from "@/api/pro
 import { useAuthStore } from "@/app/store/authStore";
 import { STORES, withStore } from "@/pwa/db";
 import { currentOfflineOwnerKey } from "@/app/store/sessionOwner";
+import { preharvestEndpoints } from "@/api/captureExtended";
+import { ApiError } from "@/api/client";
+import { isProcurementHarvestRejection, loadReportedHarvestDates, procurementHarvestIssue } from "../model/procurementHarvest";
 
 const STORE_NAME = STORES.PROCUREMENT_QUEUE;
 const QUEUE_CHANGED = "grainledger:procurement-queue-changed";
@@ -23,6 +26,7 @@ export interface QueuedProcurement {
   capturedAt: string;
   attempts: number;
   lastError?: string;
+  screeningState?: "unchecked" | "needs-completion";
 }
 
 function notifyQueueChanged(reason: QueueChangeReason) {
@@ -62,7 +66,7 @@ export async function getUnassignedProcurementCount(): Promise<number> {
   } catch { return 0; }
 }
 
-export async function queueProcurement(request: RegisterProcurementRequest): Promise<QueuedProcurement> {
+export async function queueProcurement(request: RegisterProcurementRequest, needsScreeningCheck = false): Promise<QueuedProcurement> {
   const ownerKey = currentOfflineOwnerKey();
   if (!ownerKey || !useAuthStore.getState().isAuthenticated) {
     throw new Error("Cần đăng nhập trước khi lưu phiếu ngoại tuyến.");
@@ -73,10 +77,69 @@ export async function queueProcurement(request: RegisterProcurementRequest): Pro
     request,
     capturedAt: request.capturedAt,
     attempts: 0,
+    ...(needsScreeningCheck && { screeningState: "unchecked" }),
   };
   await withStore(STORE_NAME, "readwrite", (store) => store.put(record));
   notifyQueueChanged("queued");
   return record;
+}
+
+async function updateRecord(record: QueuedProcurement, replacement: QueuedProcurement | null) {
+  let updated = false;
+  await withStore(STORE_NAME, "readwrite", (store) => {
+    const read = store.get(record.id);
+    read.addEventListener("success", () => {
+      const current: QueuedProcurement | undefined = read.result;
+      if (!current || current.ownerKey !== record.ownerKey ||
+          current.request.clientOperationId !== record.request.clientOperationId) return;
+      if (replacement && (current.screeningState !== record.screeningState || current.attempts !== record.attempts)) return;
+      if (replacement) store.put(replacement);
+      else store.delete(record.id);
+      updated = true;
+    });
+    return read;
+  });
+  return updated;
+}
+
+export async function completeQueuedProcurementScreening(
+  record: QueuedProcurement,
+  corrections: ReadonlyArray<{ itemId: string; harvestedOn: string; preharvestReviewId: string }>,
+): Promise<void> {
+  const { payload } = record.request;
+  if (record.ownerKey !== currentOfflineOwnerKey() || !useAuthStore.getState().isAuthenticated ||
+      record.screeningState !== "needs-completion" || !payload?.items?.length) {
+    throw new Error("Phiếu này không còn chờ bổ sung thông tin.");
+  }
+  const byItem = new Map(corrections.map((entry) => [entry.itemId, entry]));
+  if (byItem.size !== payload.items.length || payload.items.some((line) => !byItem.has(line.itemId))) {
+    throw new Error("Cần giữ nguyên tất cả các dòng cân của phiếu.");
+  }
+  const items = payload.items.map((line) => {
+    const correction = byItem.get(line.itemId)!;
+    return {
+      ...line,
+      harvestedOn: correction.harvestedOn || null,
+      preharvestReviewId: correction.preharvestReviewId || null,
+    };
+  });
+  const replacement: QueuedProcurement = {
+    ...record,
+    request: {
+      ...record.request,
+      // A corrected, unsubmitted or definitively rejected receipt is a new command.
+      clientOperationId: crypto.randomUUID(),
+      capturedAt: new Date().toISOString(),
+      payload: { ...payload, items },
+    },
+    attempts: 0,
+    lastError: undefined,
+    screeningState: "unchecked",
+  };
+  if (!await updateRecord(record, replacement)) {
+    throw new Error("Phiếu đã thay đổi. Hãy mở lại để bổ sung.");
+  }
+  notifyQueueChanged("queued");
 }
 
 export async function removeQueuedProcurement(id: string): Promise<void> {
@@ -107,20 +170,52 @@ async function runSync(shouldContinue: () => boolean): Promise<{ synced: number;
   const records = await getQueuedProcurements();
   let synced = 0;
   let failed = 0;
+  let policy: ReturnType<typeof preharvestEndpoints.getPolicy> | undefined;
 
-  for (const record of records) {
-    if (!shouldContinue() || currentOfflineOwnerKey() !== ownerKey || !useAuthStore.getState().isAuthenticated ||
-      (typeof navigator !== "undefined" && !navigator.onLine)) break;
+  const canContinue = () => shouldContinue() && currentOfflineOwnerKey() === ownerKey &&
+    useAuthStore.getState().isAuthenticated &&
+    (typeof navigator === "undefined" || navigator.onLine);
+
+  for (let record of records) {
+    if (!canContinue()) break;
+    if (record.screeningState === "needs-completion") continue;
+    let sent = false;
     try {
+      const payload = record.request.payload;
+      if (record.screeningState === "unchecked" && payload?.items?.length) {
+        const [rules, dates] = await Promise.all([
+          policy ??= preharvestEndpoints.getPolicy(),
+          loadReportedHarvestDates([...new Set(payload.items.map((line) => line.plotSeasonId))]),
+        ]);
+        if (!canContinue()) break;
+        const issue = payload.items
+          .map((line) => procurementHarvestIssue(line, dates[line.plotSeasonId], rules.requireReviewForProcurement, payload.receivedAt))
+          .find(Boolean);
+        if (issue) {
+          await updateRecord(record, { ...record, screeningState: "needs-completion", lastError: issue });
+          failed += 1;
+          continue;
+        }
+        // Persist eligibility before dispatch, so a lost response can be replayed unchanged.
+        const ready = { ...record, screeningState: undefined, lastError: undefined };
+        if (!await updateRecord(record, ready)) continue;
+        record = ready;
+        if (!canContinue()) break;
+      }
       // clientOperationId is retained from capture to make retries idempotent server-side.
-      await procurementEndpoints.registerProcurement(record.request);
-      await withStore(STORE_NAME, "readwrite", (store) => store.delete(record.id));
+      sent = true;
+      const accepted = await procurementEndpoints.registerProcurement(record.request);
+      if (!accepted?.id) throw new ApiError(502, "Chưa nhận được xác nhận ghi phiếu từ máy chủ.");
+      await updateRecord(record, null);
       synced += 1;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Không thể đồng bộ bản ghi.";
-      await withStore(STORE_NAME, "readwrite", (store) =>
-        store.put({ ...record, attempts: record.attempts + 1, lastError: message })
-      );
+      await updateRecord(record, {
+        ...record,
+        attempts: record.attempts + 1,
+        lastError: message,
+        screeningState: sent && isProcurementHarvestRejection(error) ? "needs-completion" : record.screeningState,
+      });
       failed += 1;
       // Stop early if connection drops during sync
       if (typeof navigator !== "undefined" && !navigator.onLine) break;

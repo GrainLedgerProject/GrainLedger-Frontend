@@ -1,5 +1,6 @@
 import { useUiStore } from "@/app/store/uiStore";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
+import { QueuedProcurementScreeningDialog } from "../components/QueuedProcurementScreeningDialog";
 import {
   getQueuedProcurements,
   getUnassignedProcurementCount,
@@ -43,6 +44,8 @@ export const OfflineSyncQueuePage: React.FC = () => {
   const [summary, setSummary] = useState<string | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [hasFailures, setHasFailures] = useState(false);
+  const [editing, setEditing] = useState<QueuedProcurement | null>(null);
+  const sendable = records.filter((record) => record.screeningState !== "needs-completion").length;
 
   const refresh = useCallback(async () => {
     const [queued, unassigned] = await Promise.all([
@@ -76,7 +79,7 @@ export const OfflineSyncQueuePage: React.FC = () => {
   }, [refresh, setPendingOfflineCount]);
 
   const synchronize = async () => {
-    if (!isOnline || isSyncing) return;
+    if (!isOnline || isSyncing || sendable === 0) return;
     setSummary(null);
     setSyncError(null);
     setHasFailures(false);
@@ -88,7 +91,7 @@ export const OfflineSyncQueuePage: React.FC = () => {
       setHasFailures(remaining > 0);
       setSummary(
         remaining > 0
-          ? `Đã ghi sổ ${result.synced} phiếu; ${remaining} phiếu còn chờ kết nối hoặc cần thử lại.`
+          ? `Đã ghi sổ ${result.synced} phiếu; ${remaining} phiếu cần bổ sung thông tin hoặc thử lại.`
           : `Đã đồng bộ an toàn ${result.synced} phiếu thu mua.`,
       );
     } catch (error) {
@@ -117,13 +120,13 @@ export const OfflineSyncQueuePage: React.FC = () => {
             data-ui-detail="secondary"
             className="text-xs text-ink-secondary mt-1"
           >
-            Mỗi phiếu giữ nguyên mã thao tác từ lúc cân đến khi ghi vào sổ cái,
-            nên gửi lại không tạo bản ghi trùng.
+            Các lần gửi lại cùng nội dung giữ nguyên mã thao tác. Phiếu cần xác minh
+            ngày thu hoạch hoặc sàng lọc sẽ được giữ lại để bổ sung thông tin.
           </p>
         </div>
         <button
           type="button"
-          disabled={!isOnline || isSyncing || records.length === 0}
+          disabled={!isOnline || isSyncing || sendable === 0}
           onClick={() => void synchronize()}
           aria-busy={isSyncing}
           className="inline-flex h-10 min-w-[156px] shrink-0 items-center justify-center gap-2 px-4 rounded-xl bg-accent-primary text-white font-semibold text-xs shadow-sm active:scale-[.98] transition-transform disabled:opacity-50"
@@ -136,7 +139,7 @@ export const OfflineSyncQueuePage: React.FC = () => {
           <span aria-live="polite">
             {isSyncing
               ? "Đang đồng bộ"
-              : `Đồng bộ${records.length ? ` (${records.length})` : ""}`}
+              : `Đồng bộ${sendable ? ` (${sendable})` : ""}`}
           </span>
         </button>
       </header>
@@ -215,7 +218,7 @@ export const OfflineSyncQueuePage: React.FC = () => {
           </p>
           <p className="text-ink-secondary mt-0.5">
             {isOnline
-              ? "Bạn có thể gửi các phiếu đang chờ bất cứ lúc nào."
+              ? "Bạn có thể kiểm tra và gửi các phiếu đang chờ, hoặc bổ sung thông tin cho phiếu được đánh dấu."
               : "Các phiếu mới vẫn được lưu trữ trên thiết bị này."}
           </p>
         </div>
@@ -277,7 +280,9 @@ export const OfflineSyncQueuePage: React.FC = () => {
                       </p>
                       <div className="shrink-0 flex items-center gap-2">
                         <span className="px-2 py-1 rounded-full bg-accent-warning/10 text-accent-warning text-xs font-bold">
-                          CHỜ GỬI
+                          {record.screeningState === "needs-completion"
+                            ? "CẦN BỔ SUNG"
+                            : record.screeningState === "unchecked" ? "CHỜ KIỂM TRA" : "CHỜ GỬI"}
                         </span>
                         <button
                           type="button"
@@ -321,6 +326,16 @@ export const OfflineSyncQueuePage: React.FC = () => {
                         {record.lastError}
                       </p>
                     )}
+                    {record.screeningState === "needs-completion" && (
+                      <button
+                        type="button"
+                        disabled={!isOnline || isSyncing}
+                        onClick={() => setEditing(record)}
+                        className="record-button mt-3"
+                      >
+                        Bổ sung thông tin
+                      </button>
+                    )}
                   </div>
                 </article>
               );
@@ -328,6 +343,18 @@ export const OfflineSyncQueuePage: React.FC = () => {
           </div>
         )}
       </section>
+      {editing && (
+        <QueuedProcurementScreeningDialog
+          key={editing.id}
+          record={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            setHasFailures(false);
+            setSummary("Đã lưu thông tin bổ sung. Phiếu sẽ được kiểm tra trong lần đồng bộ tiếp theo.");
+          }}
+        />
+      )}
     </div>
   );
 };

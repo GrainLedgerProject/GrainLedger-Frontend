@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ApiError } from "@/api/client";
+import { GrainLoader } from "./GrainLoader";
 import { useWorkflowText } from "./useWorkflowText";
 
 export function Workflow({ title, description, actions, children }: {
@@ -31,7 +32,7 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
   </section>;
 }
 
-export function Feedback({ error, pending }: { error?: unknown; pending?: boolean }) {
+export function Feedback({ error, pending, label }: { error?: unknown; pending?: boolean; label?: string }) {
   const text = useWorkflowText();
   if (error) {
     const details = error instanceof ApiError ? Object.values(error.problem?.errors ?? {}).flat() : [];
@@ -40,5 +41,11 @@ export function Feedback({ error, pending }: { error?: unknown; pending?: boolea
       {details.length > 0 && <ul>{details.map((detail, index) => <li key={index}>{detail}</li>)}</ul>}
     </div>;
   }
-  return pending ? <p role="status">{text("Đang tải…", "Loading…")}</p> : null;
+  return pending ? (
+    <GrainLoader
+      size="sm"
+      label={label ?? text("Đang tải…", "Loading…")}
+      className="py-4 text-ink-secondary"
+    />
+  ) : null;
 }

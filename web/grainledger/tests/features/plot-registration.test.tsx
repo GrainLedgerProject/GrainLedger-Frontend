@@ -7,11 +7,16 @@ import { useAuthStore } from "@/app/store/authStore";
 import { PlotRegistrationPage } from "@/features/field/pages/PlotRegistrationPage";
 
 vi.mock("@/features/field/components/MapLocationPicker", () => ({
-  MapLocationPicker: ({ polygon, onChange }: {
+  MapLocationPicker: ({ polygon, readOnly, onChange }: {
     polygon?: [number, number][][];
+    readOnly?: boolean;
     onChange: (point: { lat: number; lng: number; formatted: string }) => void;
-  }) => polygon ? <span>Saved polygon</span> : (
-    <button type="button" onClick={() => onChange({ lat: 10.3541, lng: 106.0125, formatted: "10.3541, 106.0125" })}>Select test location</button>
+  }) => (
+    <div data-testid="mock-map-picker" data-readonly={String(Boolean(readOnly))}>
+      {polygon ? <span>Saved polygon</span> : (
+        <button type="button" onClick={() => onChange({ lat: 10.3541, lng: 106.0125, formatted: "10.3541, 106.0125" })}>Select test location</button>
+      )}
+    </div>
   ),
 }));
 
@@ -76,4 +81,67 @@ it("loads plot detail before editing and keeps the existing polygon and owner", 
   await waitFor(() => expect(update).toHaveBeenCalledWith(plot.id, {
     farmerId: plot.farmerId, code: null, geometry, areaHa: 2.5, expectedVersion: 4,
   }));
+});
+
+it("opens redesigned GIS preview modal with read-only map, copy, Google Maps link, seasons, and edit handoff", async () => {
+  const point: PlotGeometry = { type: "Point", coordinates: [106.0125, 10.3541] };
+  vi.spyOn(procurementEndpoints, "getPlot").mockResolvedValue({ ...plot, geometry: point });
+  vi.spyOn(procurementEndpoints, "getPlotSeasons").mockResolvedValue({
+    items: [
+      {
+        id: "ps-1",
+        plotId: plot.id,
+        seasonId: "s-1",
+        plotCode: plot.code,
+        seasonName: "Winter-Spring 2027",
+        riceVariety: "ST25",
+        targetMarketId: "m-eu",
+        targetMarketCode: "EU",
+        targetMarketName: "European Union",
+        canEdit: true,
+        canDelete: false,
+      },
+    ],
+    page: 1,
+    pageSize: 50,
+    totalCount: 1,
+    hasMore: false,
+  });
+
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  });
+
+  mount();
+  fireEvent.click((await screen.findAllByRole("button", { name: "View on map" }))[0]);
+  const dialog = within(await screen.findByRole("dialog", { name: "View plot location" }));
+
+  expect(dialog.getByTestId("mock-map-picker").getAttribute("data-readonly")).toBe("true");
+  expect(dialog.getByText(plot.code)).toBeTruthy();
+  expect(dialog.getByText("Example farmer")).toBeTruthy();
+  expect(dialog.getAllByText("1.50 ha").length).toBeGreaterThan(0);
+  expect(dialog.getByText("10.354100, 106.012500")).toBeTruthy();
+
+  const mapsLink = dialog.getByRole("link", { name: "Open in Google Maps" });
+  expect(mapsLink.getAttribute("href")).toBe(
+    "https://www.google.com/maps?q=10.354100,106.012500",
+  );
+
+  fireEvent.click(dialog.getByRole("button", { name: "Copy coordinates" }));
+  expect(writeText).toHaveBeenCalledWith("10.354100, 106.012500");
+  expect(await dialog.findByText("Copied")).toBeTruthy();
+
+  expect(await dialog.findByText("Winter-Spring 2027")).toBeTruthy();
+  expect(dialog.getByText("ST25")).toBeTruthy();
+  expect(
+    dialog.getByRole("link", { name: "Screening" }).getAttribute("href"),
+  ).toContain("plotSeasonId=ps-1");
+  expect(
+    document.querySelector("svg[data-market-flag='EU']"),
+  ).not.toBeNull();
+
+  fireEvent.click(dialog.getByRole("button", { name: "Edit plot" }));
+  expect(await screen.findByRole("dialog", { name: "Update plot" })).toBeTruthy();
 });

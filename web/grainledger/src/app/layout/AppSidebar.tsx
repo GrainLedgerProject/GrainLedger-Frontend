@@ -7,7 +7,7 @@ import { RoleChip } from "@/shared/ui/RoleChip";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import type { UserRole } from "@/shared/types/roles";
 import { CaretDoubleLeft, CaretDown, X } from "@phosphor-icons/react";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
 
@@ -15,7 +15,7 @@ const GROUP_STORAGE_KEY = "grainledger_sidebar_groups";
 
 type GroupCollapseState = Partial<Record<NavGroup, boolean>>;
 
-export const AppSidebar: React.FC = () => {
+export const AppSidebar: React.FC<{ isMobileViewport?: boolean }> = ({ isMobileViewport = false }) => {
   const { t } = useTranslation();
   const text = useWorkflowText();
   const user = useAuthStore((state) => state.user);
@@ -34,12 +34,8 @@ export const AppSidebar: React.FC = () => {
 
   const pendingAccess = isPendingUserAccess(user);
 
-  // Mobile viewport
-  const [isMobileViewport, setIsMobileViewport] = useState(() =>
-    typeof window !== "undefined" && typeof window.matchMedia === "function"
-      ? window.matchMedia("(max-width: 1023px)").matches
-      : false,
-  );
+  const drawerOpen = isMobileViewport && isMobileSidebarOpen;
+  const closeButton = useRef<HTMLButtonElement>(null);
 
   // Group collapse state
   const [collapsedGroups, setCollapsedGroups] = useState<GroupCollapseState>(
@@ -57,7 +53,7 @@ export const AppSidebar: React.FC = () => {
   );
 
   // Toggle individual group
-  const toggleGroup = useCallback((group: NavGroup) => {
+  const toggleGroup = (group: NavGroup) => {
     setCollapsedGroups((current) => {
       const next = {
         ...current,
@@ -72,61 +68,45 @@ export const AppSidebar: React.FC = () => {
 
       return next;
     });
-  }, []);
+  };
 
   // Active route group is always kept expanded during rendering below.
 
-  // Detect mobile viewport
-  useEffect(() => {
-    if (
-      typeof window === "undefined" ||
-      typeof window.matchMedia !== "function"
-    ) {
-      return;
-    }
+  useLayoutEffect(() => {
+    if (drawerOpen) closeButton.current?.focus();
+  }, [drawerOpen]);
 
-    const mql = window.matchMedia("(max-width: 1023px)");
-
-    const update = () => setIsMobileViewport(mql.matches);
-
-    update();
-
-    mql.addEventListener?.("change", update);
-
-    return () => mql.removeEventListener?.("change", update);
-  }, []);
-
-  // Close mobile sidebar
-  const closeMobileSidebar = useCallback(() => {
+  function closeMobileSidebar(focusContent = false) {
+    if (!drawerOpen) return;
     setMobileSidebarOpen(false);
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(
+        focusContent ? "#workspace-main" : '[data-mobile-menu-trigger="true"]',
+      )?.focus();
+    });
+  }
 
-    if (isMobileViewport && typeof document !== "undefined") {
-      requestAnimationFrame(() => {
-        document
-          .querySelector<HTMLElement>('[data-mobile-menu-trigger="true"]')
-          ?.focus();
-      });
+  function handleDrawerKey(event: React.KeyboardEvent<HTMLElement>) {
+    if (!drawerOpen) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMobileSidebar();
     }
-  }, [isMobileViewport, setMobileSidebarOpen]);
+    if (event.key !== "Tab") return;
+    const focusable = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+      'a[href], button:not(:disabled), [tabindex="0"]',
+    )).filter((element) => element.getClientRects().length && !element.closest("[inert]"));
+    const first = focusable[0];
+    const last = focusable.at(-1);
+    if (event.shiftKey ? document.activeElement === first : document.activeElement === last) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+  }
 
-  // Escape key closes mobile sidebar
-  useEffect(() => {
-    if (!isMobileSidebarOpen) return;
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        closeMobileSidebar();
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isMobileSidebarOpen, closeMobileSidebar]);
-
-  const isHiddenMobile = isMobileViewport && !isMobileSidebarOpen;
-
-  const showExpanded = !isSidebarCollapsed || isMobileSidebarOpen;
+  const isHiddenMobile = isMobileViewport && !drawerOpen;
+  const showExpanded = !isSidebarCollapsed || drawerOpen;
 
   // Navigation items
   const navItems = getSidebarItems(
@@ -191,19 +171,23 @@ export const AppSidebar: React.FC = () => {
   return (
     <>
       {/* Mobile Backdrop */}
-      {isMobileSidebarOpen && (
+      {drawerOpen && (
         <div
           className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs lg:hidden"
-          onClick={closeMobileSidebar}
+          onClick={() => closeMobileSidebar()}
           aria-hidden="true"
         />
       )}
 
       <aside
+        id="workspace-sidebar"
+        role={drawerOpen ? "dialog" : undefined}
+        aria-modal={drawerOpen || undefined}
+        onKeyDown={handleDrawerKey}
         inert={isHiddenMobile ? true : undefined}
         aria-hidden={isHiddenMobile ? true : undefined}
         className={`fixed inset-y-0 left-0 lg:sticky lg:top-0 h-dvh shrink-0 overflow-hidden backdrop-blur-2xl bg-surface-base/95 lg:bg-surface-base/80 dark:bg-surface-base dark:shadow-lg border-r border-ink-tertiary/20 dark:border-surface-overlay flex flex-col transition-[width,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[width,transform] z-50 lg:z-40 shadow-[1px_0_3px_0_rgba(0,0,0,0.02)] ${
-          isMobileSidebarOpen
+          drawerOpen
             ? "translate-x-0 visible"
             : "-translate-x-full invisible lg:translate-x-0 lg:visible"
         } ${isSidebarCollapsed ? "lg:w-[68px] w-[260px]" : "w-[260px]"}`}
@@ -215,7 +199,7 @@ export const AppSidebar: React.FC = () => {
           <div className="h-16 shrink-0 flex items-center justify-between px-[18px] border-b border-ink-tertiary/20 dark:border-surface-overlay">
             <Link
               to={dashboardPaths.home}
-              onClick={() => setMobileSidebarOpen(false)}
+              onClick={() => closeMobileSidebar(true)}
               className="flex items-center gap-3 overflow-hidden group min-w-0"
               title={text("GrainLedger — Về trang chủ", "GrainLedger — Home")}
             >
@@ -245,7 +229,8 @@ export const AppSidebar: React.FC = () => {
 
             <button
               type="button"
-              onClick={closeMobileSidebar}
+              ref={closeButton}
+              onClick={() => closeMobileSidebar()}
               className="lg:hidden p-1.5 rounded-xl text-ink-tertiary hover:text-ink-primary hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
               aria-label={text("Đóng menu", "Close menu")}
             >
@@ -361,7 +346,7 @@ export const AppSidebar: React.FC = () => {
                             <Link
                               key={item.path}
                               to={item.path}
-                              onClick={() => setMobileSidebarOpen(false)}
+                              onClick={() => closeMobileSidebar(true)}
                               className={`group relative flex h-10 w-full items-center overflow-hidden rounded-full border text-xs font-medium transition-[background-color,border-color,color,box-shadow] duration-200 ${
                                 isActive
                                   ? "bg-accent-primary/10 text-accent-primary border-accent-primary/40 shadow-xs font-semibold dark:bg-accent-primary/15 dark:border-accent-primary/40 dark:shadow-sm"

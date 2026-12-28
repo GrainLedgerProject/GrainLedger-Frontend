@@ -11,33 +11,15 @@ import { useAuthStore } from "@/app/store/authStore";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { dashboardPaths } from "@/features/dashboard/paths";
-
-function readInitialInvite(): { token: string; email?: string; name?: string } {
-  if (typeof window === "undefined") return { token: "" };
-  const hash = window.location.hash;
-  if (hash.startsWith("#farmer-invite=")) {
-    try {
-      const parsed = JSON.parse(
-        decodeURIComponent(hash.slice("#farmer-invite=".length)),
-      ) as { token?: string; email?: string; name?: string };
-      return {
-        token: parsed.token ?? "",
-        email: parsed.email,
-        name: parsed.name,
-      };
-    } catch {
-      return { token: "" };
-    }
-  }
-  const params = new URLSearchParams(window.location.search);
-  return { token: params.get("token") ?? "" };
-}
+import { clearFarmerInvite, getPendingFarmerInvite, readFarmerInvite } from "../model/pendingFarmerInvite";
 
 export function FarmerAcceptInvitePage() {
   const text = useWorkflowText();
   const navigate = useNavigate();
   const setUser = useAuthStore((s) => s.setUser);
-  const [invite] = useState(readInitialInvite);
+  const [invite] = useState(() =>
+    readFarmerInvite(window.location.hash, window.location.search) ?? getPendingFarmerInvite() ?? { token: "" },
+  );
   const [token, setToken] = useState(invite.token);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -55,6 +37,7 @@ export function FarmerAcceptInvitePage() {
       );
       const session = await authEndpoints.getSession();
       setUser(toUserProfile(session));
+      clearFarmerInvite();
       setSuccess(true);
       navigate(dashboardPaths.home, { replace: true });
     } catch (cause) {

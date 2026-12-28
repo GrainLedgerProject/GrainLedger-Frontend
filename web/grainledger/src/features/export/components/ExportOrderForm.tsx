@@ -9,6 +9,7 @@ import {
 import { useAuthStore } from "@/app/store/authStore";
 import { catalogsPaths } from "@/features/catalogs/paths";
 import { Feedback } from "@/shared/ui/Workflow";
+import { MarketSelect } from "@/shared/ui/MarketSelect";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { useExportCommand } from "../hooks/useExportCommand";
 import { useExportOrderCatalogs } from "../hooks/useExportOrderCatalogs";
@@ -85,6 +86,7 @@ export function ExportOrderForm({
       user?.permissions.includes("platform.configure"),
   );
   const uid = useId();
+  const [selectedMarketId, setSelectedMarketId] = useState("");
   const [selectedCommodityId, setSelectedCommodityId] = useState("");
   const [requiredRiceVarietyId, setRequiredRiceVarietyId] = useState("");
   const [requiredMass, setRequiredMass] = useState("");
@@ -408,21 +410,16 @@ export function ExportOrderForm({
                 <div>
                   <label className={wrappedLabelClass}>
                     <span>{text("Thị trường", "Market")}</span>
-                    <select
+                    <MarketSelect
                       required
                       name="market"
-                      defaultValue=""
+                      markets={catalogs.data.markets}
+                      value={selectedMarketId}
+                      onChange={setSelectedMarketId}
+                      placeholder={text("— Chọn thị trường đích —", "— Select market —")}
+                      format="name"
                       className={inputClass}
-                    >
-                      <option value="">
-                        {text("— Chọn thị trường đích —", "— Select market —")}
-                      </option>
-                      {catalogs.data.markets.map((x) => (
-                        <option key={x.id} value={x.id}>
-                          {x.name}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </label>
                 </div>
 

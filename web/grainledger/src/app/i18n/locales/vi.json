@@ -971,7 +971,9 @@
       "policyTitle": "Quy trình bảo toàn dòng chảy khối lượng",
       "policyDesc": "Khối lượng lúa tươi ghi nhận tại đây sẽ tạo Source Lot bất biến làm căn cứ đối soát khi xe tải chở lúa cập bến nhà máy sấy.",
       "submitting": "Đang ghi nhận...",
-      "submitBtn": "Lập Phiếu & Tạo Lô Nguồn"
+      "submitBtn": "Lập Phiếu & Tạo Lô Nguồn",
+      "closeForm": "Đóng phiếu thu mua",
+      "refreshing": "Đang cập nhật danh sách phiếu…"
     }
   },
   "compliance": {
@@ -1983,6 +1985,9 @@
     "errorBoundaryTitle": "Đã xảy ra sự cố không mong muốn",
     "errorBoundaryDesc": "Hệ thống đã cách ly lỗi để bảo toàn tính toàn vẹn của phiên làm việc.",
     "reloadUi": "Tải lại giao diện",
+    "retryView": "Thử mở lại màn hình",
+    "retry": "Thử lại",
+    "skipToContent": "Bỏ qua điều hướng, đến nội dung chính",
     "pwaUpdateTitle": "Có phiên bản mới",
     "pwaUpdateDesc": "Ứng dụng GrainLedger đã có bản cập nhật mới. Bạn có muốn tải lại để áp dụng ngay không?",
     "pwaUpdateConfirm": "Cập nhật ngay",

@@ -8,6 +8,7 @@ import {
 import { BellIcon, ArrowClockwiseIcon } from "@phosphor-icons/react";
 import { useTranslation } from "react-i18next";
 import { Link, useInRouterContext } from "react-router-dom";
+import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { ledgerEndpoints, type SetupApiResponse } from "@/api/ledger";
 import { useAuthStore } from "@/app/store/authStore";
 import { useUiStore } from "@/app/store/uiStore";
@@ -263,7 +264,11 @@ export function NotificationCenter({ onOpen }: { onOpen?: () => void }) {
             </p>
           )}
           {list.isPending ? (
-            <p role="status">{t("notifications.loading")}</p>
+            <GrainLoader
+              size="sm"
+              label={t("notifications.loading")}
+              className="py-6 text-ink-secondary"
+            />
           ) : !list.isError && items.length === 0 ? (
             <p className="py-8 text-center text-sm text-ink-secondary">
               {t("notifications.empty")}

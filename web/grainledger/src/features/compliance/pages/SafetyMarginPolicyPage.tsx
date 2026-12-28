@@ -37,6 +37,7 @@ import {
   CorrectionEvidenceDownload,
 } from "@/features/mill/components/CorrectionEvidence";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
+import { MarketSelect } from "@/shared/ui/MarketSelect";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
@@ -478,24 +479,19 @@ function MarketPolicyEditor({
               <div className="grid gap-4 sm:grid-cols-2">
                 <label>
                   <span>{text("Thị trường", "Market")} *</span>
-                  <select
+                  <MarketSelect
                     required
                     name="marketId"
+                    markets={markets}
                     value={marketId}
-                    onChange={(e) => {
-                      setMarket(e.target.value);
+                    onChange={(next) => {
+                      setMarket(next);
                       setPublished("");
                     }}
-                  >
-                    <option value="" disabled>
-                      —
-                    </option>
-                    {markets.map((row) => (
-                      <option key={row.id} value={row.id}>
-                        {row.code} · {row.name}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="—"
+                    placeholderDisabled
+                    format="code-name"
+                  />
                 </label>
                 <label>
                   <span>{text("Mặt hàng", "Commodity")} *</span>

@@ -1,5 +1,35 @@
 import type { BrowserContext, Page, Route } from "@playwright/test";
-import { createMockJwt, type MockRole } from "./mockApi";
+
+export type MockRole =
+  | "MILL_ADMIN"
+  | "MILL_MANAGER"
+  | "MILL_OPERATOR"
+  | "CUSTOMER_PROCUREMENT_OFFICER"
+  | "CUSTOMER_MANAGER"
+  | "CUSTOMER_EXPORT_OFFICER"
+  | "AUTHORIZED_STOCK_VIEWER";
+
+function encodeBase64Url(obj: object): string {
+  return Buffer.from(JSON.stringify(obj), "utf8")
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+function createMockJwt(user: WorkflowUserConfig): string {
+  const exp = Math.floor(Date.now() / 1000) + 86_400;
+  return `${encodeBase64Url({ alg: "HS256", typ: "JWT" })}.${encodeBase64Url({
+    sub: user.id,
+    email: user.email,
+    name: user.displayName,
+    role: user.role,
+    organizationId: user.organizationId,
+    organizationName: user.organizationName,
+    permissions: user.permissions,
+    exp,
+  })}.e2e-sig`;
+}
 
 export const WF_IDS = {
   orgMill: "10000000-0000-4000-8000-000000000001",
@@ -1036,6 +1066,12 @@ export async function installWorkflowMockApi(
       }
 
       // Catalogs
+      if (path === "/api/preharvest/policy" && method === "GET") {
+        return fulfillJson(route, { requireReviewForProcurement: false, version: 0 });
+      }
+      if (path.startsWith("/api/crop-calendar/plot-seasons/") && method === "GET") {
+        return fulfillJson(route, { milestones: [], events: [], warnings: [] });
+      }
       if (path === "/api/markets") {
         return fulfillJson(
           route,

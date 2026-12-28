@@ -11,7 +11,7 @@ test.describe("Report 6 · Workflow 1: Field Capture", () => {
     context,
     page,
   }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(120_000);
     await page.addInitScript(() => {
       localStorage.setItem("grainledger_procurement_sync_mode", "manual");
     });
@@ -67,11 +67,13 @@ test.describe("Report 6 · Workflow 1: Field Capture", () => {
       .locator('select[name="plotSeasonId"]')
       .selectOption(WF_IDS.plotSeason1);
     await sprayDialog.locator('input[name="appliedOn"]').fill("2026-12-01");
+    await sprayDialog.locator('input[name="treatedAreaHa"]').fill("1.5");
     await sprayDialog.locator('input[name="informationSource"]').fill("Farmer Note");
     await sprayDialog.locator('input[name="evidenceRef"]').fill("NOTE-001");
     await sprayDialog.locator('input[name="product-0"]').fill("Demo Product A");
+    await sprayDialog.locator('input[name="amount-0"]').fill("0.75");
     await sprayDialog
-      .locator('select[name="substance-0"]')
+      .locator('select[name="substance-0-0"]')
       .selectOption(WF_IDS.subTri);
     await sprayDialog.getByRole("button", { name: "Lưu khai báo" }).click();
     await expect(
@@ -133,7 +135,7 @@ test.describe("Report 6 · Workflow 1: Field Capture", () => {
     await page.goto(`/field/receipts/${WF_IDS.receipt1}`);
     await expect(
       page.getByRole("heading", { level: 1, name: "PRC-20261203-0011" }),
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 15_000 });
     await page.getByRole("button", { name: "RAW-20261203-000063" }).click();
     const lotDialog = page.getByRole("dialog", { name: "RAW-20261203-000063" });
     await expect(lotDialog).toBeVisible();

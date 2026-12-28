@@ -20,6 +20,7 @@ export const GlobalSearchModal = () => {
     const handleShortcut = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        if (useUiStore.getState().isMobileSidebarOpen) return;
         setSearchOpen(!useUiStore.getState().isSearchOpen);
       }
     };

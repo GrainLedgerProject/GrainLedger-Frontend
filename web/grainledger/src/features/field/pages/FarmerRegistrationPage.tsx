@@ -68,6 +68,9 @@ export const FarmerRegistrationPage: React.FC = () => {
   const inRouter = useInRouterContext();
   const { user } = useAuthStore();
   const canWrite = user?.permissions.includes("farms.write") ?? false;
+  const canManageAccess =
+    user?.role === "CUSTOMER_PROCUREMENT_OFFICER" &&
+    Boolean(user?.permissions.includes("farmer-access.manage"));
   const text = useWorkflowText();
   const owner = selectSessionOwner({ user });
   const storageKey = owner ? `grainledger:farmer:${owner}` : "";
@@ -806,29 +809,54 @@ export const FarmerRegistrationPage: React.FC = () => {
                   {text("Thửa ruộng liên kết", "Linked plots")} (
                   {farmerPlotsTotal})
                 </h4>
-                {canWrite &&
-                  (inRouter ? (
-                    <Link
-                      to={`${fieldPaths.plots}?farmerId=${encodeURIComponent(viewingFarmer.id)}&create=1`}
-                      onClick={() => setViewingFarmer(null)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-accent-primary px-3 py-1.5 font-semibold text-white hover:bg-accent-primary-dim"
-                    >
-                      <MapPin size={14} weight="bold" />
-                      <span>
-                        {text("Thêm thửa cho nông hộ", "Add plot for farmer")}
-                      </span>
-                    </Link>
-                  ) : (
-                    <a
-                      href={`${fieldPaths.plots}?farmerId=${encodeURIComponent(viewingFarmer.id)}&create=1`}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-accent-primary px-3 py-1.5 font-semibold text-white hover:bg-accent-primary-dim"
-                    >
-                      <MapPin size={14} weight="bold" />
-                      <span>
-                        {text("Thêm thửa cho nông hộ", "Add plot for farmer")}
-                      </span>
-                    </a>
-                  ))}
+                <div className="flex flex-wrap items-center gap-2">
+                  {canManageAccess &&
+                    (inRouter ? (
+                      <Link
+                        to={`${fieldPaths.farmerAccess}?farmerId=${encodeURIComponent(viewingFarmer.id)}`}
+                        onClick={() => setViewingFarmer(null)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-accent-primary/35 bg-accent-primary/10 px-3 py-1.5 font-semibold text-accent-primary hover:bg-accent-primary/15"
+                      >
+                        <IdentificationCard size={14} weight="bold" />
+                        <span>
+                          {text("Quản lý quyền truy cập", "Manage access")}
+                        </span>
+                      </Link>
+                    ) : (
+                      <a
+                        href={`${fieldPaths.farmerAccess}?farmerId=${encodeURIComponent(viewingFarmer.id)}`}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-accent-primary/35 bg-accent-primary/10 px-3 py-1.5 font-semibold text-accent-primary hover:bg-accent-primary/15"
+                      >
+                        <IdentificationCard size={14} weight="bold" />
+                        <span>
+                          {text("Quản lý quyền truy cập", "Manage access")}
+                        </span>
+                      </a>
+                    ))}
+                  {canWrite &&
+                    (inRouter ? (
+                      <Link
+                        to={`${fieldPaths.plots}?farmerId=${encodeURIComponent(viewingFarmer.id)}&create=1`}
+                        onClick={() => setViewingFarmer(null)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-accent-primary px-3 py-1.5 font-semibold text-white hover:bg-accent-primary-dim"
+                      >
+                        <MapPin size={14} weight="bold" />
+                        <span>
+                          {text("Thêm thửa cho nông hộ", "Add plot for farmer")}
+                        </span>
+                      </Link>
+                    ) : (
+                      <a
+                        href={`${fieldPaths.plots}?farmerId=${encodeURIComponent(viewingFarmer.id)}&create=1`}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-accent-primary px-3 py-1.5 font-semibold text-white hover:bg-accent-primary-dim"
+                      >
+                        <MapPin size={14} weight="bold" />
+                        <span>
+                          {text("Thêm thửa cho nông hộ", "Add plot for farmer")}
+                        </span>
+                      </a>
+                    ))}
+                </div>
               </div>
 
               {loadingDetail ? (

@@ -1,50 +1,72 @@
-import { useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckSquare } from "@phosphor-icons/react";
+import {
+  CheckCircle,
+  CheckSquare,
+  Drop,
+  WarningCircle,
+} from "@phosphor-icons/react";
+import { useTranslation } from "react-i18next";
+import { catalogsEndpoints, type ActiveSubstanceDto } from "@/api/catalogs";
 import {
   createFarmerCommand,
+  farmerAccessEndpoints,
   farmerReviewEndpoints,
+  type FarmerAccessLinkDto,
+  type FarmerPlotSeasonAssignmentDto,
   type FarmerReviewInput,
 } from "@/api/farmerAccess";
+import {
+  procurementEndpoints,
+  type PlotSeasonReference,
+} from "@/api/procurement";
+import { collectPages } from "@/api/query";
 import { useAuthStore } from "@/app/store/authStore";
-import { StatusBadge, type StatusType } from "@/shared/ui/StatusBadge";
+import { GrainLoader } from "@/shared/ui/GrainLoader";
+import { MarketFlag } from "@/shared/ui/MarketFlag";
+import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+import {
+  formatDateTime,
+  formatSprayDate,
+  parseFarmerSprayPayload,
+  prettyPrintJson,
+  reviewActionLabel,
+  reviewStatusMeta,
+  summarizeSprayPayload,
+} from "../model/farmerSprayReview";
 
-function reviewStatusBadge(status: string): StatusType {
-  switch (status.toUpperCase()) {
-    case "ACCEPTED":
-    case "RECORDED":
-      return "BALANCED";
-    case "SUBMITTED":
-      return "IN_PROGRESS";
-    case "NEEDS_INFORMATION":
-      return "STALE";
-    case "REJECTED":
-    case "WITHDRAWN":
-      return "REJECTED";
-    default:
-      return "PENDING";
-  }
-}
+type StatusFilter =
+  | "ALL"
+  | "SUBMITTED"
+  | "APPROVED"
+  | "NEEDS_INFORMATION"
+  | "CLOSED";
 
-function isNoSprayPayload(payload: string): boolean {
-  try {
-    const parsed = JSON.parse(payload) as { noSpraysConfirmed?: boolean };
-    return Boolean(parsed?.noSpraysConfirmed);
-  } catch {
-    return false;
-  }
+function matchesStatusFilter(status: string, filter: StatusFilter): boolean {
+  const upper = status.toUpperCase();
+  if (filter === "ALL") return true;
+  if (filter === "SUBMITTED") return upper === "SUBMITTED";
+  if (filter === "APPROVED")
+    return upper === "ACCEPTED" || upper === "RECORDED";
+  if (filter === "NEEDS_INFORMATION") return upper === "NEEDS_INFORMATION";
+  if (filter === "CLOSED") return upper === "REJECTED" || upper === "WITHDRAWN";
+  return true;
 }
 
 export function FarmerSprayReviewsPage() {
+  const { i18n } = useTranslation();
   const text = useWorkflowText();
+  const locale = i18n.language.startsWith("en") ? "en-US" : "vi-VN";
   const cache = useQueryClient();
   const user = useAuthStore((s) => s.user);
   const userKey = `${user?.id ?? "anon"}:${user?.organizationId ?? "none"}`;
   const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [selectedId, setSelectedId] = useState("");
-  const [action, setAction] = useState<FarmerReviewInput["action"]>("ACCEPT_NEW");
+  const [action, setAction] =
+    useState<FarmerReviewInput["action"]>("ACCEPT_NEW");
   const [existingDeclarationId, setExistingDeclarationId] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -62,19 +84,188 @@ export function FarmerSprayReviewsPage() {
     enabled: Boolean(selectedId),
   });
 
-  const detailIsNoSpray = detail.data
-    ? isNoSprayPayload(detail.data.submission.payload)
-    : false;
+  // Non-blocking context lookups to replace raw IDs with readable names.
+  const substancesQuery = useQuery({
+    queryKey: ["farmer-spray-review-substances", userKey],
+    queryFn: () =>
+      collectPages(catalogsEndpoints.getActiveSubstances).catch(
+        () => [] as ActiveSubstanceDto[],
+      ),
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
+
+  const linksQuery = useQuery({
+    queryKey: ["farmer-spray-review-links", userKey],
+    queryFn: () =>
+      farmerAccessEndpoints
+        .getLinks()
+        .then((res) => res.items)
+        .catch(() => [] as FarmerAccessLinkDto[]),
+    staleTime: 2 * 60_000,
+    retry: false,
+  });
+
+  const plotSeasonsQuery = useQuery({
+    queryKey: ["farmer-spray-review-plot-seasons", userKey],
+    queryFn: () =>
+      collectPages((q) => procurementEndpoints.getPlotSeasons(q)).catch(
+        () => [] as PlotSeasonReference[],
+      ),
+    staleTime: 2 * 60_000,
+    retry: false,
+  });
+
+  const linkByUserId = useMemo(() => {
+    const map = new Map<string, FarmerAccessLinkDto>();
+    for (const link of linksQuery.data ?? []) {
+      map.set(link.userId, link);
+    }
+    return map;
+  }, [linksQuery.data]);
+
+  const matchedLinkIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const item of reviews.data?.items ?? []) {
+      const link = linkByUserId.get(item.farmerUserId);
+      if (link) ids.add(link.id);
+    }
+    if (detail.data) {
+      const link = linkByUserId.get(detail.data.submission.farmerUserId);
+      if (link) ids.add(link.id);
+    }
+    return Array.from(ids).sort();
+  }, [reviews.data?.items, detail.data, linkByUserId]);
+
+  const assignmentsQuery = useQuery({
+    queryKey: ["farmer-spray-review-assignments", userKey, matchedLinkIds],
+    queryFn: async () => {
+      const results = await Promise.allSettled(
+        matchedLinkIds.map((linkId) =>
+          farmerAccessEndpoints.getLinkAssignments(linkId),
+        ),
+      );
+      const map: Record<string, FarmerPlotSeasonAssignmentDto> = {};
+      for (const result of results) {
+        if (result.status === "fulfilled") {
+          for (const assignment of result.value.items) {
+            map[assignment.id] = assignment;
+          }
+        }
+      }
+      return map;
+    },
+    enabled: matchedLinkIds.length > 0,
+    staleTime: 2 * 60_000,
+    retry: false,
+  });
+
+  const substanceById = useMemo(() => {
+    const map = new Map<string, ActiveSubstanceDto>();
+    for (const sub of substancesQuery.data ?? []) {
+      map.set(sub.id, sub);
+    }
+    return map;
+  }, [substancesQuery.data]);
+
+  const plotSeasonById = useMemo(() => {
+    const map = new Map<string, PlotSeasonReference>();
+    for (const ps of plotSeasonsQuery.data ?? []) {
+      map.set(ps.id, ps);
+    }
+    return map;
+  }, [plotSeasonsQuery.data]);
+
+  const resolveContext = (farmerUserId: string, assignmentId: string) => {
+    const link = linkByUserId.get(farmerUserId) ?? null;
+    const assignment = assignmentsQuery.data?.[assignmentId] ?? null;
+    const plotSeason = assignment?.plotSeasonId
+      ? (plotSeasonById.get(assignment.plotSeasonId) ?? null)
+      : null;
+
+    return {
+      farmerName: link?.farmerName || null,
+      farmerCode: link?.farmerCode || null,
+      farmerEmail: link?.email || null,
+      plotCode: plotSeason?.plotCode || assignment?.code || null,
+      seasonName: plotSeason?.seasonName || assignment?.name || null,
+      riceVariety: plotSeason?.riceVariety || assignment?.riceVariety || null,
+      marketCode: plotSeason?.targetMarketCode || null,
+      marketName:
+        plotSeason?.targetMarketName || assignment?.targetMarketName || null,
+    };
+  };
+
+  const allItems = useMemo(
+    () => reviews.data?.items ?? [],
+    [reviews.data?.items],
+  );
+  const filterCounts = useMemo(
+    () => ({
+      ALL: allItems.length,
+      SUBMITTED: allItems.filter((i) =>
+        matchesStatusFilter(i.status, "SUBMITTED"),
+      ).length,
+      APPROVED: allItems.filter((i) =>
+        matchesStatusFilter(i.status, "APPROVED"),
+      ).length,
+      NEEDS_INFORMATION: allItems.filter((i) =>
+        matchesStatusFilter(i.status, "NEEDS_INFORMATION"),
+      ).length,
+      CLOSED: allItems.filter((i) => matchesStatusFilter(i.status, "CLOSED"))
+        .length,
+    }),
+    [allItems],
+  );
+
+  const visibleItems = useMemo(
+    () =>
+      allItems.filter((item) => matchesStatusFilter(item.status, statusFilter)),
+    [allItems, statusFilter],
+  );
+
+  const detailParsed = detail.data
+    ? parseFarmerSprayPayload(detail.data.submission.payload)
+    : null;
+  const detailIsNoSpray = Boolean(detailParsed?.noSpraysConfirmed);
+  const detailContext = detail.data
+    ? resolveContext(
+        detail.data.submission.farmerUserId,
+        detail.data.submission.assignmentId,
+      )
+    : null;
+  const detailStatusMeta = detail.data
+    ? reviewStatusMeta(detail.data.submission.status, text)
+    : null;
+
+  const canLinkExisting = Boolean(
+    detail.data && !detailIsNoSpray && detail.data.candidates.length > 0,
+  );
+  const effectiveAction: FarmerReviewInput["action"] =
+    action === "LINK_EXISTING" && !canLinkExisting ? "ACCEPT_NEW" : action;
+
   const reasonRequired = Boolean(
     detail.data &&
-      (action !== "ACCEPT_NEW" ||
-        detail.data.candidates.length > 0 ||
-        detailIsNoSpray),
+    (effectiveAction !== "ACCEPT_NEW" ||
+      detail.data.candidates.length > 0 ||
+      detailIsNoSpray),
   );
+
+  const selectSubmission = (id: string) => {
+    setSelectedId(id);
+    if (id !== selectedId) {
+      setAction("ACCEPT_NEW");
+      setExistingDeclarationId("");
+      setReason("");
+      setError(null);
+      setNotice("");
+    }
+  };
 
   const handleDecision = async (e: FormEvent) => {
     e.preventDefault();
     if (!detail.data || (reasonRequired && !reason.trim())) return;
+    if (effectiveAction === "LINK_EXISTING" && !existingDeclarationId) return;
     setBusy(true);
     setError(null);
     setNotice("");
@@ -83,19 +274,26 @@ export function FarmerSprayReviewsPage() {
         detail.data.submission.id,
         createFarmerCommand(
           {
-            action,
+            action: effectiveAction,
             reason: reason.trim() || null,
             existingDeclarationId:
-              action === "LINK_EXISTING" ? existingDeclarationId || null : null,
+              effectiveAction === "LINK_EXISTING"
+                ? existingDeclarationId || null
+                : null,
           },
           detail.data.submission.version,
         ),
       );
       setReason("");
       setExistingDeclarationId("");
-      setNotice(text("Đã lưu quyết định duyệt khai báo.", "Review decision saved."));
+      setAction("ACCEPT_NEW");
+      setNotice(
+        text("Đã lưu quyết định duyệt khai báo.", "Review decision saved."),
+      );
       await Promise.all([
-        cache.invalidateQueries({ queryKey: ["farmer-spray-reviews", userKey] }),
+        cache.invalidateQueries({
+          queryKey: ["farmer-spray-reviews", userKey],
+        }),
         cache.invalidateQueries({
           queryKey: ["farmer-spray-review-detail", userKey, selectedId],
         }),
@@ -107,6 +305,14 @@ export function FarmerSprayReviewsPage() {
     }
   };
 
+  const filterTabs: Array<{ id: StatusFilter; label: string }> = [
+    { id: "ALL", label: text("Tất cả", "All") },
+    { id: "SUBMITTED", label: text("Chờ duyệt", "Pending") },
+    { id: "APPROVED", label: text("Đã duyệt", "Approved") },
+    { id: "NEEDS_INFORMATION", label: text("Cần bổ sung", "Needs info") },
+    { id: "CLOSED", label: text("Từ chối / Rút", "Closed") },
+  ];
+
   return (
     <div className="space-y-6 pb-8">
       <header className="border-b border-ink-tertiary/15 pb-4">
@@ -117,8 +323,17 @@ export function FarmerSprayReviewsPage() {
           </span>
         </div>
         <h1 className="mt-1 font-display text-2xl font-bold text-ink-primary">
-          {text("Hàng đợi duyệt khai báo phun thuốc", "Farmer spray review queue")}
+          {text(
+            "Hàng đợi duyệt khai báo phun thuốc",
+            "Farmer spray review queue",
+          )}
         </h1>
+        <p className="mt-1 text-xs text-ink-secondary">
+          {text(
+            "Xem thông tin nông hộ, thửa – vụ, thuốc và hoạt chất đã khai báo trước khi chấp nhận, liên kết hoặc yêu cầu bổ sung.",
+            "Review farmer, plot-season, product, and active substance details before accepting, linking, or requesting more information.",
+          )}
+        </p>
       </header>
 
       <Feedback error={reviews.error ?? detail.error ?? error} />
@@ -131,43 +346,161 @@ export function FarmerSprayReviewsPage() {
         </p>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]">
-        <section className="space-y-2 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 text-xs shadow-xs dark:bg-surface-raised">
-          <h2 className="font-display text-sm font-bold text-ink-primary">
-            {text("Danh sách tờ khai", "Submissions")}
-          </h2>
-          {(reviews.data?.items ?? []).length === 0 ? (
-            <p className="text-ink-secondary">
-              {text("Không có tờ khai nào.", "No farmer submissions.")}
-            </p>
-          ) : (
-            reviews.data?.items.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setSelectedId(item.id)}
-                className={`block w-full rounded-xl border p-3 text-left transition-colors ${
-                  selectedId === item.id
-                    ? "border-accent-primary bg-accent-primary/5"
-                    : "border-ink-tertiary/15 hover:bg-surface-raised"
+      <div
+        className="flex flex-wrap gap-2 text-xs"
+        role="tablist"
+        aria-label={text("Lọc theo trạng thái", "Filter by status")}
+      >
+        {filterTabs.map((tab) => {
+          const active = statusFilter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setStatusFilter(tab.id)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-semibold transition-colors ${
+                active
+                  ? "bg-accent-primary text-ink-inverse"
+                  : "border border-ink-tertiary/25 bg-surface-base text-ink-secondary hover:bg-surface-raised dark:bg-surface-raised"
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none ${
+                  active
+                    ? "bg-white/20 text-ink-inverse"
+                    : "bg-surface-raised text-ink-tertiary dark:bg-surface-overlay"
                 }`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono font-bold text-ink-primary">
-                    {item.id.slice(0, 8)}
-                  </span>
-                  <StatusBadge
-                    status={reviewStatusBadge(item.status)}
-                    label={item.status}
-                    size="sm"
-                  />
-                </div>
-                <p className="mt-1 text-[11px] text-ink-secondary">
-                  rev {item.revisionNo} · {new Date(item.updatedAt).toLocaleString()}
-                </p>
-              </button>
-            ))
+                {filterCounts[tab.id]}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(19rem,25rem)_minmax(0,1fr)]">
+        <section className="space-y-2.5 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 text-xs shadow-xs dark:bg-surface-raised">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-sm font-bold text-ink-primary">
+              {text("Danh sách tờ khai", "Submissions")}
+            </h2>
+            <span className="text-[11px] text-ink-tertiary">
+              {visibleItems.length} {text("tờ khai", "items")}
+            </span>
+          </div>
+
+          {reviews.isPending ? (
+            <div className="flex justify-center py-8">
+              <GrainLoader
+                size="sm"
+                label={text("Đang tải danh sách...", "Loading submissions...")}
+              />
+            </div>
+          ) : visibleItems.length === 0 ? (
+            <p className="py-4 text-ink-secondary">
+              {allItems.length === 0
+                ? text("Không có tờ khai nào.", "No farmer submissions.")
+                : text(
+                    "Không có tờ khai nào ở trạng thái đã chọn.",
+                    "No submissions match the selected status.",
+                  )}
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {visibleItems.map((item) => {
+                const parsed = parseFarmerSprayPayload(item.payload);
+                const ctx = resolveContext(
+                  item.farmerUserId,
+                  item.assignmentId,
+                );
+                const status = reviewStatusMeta(item.status, text);
+                const title =
+                  ctx.farmerName ||
+                  ctx.plotCode ||
+                  text(
+                    `Tờ khai #${item.id.slice(0, 8)}`,
+                    `Submission #${item.id.slice(0, 8)}`,
+                  );
+                const plotSeasonLabel = [
+                  ctx.plotCode,
+                  ctx.seasonName,
+                  ctx.riceVariety,
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+                const summaryText = summarizeSprayPayload(parsed, text);
+
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => selectSubmission(item.id)}
+                    className={`block w-full rounded-xl border p-3 text-left transition-colors ${
+                      selectedId === item.id
+                        ? "border-accent-primary bg-accent-primary/5"
+                        : "border-ink-tertiary/15 hover:bg-surface-raised"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-semibold text-ink-primary">
+                        {title}
+                      </span>
+                      <StatusBadge
+                        status={status.badge}
+                        label={status.label}
+                        size="sm"
+                      />
+                    </div>
+
+                    {(plotSeasonLabel || ctx.marketCode || ctx.marketName) && (
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-secondary">
+                        {plotSeasonLabel && <span>{plotSeasonLabel}</span>}
+                        {(ctx.marketCode || ctx.marketName) && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-ink-tertiary/20 bg-surface-raised px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
+                            <MarketFlag
+                              code={ctx.marketCode}
+                              name={ctx.marketName}
+                              size="xs"
+                            />
+                            <span>{ctx.marketCode || ctx.marketName}</span>
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    <p
+                      className={`mt-1.5 text-[11px] ${
+                        parsed?.noSpraysConfirmed
+                          ? "font-medium text-accent-primary"
+                          : "text-ink-primary"
+                      }`}
+                    >
+                      {parsed?.appliedOn && (
+                        <span className="mr-1.5 font-mono text-ink-secondary">
+                          {formatSprayDate(parsed.appliedOn, locale)} ·
+                        </span>
+                      )}
+                      {summaryText}
+                    </p>
+
+                    <p className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-tertiary">
+                      <span>
+                        {text(
+                          `Lần sửa #${item.revisionNo}`,
+                          `Revision #${item.revisionNo}`,
+                        )}
+                      </span>
+                      <span>{formatDateTime(item.updatedAt, locale)}</span>
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
           )}
+
           {(page > 1 || reviews.data?.hasMore) && (
             <div className="flex justify-between pt-2">
               <button
@@ -190,82 +523,439 @@ export function FarmerSprayReviewsPage() {
           )}
         </section>
 
-        <section className="space-y-4 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-5 text-xs shadow-xs dark:bg-surface-raised">
+        <section className="space-y-5 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-5 text-xs shadow-xs dark:bg-surface-raised">
           {!selectedId ? (
-            <p className="text-ink-secondary">
+            <p className="py-6 text-ink-secondary">
               {text(
                 "Chọn một tờ khai ở danh sách bên trái để xem chi tiết và ra quyết định.",
                 "Select a submission on the left to inspect and record a decision.",
               )}
             </p>
-          ) : detail.data ? (
+          ) : detail.isPending ? (
+            <div className="flex justify-center py-10">
+              <GrainLoader
+                size="sm"
+                label={text(
+                  "Đang tải chi tiết tờ khai...",
+                  "Loading submission detail...",
+                )}
+              />
+            </div>
+          ) : detail.data && detailStatusMeta ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-tertiary/15 pb-3">
-                <h2 className="font-display text-base font-bold text-ink-primary">
-                  {detail.data.submission.id}
-                </h2>
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-ink-tertiary/15 pb-3.5">
+                <div className="space-y-1">
+                  <h2 className="font-display text-base font-bold text-ink-primary">
+                    {detailContext?.farmerName
+                      ? `${detailContext.farmerName}${detailContext.farmerCode ? ` (${detailContext.farmerCode})` : ""}`
+                      : text(
+                          `Tờ khai #${detail.data.submission.id.slice(0, 8)}`,
+                          `Submission #${detail.data.submission.id.slice(0, 8)}`,
+                        )}
+                  </h2>
+                  <p className="flex flex-wrap items-center gap-2 text-[11px] text-ink-secondary">
+                    <span className="font-mono">
+                      #{detail.data.submission.id.slice(0, 8)}
+                    </span>
+                    <span>·</span>
+                    <span>
+                      {text(
+                        `Lần sửa #${detail.data.submission.revisionNo}`,
+                        `Revision #${detail.data.submission.revisionNo}`,
+                      )}
+                    </span>
+                    <span>·</span>
+                    <span>
+                      {text("Cập nhật", "Updated")}:{" "}
+                      {formatDateTime(detail.data.submission.updatedAt, locale)}
+                    </span>
+                  </p>
+                </div>
                 <StatusBadge
-                  status={reviewStatusBadge(detail.data.submission.status)}
-                  label={detail.data.submission.status}
+                  status={detailStatusMeta.badge}
+                  label={detailStatusMeta.label}
                   size="sm"
                 />
               </div>
-              <pre className="max-h-56 overflow-auto rounded-xl bg-surface-raised/60 p-3 font-mono text-[11px]">
-                {detail.data.submission.payload}
-              </pre>
+
+              <dl className="grid gap-3 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-4 sm:grid-cols-2 xl:grid-cols-3">
+                <div>
+                  <dt className="text-[11px] font-medium text-ink-tertiary">
+                    {text("Nông hộ", "Farmer")}
+                  </dt>
+                  <dd className="mt-0.5 font-semibold text-ink-primary">
+                    {detailContext?.farmerName ||
+                      text("Chưa rõ nông hộ", "Unknown farmer")}
+                    {detailContext?.farmerEmail && (
+                      <span className="block text-[11px] font-normal text-ink-secondary">
+                        {detailContext.farmerEmail}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] font-medium text-ink-tertiary">
+                    {text("Thửa ruộng & Vụ mùa", "Plot & season")}
+                  </dt>
+                  <dd className="mt-0.5 font-semibold text-ink-primary">
+                    {detailContext?.plotCode || "—"}
+                    {(detailContext?.seasonName ||
+                      detailContext?.riceVariety) && (
+                      <span className="block text-[11px] font-normal text-ink-secondary">
+                        {[detailContext.seasonName, detailContext.riceVariety]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] font-medium text-ink-tertiary">
+                    {text("Thị trường mục tiêu", "Target market")}
+                  </dt>
+                  <dd className="mt-0.5 font-semibold text-ink-primary">
+                    {detailContext?.marketCode || detailContext?.marketName ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        <MarketFlag
+                          code={detailContext.marketCode}
+                          name={detailContext.marketName}
+                          size="xs"
+                        />
+                        <span>
+                          {detailContext.marketName || detailContext.marketCode}
+                          {detailContext.marketCode &&
+                          detailContext.marketName &&
+                          detailContext.marketName !== detailContext.marketCode
+                            ? ` (${detailContext.marketCode})`
+                            : ""}
+                        </span>
+                      </span>
+                    ) : (
+                      "—"
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] font-medium text-ink-tertiary">
+                    {text("Ngày phun thuốc", "Application date")}
+                  </dt>
+                  <dd className="mt-0.5 font-mono font-semibold text-ink-primary">
+                    {formatSprayDate(detailParsed?.appliedOn, locale)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] font-medium text-ink-tertiary">
+                    {text("Diện tích đã phun", "Treated area")}
+                  </dt>
+                  <dd className="mt-0.5 font-mono font-semibold text-ink-primary">
+                    {detailParsed?.noSpraysConfirmed
+                      ? "—"
+                      : detailParsed?.treatedAreaHa
+                        ? `${detailParsed.treatedAreaHa} ha`
+                        : "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] font-medium text-ink-tertiary">
+                    {text("Tham chiếu bằng chứng", "Evidence reference")}
+                  </dt>
+                  <dd className="mt-0.5 font-medium text-ink-primary">
+                    {detailParsed?.evidenceRef || text("Không có", "None")}
+                  </dd>
+                </div>
+                <div className="sm:col-span-2 xl:col-span-3">
+                  <dt className="text-[11px] font-medium text-ink-tertiary">
+                    {text(
+                      "Liên kết khai báo chính thức",
+                      "Official declaration",
+                    )}
+                  </dt>
+                  <dd className="mt-0.5 text-ink-primary">
+                    {detail.data.submission.officialDeclarationId ? (
+                      <span className="inline-flex items-center gap-1.5 font-medium text-accent-primary">
+                        <CheckCircle
+                          size={14}
+                          weight="fill"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {text("Đã liên kết", "Linked")} (#
+                          {detail.data.submission.officialDeclarationId.slice(
+                            0,
+                            8,
+                          )}
+                          )
+                        </span>
+                      </span>
+                    ) : (
+                      <span className="text-ink-secondary">
+                        {text("Chưa tạo / chưa liên kết", "Not linked yet")}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="space-y-2.5">
+                <h3 className="flex items-center gap-1.5 font-display text-sm font-bold text-ink-primary">
+                  <Drop
+                    size={16}
+                    className="text-accent-primary"
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {text("Nội dung phun thuốc", "Spray declaration details")}
+                  </span>
+                </h3>
+
+                {!detailParsed ? (
+                  <p className="flex items-center gap-2 rounded-xl border border-functional-stale-border bg-functional-stale-bg/50 px-3.5 py-2.5 text-ink-primary">
+                    <WarningCircle
+                      size={16}
+                      aria-hidden="true"
+                      className="shrink-0"
+                    />
+                    <span>
+                      {text(
+                        "Không phân tích được nội dung tờ khai. Bạn có thể mở dữ liệu kỹ thuật bên dưới để kiểm tra.",
+                        "Could not parse declaration content. Expand the technical payload below to inspect.",
+                      )}
+                    </span>
+                  </p>
+                ) : detailParsed.noSpraysConfirmed ? (
+                  <p className="flex items-center gap-2 rounded-xl border border-functional-balanced-border bg-functional-balanced-bg px-3.5 py-2.5 font-medium text-accent-primary">
+                    <CheckCircle
+                      size={16}
+                      weight="fill"
+                      aria-hidden="true"
+                      className="shrink-0"
+                    />
+                    <span>
+                      {text(
+                        "Nông hộ xác nhận KHÔNG phun thuốc BVTV trong vụ mùa này.",
+                        "Farmer confirmed NO pesticide spraying for this plot-season.",
+                      )}
+                    </span>
+                  </p>
+                ) : detailParsed.items.length === 0 ? (
+                  <p className="text-ink-secondary">
+                    {text(
+                      "Chưa có sản phẩm thuốc nào được liệt kê.",
+                      "No pesticide products listed.",
+                    )}
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {detailParsed.items.map((item, idx) => (
+                      <article
+                        key={idx}
+                        className="space-y-2 rounded-xl border border-ink-tertiary/15 bg-surface-base p-3.5 dark:bg-surface-overlay/30"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h4 className="font-semibold text-ink-primary">
+                            {item.productName ||
+                              text("Sản phẩm chưa rõ tên", "Unnamed product")}
+                          </h4>
+                          <span className="rounded-md bg-surface-raised px-2 py-0.5 font-mono font-semibold text-ink-primary dark:bg-surface-overlay">
+                            {item.appliedAmount
+                              ? `${item.appliedAmount} ${item.appliedUnit ?? ""}`.trim()
+                              : text(
+                                  "Chưa ghi lượng dùng",
+                                  "Amount not specified",
+                                )}
+                          </span>
+                        </div>
+
+                        {item.ingredients.length > 0 ? (
+                          <div className="space-y-1 border-t border-ink-tertiary/10 pt-2">
+                            <p className="text-[11px] font-medium text-ink-tertiary">
+                              {text(
+                                "Hoạt chất & hàm lượng trên nhãn",
+                                "Active substances & label concentration",
+                              )}
+                            </p>
+                            <ul className="space-y-1 text-[11px]">
+                              {item.ingredients.map((ing, i) => {
+                                const sub = substanceById.get(ing.substanceId);
+                                const subLabel = sub
+                                  ? `${sub.name}${sub.code ? ` (${sub.code})` : ""}`
+                                  : text(
+                                      `Hoạt chất #${ing.substanceId.slice(0, 8)}`,
+                                      `Substance #${ing.substanceId.slice(0, 8)}`,
+                                    );
+                                const conc = ing.labelConcentration
+                                  ? `${ing.labelConcentration} ${ing.labelConcentrationUnit ?? ""}`.trim()
+                                  : text(
+                                      "Chưa ghi hàm lượng",
+                                      "No concentration",
+                                    );
+                                return (
+                                  <li
+                                    key={i}
+                                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-raised/60 px-2.5 py-1.5 dark:bg-surface-overlay/50"
+                                  >
+                                    <span className="font-medium text-ink-primary">
+                                      {subLabel}
+                                    </span>
+                                    <span className="font-mono text-ink-secondary">
+                                      {conc}
+                                    </span>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-ink-secondary">
+                            {text(
+                              "Chưa khai báo hoạt chất.",
+                              "No active substances listed.",
+                            )}
+                          </p>
+                        )}
+                      </article>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               {detail.data.candidates.length > 0 && (
-                <div className="space-y-1">
-                  <h3 className="font-semibold text-ink-secondary">
-                    {text("Khai báo chính thức có thể trùng khớp", "Matching official declarations")}
+                <div className="space-y-2 rounded-xl border border-functional-stale-border bg-functional-stale-bg/40 p-3.5">
+                  <h3 className="flex items-center gap-1.5 font-semibold text-ink-primary">
+                    <WarningCircle
+                      size={15}
+                      weight="fill"
+                      aria-hidden="true"
+                      className="text-accent-warning"
+                    />
+                    <span>
+                      {text(
+                        "Khai báo chính thức có thể trùng khớp",
+                        "Matching official declarations",
+                      )}
+                    </span>
                   </h3>
-                  <ul className="space-y-1 text-[11px]">
+                  <p className="text-[11px] text-ink-secondary">
+                    {text(
+                      "Đã tìm thấy bản ghi chính thức cùng thửa – vụ và ngày phun. Vui lòng ghi rõ lý do khi quyết định.",
+                      "Official records match this plot-season and spray date. A reason is required for your decision.",
+                    )}
+                  </p>
+                  <ul className="space-y-1 text-[11px] text-ink-primary">
                     {detail.data.candidates.map((c) => (
-                      <li key={c.id} className="font-mono">
-                        {c.id.slice(0, 8)} · {c.appliedOn}{" "}
-                        {c.evidenceRef ? `· ${c.evidenceRef}` : ""}
+                      <li
+                        key={c.id}
+                        className="flex flex-wrap items-center gap-2"
+                      >
+                        <span className="font-mono font-semibold">
+                          #{c.id.slice(0, 8)}
+                        </span>
+                        <span>· {formatSprayDate(c.appliedOn, locale)}</span>
+                        {c.evidenceRef && (
+                          <span className="text-ink-secondary">
+                            · {c.evidenceRef}
+                          </span>
+                        )}
                       </li>
                     ))}
                   </ul>
                 </div>
               )}
+
+              {detail.data.corrections.length > 0 && (
+                <div className="space-y-2 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3.5">
+                  <h3 className="font-semibold text-ink-primary">
+                    {text(
+                      "Yêu cầu đính chính từ nông hộ",
+                      "Farmer correction requests",
+                    )}
+                  </h3>
+                  <ul className="space-y-1.5 text-[11px]">
+                    {detail.data.corrections.map((c) => (
+                      <li
+                        key={c.id}
+                        className="rounded-lg bg-surface-base px-3 py-2 dark:bg-surface-overlay/40"
+                      >
+                        <p className="font-medium text-ink-primary">
+                          {c.reason}
+                        </p>
+                        <p className="mt-0.5 text-ink-tertiary">
+                          {formatDateTime(c.recordedAt, locale)}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               {detail.data.submission.status === "SUBMITTED" && (
                 <form
                   onSubmit={(e) => void handleDecision(e)}
                   className="space-y-3 border-t border-ink-tertiary/15 pt-4"
                 >
+                  <h3 className="font-display text-sm font-bold text-ink-primary">
+                    {text("Ra quyết định duyệt", "Record review decision")}
+                  </h3>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <label className="space-y-1">
                       <span className="block font-semibold text-ink-secondary">
                         {text("Quyết định", "Decision")}
                       </span>
                       <select
-                        value={action}
+                        value={effectiveAction}
                         onChange={(e) =>
-                          setAction(e.target.value as FarmerReviewInput["action"])
+                          setAction(
+                            e.target.value as FarmerReviewInput["action"],
+                          )
                         }
                         className="h-9 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 dark:bg-surface-overlay"
                       >
-                        <option value="ACCEPT_NEW">ACCEPT_NEW</option>
-                        <option value="LINK_EXISTING">LINK_EXISTING</option>
-                        <option value="NEEDS_INFORMATION">NEEDS_INFORMATION</option>
-                        <option value="REJECTED">REJECTED</option>
+                        <option value="ACCEPT_NEW">
+                          {reviewActionLabel("ACCEPT_NEW", text)}
+                        </option>
+                        <option
+                          value="LINK_EXISTING"
+                          disabled={!canLinkExisting}
+                        >
+                          {reviewActionLabel("LINK_EXISTING", text)}
+                        </option>
+                        <option value="NEEDS_INFORMATION">
+                          {reviewActionLabel("NEEDS_INFORMATION", text)}
+                        </option>
+                        <option value="REJECTED">
+                          {reviewActionLabel("REJECTED", text)}
+                        </option>
                       </select>
                     </label>
-                    {action === "LINK_EXISTING" && (
+                    {effectiveAction === "LINK_EXISTING" && (
                       <label className="space-y-1">
                         <span className="block font-semibold text-ink-secondary">
-                          {text("Chọn khai báo hiện có", "Existing declaration")}
+                          {text(
+                            "Chọn khai báo hiện có",
+                            "Existing declaration",
+                          )}
                         </span>
                         <select
                           required
                           value={existingDeclarationId}
-                          onChange={(e) => setExistingDeclarationId(e.target.value)}
+                          onChange={(e) =>
+                            setExistingDeclarationId(e.target.value)
+                          }
                           className="h-9 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 dark:bg-surface-overlay"
                         >
-                          <option value="">—</option>
+                          <option value="">
+                            {text(
+                              "— Chọn khai báo —",
+                              "— Select declaration —",
+                            )}
+                          </option>
                           {detail.data.candidates.map((c) => (
                             <option key={c.id} value={c.id}>
-                              {c.id.slice(0, 8)} · {c.appliedOn}
+                              {formatSprayDate(c.appliedOn, locale)} ·{" "}
+                              {c.evidenceRef ||
+                                text("Không có tham chiếu", "No ref")}{" "}
+                              (#
+                              {c.id.slice(0, 8)})
                             </option>
                           ))}
                         </select>
@@ -280,31 +970,64 @@ export function FarmerSprayReviewsPage() {
                     <textarea
                       rows={2}
                       required={reasonRequired}
+                      placeholder={text(
+                        "Nhập lý do chấp nhận, từ chối hoặc thông tin cần nông hộ bổ sung...",
+                        "Enter reason for acceptance, rejection, or details needed from the farmer...",
+                      )}
                       value={reason}
                       onChange={(e) => setReason(e.target.value)}
                       className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base p-2.5 dark:bg-surface-overlay"
                     />
+                    {reasonRequired && (
+                      <span className="block text-[11px] font-normal text-ink-secondary">
+                        {text(
+                          "Bắt buộc nhập lý do cho quyết định này hoặc khi tờ khai có cảnh báo trùng / xác nhận không phun.",
+                          "A reason is required for this decision, matching records, or no-spray confirmations.",
+                        )}
+                      </span>
+                    )}
                   </label>
                   <button
                     type="submit"
-                    disabled={busy || (reasonRequired && !reason.trim())}
+                    disabled={
+                      busy ||
+                      (reasonRequired && !reason.trim()) ||
+                      (effectiveAction === "LINK_EXISTING" &&
+                        !existingDeclarationId)
+                    }
                     className="rounded-full bg-accent-primary px-5 py-2 font-semibold text-ink-inverse disabled:opacity-50"
                   >
                     {text("Lưu quyết định", "Submit decision")}
                   </button>
                 </form>
               )}
+
               {detail.data.reviews.length > 0 && (
-                <div className="space-y-1 border-t border-ink-tertiary/15 pt-3">
-                  <h3 className="font-semibold text-ink-secondary">
+                <div className="space-y-2 border-t border-ink-tertiary/15 pt-3.5">
+                  <h3 className="font-display text-sm font-bold text-ink-primary">
                     {text("Lịch sử duyệt", "Review history")}
                   </h3>
-                  <ul className="space-y-1 text-[11px]">
+                  <ul className="space-y-1.5 text-[11px]">
                     {detail.data.reviews.map((r) => (
-                      <li key={r.id}>
-                        <strong>{r.action}</strong> (rev {r.revisionNo})
-                        {r.reason ? `: ${r.reason}` : ""} ·{" "}
-                        {new Date(r.recordedAt).toLocaleString()}
+                      <li
+                        key={r.id}
+                        className="rounded-lg border border-ink-tertiary/15 px-3 py-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-ink-primary">
+                            {reviewActionLabel(r.action, text)}
+                          </span>
+                          <span className="text-ink-tertiary">
+                            {text(
+                              `Lần sửa #${r.revisionNo}`,
+                              `Rev #${r.revisionNo}`,
+                            )}{" "}
+                            · {formatDateTime(r.recordedAt, locale)}
+                          </span>
+                        </div>
+                        {r.reason && (
+                          <p className="mt-1 text-ink-secondary">{r.reason}</p>
+                        )}
                       </li>
                     ))}
                   </ul>

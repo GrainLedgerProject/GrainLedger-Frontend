@@ -117,6 +117,14 @@ export function SprayHistoryModal({
                   <dd>{formatDate(detail.data.appliedOn)}</dd>
                 </div>
                 <div>
+                  <dt>{text("Diện tích đã phun", "Treated area")}</dt>
+                  <dd className="font-mono">
+                    {detail.data.treatedAreaHa
+                      ? `${detail.data.treatedAreaHa} ha`
+                      : "—"}
+                  </dd>
+                </div>
+                <div>
                   <dt>{text("Nguồn thông tin", "Information source")}</dt>
                   <dd>{detail.data.informationSource}</dd>
                 </div>
@@ -140,12 +148,52 @@ export function SprayHistoryModal({
                 </h3>
                 <ul className="divide-y divide-ink-tertiary/15 rounded-xl border border-ink-tertiary/15 bg-surface-base text-sm [overflow-wrap:anywhere] dark:bg-surface-overlay/30">
                   {detail.data.items.map((item) => {
-                    const substance =
-                      substances.data?.find((row) => row.id === item.substanceId)
-                        ?.name ?? item.substanceId;
+                    const resolveSubstance = (id?: string | null) =>
+                      id
+                        ? (substances.data?.find((row) => row.id === id)
+                            ?.name ?? id)
+                        : null;
+                    const ingredientLines =
+                      item.ingredients && item.ingredients.length > 0
+                        ? item.ingredients.map((ing) => {
+                            const label = resolveSubstance(ing.substanceId);
+                            const conc = ing.labelConcentration
+                              ? `${ing.labelConcentration} ${ing.labelConcentrationUnit ?? ""}`.trim()
+                              : "";
+                            return [label, conc].filter(Boolean).join(" · ");
+                          })
+                        : item.substanceId
+                          ? [
+                              [
+                                resolveSubstance(item.substanceId),
+                                item.labelConcentration
+                                  ? `${item.labelConcentration} ${item.labelConcentrationUnit ?? ""}`.trim()
+                                  : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" · "),
+                            ]
+                          : [];
                     return (
-                      <li key={item.id} className="px-4 py-3">
-                        {[item.productName, substance].filter(Boolean).join(" · ") || "—"}
+                      <li key={item.id} className="space-y-1 px-4 py-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-ink-primary">
+                            {item.productName ||
+                              text("Không rõ tên sản phẩm", "Unnamed product")}
+                          </span>
+                          <span className="font-mono text-xs text-ink-secondary">
+                            {item.appliedAmount
+                              ? `${item.appliedAmount} ${item.appliedUnit ?? ""}`.trim()
+                              : text("Chưa ghi lượng", "Amount not recorded")}
+                          </span>
+                        </div>
+                        {ingredientLines.length > 0 && (
+                          <ul className="list-disc space-y-0.5 pl-4 text-xs text-ink-secondary">
+                            {ingredientLines.map((line, idx) => (
+                              <li key={idx}>{line}</li>
+                            ))}
+                          </ul>
+                        )}
                       </li>
                     );
                   })}

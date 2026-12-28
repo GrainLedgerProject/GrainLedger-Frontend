@@ -9,6 +9,7 @@ import { catalogsEndpoints } from "@/api/catalogs";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Modal } from "@/shared/ui/Modal";
+import { MarketFlag } from "@/shared/ui/MarketFlag";
 import {
   Database,
   Plus,
@@ -625,7 +626,18 @@ const MasterDataWorkspace: React.FC = () => {
                     className="hover:bg-surface-raised/60 dark:hover:bg-surface-overlay/40 transition-colors"
                   >
                     <td className="py-3 px-4 font-mono font-bold text-accent-primary">
-                      {item.code || "N/A"}
+                      {activeTab === "MARKETS" ? (
+                        <span className="inline-flex items-center gap-2">
+                          <MarketFlag
+                            code={item.code}
+                            name={item.name}
+                            size="sm"
+                          />
+                          <span>{item.code || "N/A"}</span>
+                        </span>
+                      ) : (
+                        item.code || "N/A"
+                      )}
                     </td>
                     <td className="py-3 px-4 font-semibold text-ink-primary">
                       {item.name}
@@ -686,7 +698,15 @@ const MasterDataWorkspace: React.FC = () => {
           <header className="flex items-center justify-between gap-3 border-b border-ink-tertiary/15 bg-surface-raised p-5">
             <div className="flex min-w-0 items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-accent-primary/10 text-accent-primary">
-                <CatalogIcon size={20} weight="bold" aria-hidden="true" />
+                {activeTab === "MARKETS" && (formData.code || formData.name) ? (
+                  <MarketFlag
+                    code={formData.code}
+                    name={formData.name}
+                    size="lg"
+                  />
+                ) : (
+                  <CatalogIcon size={20} weight="bold" aria-hidden="true" />
+                )}
               </div>
               <div className="min-w-0">
                 <p className="text-xs text-ink-secondary">

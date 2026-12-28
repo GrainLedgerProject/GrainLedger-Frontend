@@ -180,7 +180,8 @@ it("opens spray history in a modal for a plot link and loads declaration details
   fireEvent.click(await dialog.findByRole("button", { name: "Details" }));
   expect(await dialog.findByText("Farmer diary")).toBeTruthy();
   expect(dialog.getByText("EV-900")).toBeTruthy();
-  expect(await dialog.findByText("BioProtect · Azoxystrobin")).toBeTruthy();
+  expect(await dialog.findByText("BioProtect")).toBeTruthy();
+  expect(await dialog.findByText("Azoxystrobin")).toBeTruthy();
 
   fireEvent.click(dialog.getByRole("button", { name: "Back to list" }));
   expect(await dialog.findByRole("button", { name: "Details" })).toBeTruthy();
@@ -249,4 +250,62 @@ it("filters catalog rice varieties in the link-plot selector by name or code and
     riceVariety: null,
     riceVarietyId: "var-2",
   });
+});
+
+it("runs one-click preharvest purchase eligibility check from a plot-season row", async () => {
+  calls.mockImplementation(async (input, init) => {
+    const endpoint = url(input);
+    if (endpoint.pathname === `/api/crop-seasons/${season.id}`) return Response.json(season);
+    if (endpoint.pathname === "/api/plot-seasons") {
+      return page([{
+        id: "link-check",
+        plotId: plot.id,
+        seasonId: season.id,
+        plotCode: plot.code,
+        seasonName: season.name,
+        riceVariety: "ST25",
+        targetMarketId: "mkt-eu",
+        targetMarketName: "European Union",
+        canEdit: true,
+        canDelete: false,
+      }]);
+    }
+    if (endpoint.pathname === "/api/preharvest/reviews") {
+      return Response.json({ items: [] });
+    }
+    if (endpoint.pathname === "/api/preharvest/quick-check" && init?.method === "POST") {
+      return Response.json({
+        id: "rev-001",
+        plotSeasonId: "link-check",
+        marketId: "mkt-eu",
+        harvestOn: "2027-02-15",
+        status: "ELIGIBLE_FOR_SAMPLING",
+        recordedStatus: "ELIGIBLE_FOR_SAMPLING",
+        sprayCount: 1,
+        pendingFarmerSubmissionCount: 0,
+        incompleteSprayItemCount: 0,
+        noSpraysConfirmed: false,
+        evidenceRef: "AUTO",
+        reason: "All spray intervals satisfy market rules.",
+        reviewedAt: "2027-02-01T08:00:00Z",
+        reviewedBy: "actor",
+        findings: ["PHI passed for Tricyclazole (16 days >= 14 days)."],
+        harvestDateSource: "HARVEST_REPORTED",
+      });
+    }
+    return page([season]);
+  });
+
+  openAs("CUSTOMER_PROCUREMENT_OFFICER", ["farms.write"]);
+  fireEvent.click(await screen.findByRole("button", { name: season.name }));
+  expect(await screen.findByText("European Union")).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: /Check purchase eligibility/ }));
+
+  const dialog = within(await screen.findByRole("dialog", { name: "Check purchase eligibility" }));
+  fireEvent.click(dialog.getByRole("button", { name: "Check purchase eligibility" }));
+
+  expect(await dialog.findByText("All spray intervals satisfy market rules.")).toBeTruthy();
+  expect(dialog.getByText("PHI passed for Tricyclazole (16 days >= 14 days).")).toBeTruthy();
+  const quickCheck = requests("POST").find(([input]) => url(input).pathname === "/api/preharvest/quick-check");
+  expect(JSON.parse(String(quickCheck?.[1]?.body))).toEqual({ plotSeasonId: "link-check" });
 });

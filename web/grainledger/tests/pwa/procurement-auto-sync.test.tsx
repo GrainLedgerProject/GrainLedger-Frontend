@@ -27,7 +27,7 @@ beforeEach(async () => {
   });
   await useUiStore.getState().checkConnection();
   await withStore(STORES.PROCUREMENT_QUEUE, "readwrite", (store) => store.clear());
-  vi.mocked(procurementEndpoints.registerProcurement).mockReset().mockResolvedValue({} as never);
+  vi.mocked(procurementEndpoints.registerProcurement).mockReset().mockResolvedValue({ id: "confirmed-receipt" } as never);
   Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
   useAuthStore.setState({ isAuthenticated: true });
   useUiStore.setState({ isOnline: false, isBackendConnected: false, procurementSyncMode: "auto", pendingOfflineCount: 0 });
@@ -51,7 +51,7 @@ describe("procurement synchronization policy", () => {
     await queueProcurement(request("active-1"));
     let release!: () => void;
     vi.mocked(procurementEndpoints.registerProcurement).mockImplementationOnce(
-      () => new Promise((resolve) => { release = () => resolve({} as never); }),
+      () => new Promise((resolve) => { release = () => resolve({ id: "confirmed-receipt" } as never); }),
     );
     useUiStore.setState({ isOnline: true, isBackendConnected: true });
     renderHook(() => useProcurementSync());
@@ -67,7 +67,7 @@ describe("procurement synchronization policy", () => {
     await queueProcurement(request("switch-2"));
     let release!: () => void;
     vi.mocked(procurementEndpoints.registerProcurement).mockImplementationOnce(
-      () => new Promise((resolve) => { release = () => resolve({} as never); }),
+      () => new Promise((resolve) => { release = () => resolve({ id: "confirmed-receipt" } as never); }),
     );
     useUiStore.setState({ isOnline: true, isBackendConnected: true });
     renderHook(() => useProcurementSync());

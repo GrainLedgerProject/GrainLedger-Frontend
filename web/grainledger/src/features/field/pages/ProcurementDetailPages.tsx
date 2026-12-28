@@ -289,6 +289,24 @@ function SourceLotDetailBody({
                 {record.moisturePercent}%
               </dd>
             </div>
+            {(record.harvestedOn || record.preharvestReviewId) && (
+              <>
+                <div>
+                  <dt>{text("Ngày thu hoạch thực tế", "Actual harvest date")}</dt>
+                  <dd className="font-mono text-ink-primary">
+                    {record.harvestedOn || "—"}
+                  </dd>
+                </div>
+                <div>
+                  <dt>{text("Mã sàng lọc trước thu mua", "Preharvest review ID")}</dt>
+                  <dd className="font-mono text-ink-primary">
+                    {record.preharvestReviewId
+                      ? record.preharvestReviewId.slice(0, 8)
+                      : "—"}
+                  </dd>
+                </div>
+              </>
+            )}
             <div>
               <dt>{text("Khả dụng", "Usable stock")}</dt>
               <dd>
@@ -801,6 +819,20 @@ export function ProcurementDetailPage() {
                         <span className="mt-0.5 block text-xs text-ink-secondary">
                           {line.seasonName ?? line.seasonId} · {line.riceVariety}
                         </span>
+                        {(line.harvestedOn || line.preharvestReviewId) && (
+                          <span className="mt-0.5 block font-mono text-[11px] text-ink-tertiary">
+                            {[
+                              line.harvestedOn
+                                ? `${text("Thu hoạch", "Harvest")}: ${line.harvestedOn}`
+                                : null,
+                              line.preharvestReviewId
+                                ? `${text("Sàng lọc", "Review")}: #${line.preharvestReviewId.slice(0, 8)}`
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        )}
                       </td>
                       <td className="text-end whitespace-nowrap">
                         <MassValue value={line.netMassKg} />

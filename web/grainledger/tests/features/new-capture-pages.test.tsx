@@ -158,6 +158,245 @@ describe("New Farmer Portal & Field Capture Screens", () => {
     expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
   });
 
+  it("renders FarmerSprayReviewsPage with readable context, ingredients, candidates, and localized decisions", async () => {
+    const subPayload = JSON.stringify({
+      assignmentId: "asg-1",
+      appliedOn: "2027-01-12",
+      treatedAreaHa: "1.5",
+      evidenceRef: "Sổ tay canh tác #12",
+      noSpraysConfirmed: false,
+      items: [
+        {
+          productName: "Beam 75WP",
+          appliedAmount: "0.5",
+          appliedUnit: "KG",
+          ingredients: [
+            {
+              substanceId: "sub-tcz",
+              labelConcentration: "75",
+              labelConcentrationUnit: "%",
+            },
+          ],
+        },
+      ],
+    });
+    const noSprayPayload = JSON.stringify({
+      assignmentId: "asg-1",
+      appliedOn: "2027-01-15",
+      noSpraysConfirmed: true,
+      items: [],
+    });
+
+    vi.spyOn(catalogsEndpoints, "getActiveSubstances").mockResolvedValue({
+      items: [{ id: "sub-tcz", code: "TCZ", name: "Tricyclazole" }],
+      page: 1,
+      pageSize: 50,
+      totalCount: 1,
+      hasMore: false,
+    });
+    vi.spyOn(farmerAccessEndpoints, "getLinks").mockResolvedValue({
+      items: [
+        {
+          id: "link-1",
+          companyId: "c-1",
+          farmerId: "f-1",
+          farmerName: "Nguyễn Văn A",
+          farmerCode: "FRM-001",
+          userId: "farmer-u-1",
+          email: "nva@example.com",
+          status: "ACTIVE",
+          version: 1,
+        },
+      ],
+    });
+    vi.spyOn(farmerAccessEndpoints, "getLinkAssignments").mockResolvedValue({
+      items: [
+        {
+          id: "asg-1",
+          companyId: "c-1",
+          plotSeasonId: "ps-1",
+          code: "THUA-01",
+          name: "Đông Xuân 2027",
+          riceVariety: "ST25",
+          targetMarketId: "m-eu",
+          targetMarketName: "European Union",
+          startsOn: "2026-12-01",
+          endsOn: "2027-04-01",
+          version: 1,
+        },
+      ],
+    });
+    vi.spyOn(procurementEndpoints, "getPlotSeasons").mockResolvedValue({
+      items: [
+        {
+          id: "ps-1",
+          plotId: "p-1",
+          seasonId: "s-1",
+          plotCode: "THUA-01",
+          seasonName: "Đông Xuân 2027",
+          riceVariety: "ST25",
+          targetMarketId: "m-eu",
+          targetMarketCode: "EU",
+          targetMarketName: "European Union",
+          canEdit: true,
+          canDelete: false,
+        },
+      ],
+      page: 1,
+      pageSize: 50,
+      totalCount: 1,
+      hasMore: false,
+    });
+    vi.spyOn(farmerReviewEndpoints, "getReviews").mockResolvedValue({
+      items: [
+        {
+          id: "rev-11112222",
+          companyId: "c-1",
+          assignmentId: "asg-1",
+          farmerUserId: "farmer-u-1",
+          status: "SUBMITTED",
+          payload: subPayload,
+          revisionNo: 2,
+          version: 3,
+          createdAt: "2027-01-12T08:00:00Z",
+          updatedAt: "2027-01-13T09:00:00Z",
+        },
+        {
+          id: "rev-33334444",
+          companyId: "c-1",
+          assignmentId: "asg-1",
+          farmerUserId: "farmer-u-1",
+          status: "ACCEPTED",
+          payload: noSprayPayload,
+          revisionNo: 1,
+          version: 2,
+          createdAt: "2027-01-15T08:00:00Z",
+          updatedAt: "2027-01-16T09:00:00Z",
+        },
+      ],
+      page: 1,
+      pageSize: 20,
+      hasMore: false,
+    });
+    vi.spyOn(farmerReviewEndpoints, "getReviewDetail").mockImplementation(
+      async (id) => ({
+        submission: {
+          id,
+          companyId: "c-1",
+          assignmentId: "asg-1",
+          farmerUserId: "farmer-u-1",
+          status: id === "rev-11112222" ? "SUBMITTED" : "ACCEPTED",
+          payload: id === "rev-11112222" ? subPayload : noSprayPayload,
+          revisionNo: id === "rev-11112222" ? 2 : 1,
+          version: id === "rev-11112222" ? 3 : 2,
+          createdAt: "2027-01-12T08:00:00Z",
+          updatedAt: "2027-01-13T09:00:00Z",
+        },
+        candidates:
+          id === "rev-11112222"
+            ? [
+                {
+                  id: "decl-99998888",
+                  appliedOn: "2027-01-12",
+                  evidenceRef: "Biên bản phun #4",
+                },
+              ]
+            : [],
+        reviews: [
+          {
+            id: "ev-1",
+            submissionId: id,
+            revisionNo: 1,
+            action: "SUBMITTED",
+            actorId: "farmer-u-1",
+            recordedAt: "2027-01-12T08:05:00Z",
+          },
+        ],
+        corrections:
+          id === "rev-11112222"
+            ? [
+                {
+                  id: "cor-1",
+                  companyId: "c-1",
+                  farmerUserId: "farmer-u-1",
+                  submissionId: id,
+                  officialDeclarationId: "decl-99998888",
+                  reason: "Bổ sung chính xác liều lượng 0.5 KG",
+                  recordedAt: "2027-01-13T08:00:00Z",
+                },
+              ]
+            : [],
+      }),
+    );
+    const decideSpy = vi
+      .spyOn(farmerReviewEndpoints, "decideReview")
+      .mockResolvedValue({
+        id: "rev-11112222",
+        companyId: "c-1",
+        assignmentId: "asg-1",
+        farmerUserId: "farmer-u-1",
+        status: "ACCEPTED",
+        payload: subPayload,
+        revisionNo: 2,
+        version: 4,
+        createdAt: "2027-01-12T08:00:00Z",
+        updatedAt: "2027-01-13T10:00:00Z",
+      });
+
+    const { container } = wrap(<FarmerSprayReviewsPage />);
+
+    expect(await screen.findByText(/Beam 75WP \(0.5 KG\)/)).toBeTruthy();
+    expect((await screen.findAllByText(/Nguyễn Văn A/)).length).toBeGreaterThan(0);
+    await waitFor(() => {
+      expect(container.querySelector("svg[data-market-flag='EU']")).not.toBeNull();
+    });
+
+    // Open the first submission
+    fireEvent.click(
+      screen.getByRole("button", { name: /Beam 75WP \(0.5 KG\)/ }),
+    );
+    expect(await screen.findByText("Tricyclazole (TCZ)")).toBeTruthy();
+    expect(screen.getByText("75 %")).toBeTruthy();
+    expect(screen.getByText("1.5 ha")).toBeTruthy();
+    expect(screen.getByText(/Biên bản phun #4/)).toBeTruthy();
+    expect(screen.getByText("Bổ sung chính xác liều lượng 0.5 KG")).toBeTruthy();
+    expect(screen.getByText("Nông hộ gửi duyệt")).toBeTruthy();
+
+    // Decision dropdown uses readable Vietnamese labels
+    expect(
+      screen.getByRole("option", { name: "Chấp nhận & tạo khai báo mới" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "ACCEPT_NEW" })).toBeNull();
+
+    // Submit decision with required reason (due to matching candidate)
+    fireEvent.change(screen.getByLabelText(/Lý do \/ ghi chú/), {
+      target: { value: "Đã xác minh với kỹ thuật viên" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Lưu quyết định" }));
+    await waitFor(() => {
+      expect(decideSpy).toHaveBeenCalledWith(
+        "rev-11112222",
+        expect.objectContaining({
+          expectedVersion: 3,
+          payload: expect.objectContaining({
+            action: "ACCEPT_NEW",
+            reason: "Đã xác minh với kỹ thuật viên",
+          }),
+        }),
+      );
+    });
+
+    // Switch to the no-spray submission
+    fireEvent.click(
+      screen.getByRole("button", { name: /Xác nhận không phun thuốc/ }),
+    );
+    expect(
+      await screen.findByText(
+        "Nông hộ xác nhận KHÔNG phun thuốc BVTV trong vụ mùa này.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("renders PesticideProductsPage", async () => {
     vi.spyOn(pesticideProductEndpoints, "list").mockResolvedValue({
       items: [
@@ -396,6 +635,128 @@ describe("New Farmer Portal & Field Capture Screens", () => {
     expect(await screen.findByText("THUA-CAL-01")).toBeTruthy();
   });
 
+  it("renders readable, filterable, and actionable status labels on CropCalendarPage", async () => {
+    vi.spyOn(cropCalendarEndpoints, "getOverview").mockResolvedValue({
+      items: [
+        {
+          plotSeasonId: "ps-screen",
+          plotCode: "THUA-01",
+          farmerCode: "ND-01",
+          farmerName: "Nguyễn Văn A",
+          seasonName: "Đông Xuân 2027",
+          startsOn: "2026-12-01",
+          endsOn: "2027-04-30",
+          plannedHarvestOn: "2027-03-20",
+          sprayCount: 1,
+          procurementCount: 0,
+          status: "HARVEST_PLANNED",
+          attention: "SCREENING_NOT_RECORDED",
+        },
+        {
+          plotSeasonId: "ps-appt",
+          plotCode: "THUA-02",
+          farmerCode: "ND-02",
+          farmerName: "Trần Thị B",
+          seasonName: "Đông Xuân 2027",
+          startsOn: "2026-12-01",
+          endsOn: "2027-04-30",
+          reportedHarvestOn: "2027-03-25",
+          plannedProcurementOn: "2027-03-20",
+          sprayCount: 0,
+          procurementCount: 0,
+          status: "HARVESTED_REPORTED",
+          attention: "APPOINTMENT_BEFORE_HARVEST",
+        },
+        {
+          plotSeasonId: "ps-ok",
+          plotCode: "THUA-03",
+          farmerCode: "ND-03",
+          farmerName: "Lê Văn C",
+          seasonName: "Đông Xuân 2027",
+          startsOn: "2026-12-01",
+          endsOn: "2027-04-30",
+          reportedHarvestOn: "2027-03-10",
+          purchasedOn: "2027-03-12",
+          sprayCount: 1,
+          procurementCount: 2,
+          recordedReviewStatus: "ELIGIBLE_FOR_SAMPLING",
+          status: "PURCHASED",
+          attention: null,
+        },
+        {
+          plotSeasonId: "ps-missing",
+          plotCode: "THUA-04",
+          farmerCode: "ND-04",
+          farmerName: "Phạm Văn D",
+          seasonName: "Đông Xuân 2027",
+          startsOn: "2026-12-01",
+          endsOn: "2027-04-30",
+          sprayCount: 0,
+          procurementCount: 0,
+          status: "GROWING",
+          attention: "HARVEST_DATE_MISSING",
+        },
+      ],
+      page: 1,
+      pageSize: 20,
+      totalCount: 4,
+      hasMore: false,
+      from: "2026-12-01",
+      to: "2027-04-30",
+    });
+    vi.spyOn(cropCalendarEndpoints, "getPlotSeasonCalendar").mockResolvedValue({
+      plotSeasonId: "ps-appt",
+      plotCode: "THUA-02",
+      seasonName: "Đông Xuân 2027",
+      farmerCode: "ND-02",
+      companyId: "c-1",
+      status: "HARVESTED_REPORTED",
+      canRecordFarmerDates: false,
+      canPlanProcurement: true,
+      milestones: [],
+      events: [],
+      warnings: [],
+    });
+
+    wrap(<CropCalendarPage />);
+
+    // Localized statuses and attention labels appear, never raw enum codes
+    expect(await screen.findByText("Đã có lịch thu hoạch")).toBeTruthy();
+    expect(screen.getAllByText("Đã báo thu hoạch").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Đã thu mua").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Đang canh tác").length).toBeGreaterThan(0);
+    expect(screen.getByText("Chưa sàng lọc trước thu mua")).toBeTruthy();
+    expect(screen.getByText("Hẹn thu mua trước thu hoạch")).toBeTruthy();
+    expect(screen.getByText("Chưa có ngày thu hoạch")).toBeTruthy();
+    expect(screen.getByText("Đủ điều kiện thu mua / lấy mẫu")).toBeTruthy();
+    expect(screen.getByText("2 phiếu PRC")).toBeTruthy();
+
+    expect(screen.queryByText("SCREENING_NOT_RECORDED")).toBeNull();
+    expect(screen.queryByText("APPOINTMENT_BEFORE_HARVEST")).toBeNull();
+    expect(screen.queryByText("HARVEST_DATE_MISSING")).toBeNull();
+    expect(screen.queryByText("HARVESTED_REPORTED")).toBeNull();
+    expect(screen.queryByText("PURCHASED")).toBeNull();
+
+    // Direct preharvest link
+    expect(
+      screen.getByRole("link", { name: "Sàng lọc ngay" }).getAttribute("href"),
+    ).toBe("/field/preharvest?plotSeasonId=ps-screen");
+
+    // Quick status tab filtering
+    fireEvent.click(screen.getByRole("tab", { name: /Cần chú ý/ }));
+    expect(screen.queryByText("THUA-03")).toBeNull();
+    expect(screen.getByText("THUA-01")).toBeTruthy();
+    expect(screen.getByText("THUA-02")).toBeTruthy();
+    expect(screen.getByText("THUA-04")).toBeTruthy();
+
+    // Adjusting appointment opens calendar with localized status badge
+    fireEvent.click(screen.getByRole("button", { name: "Đổi lịch hẹn" }));
+    expect(
+      await screen.findByRole("heading", { name: "THUA-02 · Đông Xuân 2027" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/THUA-02 · Đông Xuân 2027 · HARVESTED_REPORTED/)).toBeNull();
+  });
+
   it("renders ProcurementCostsPanel with summary totals and cost row", async () => {
     vi.spyOn(procurementCostEndpoints, "list").mockResolvedValue({
       procurementId: "proc-1",
@@ -454,5 +815,340 @@ describe("New Farmer Portal & Field Capture Screens", () => {
       />,
     );
     expect(await screen.findByText("Thanh toán lúa tươi")).toBeTruthy();
+  });
+
+  it("records multi-ingredient spray directly without draft/submit controls on FarmerSpraySubmissionsPage", async () => {
+    vi.spyOn(farmerPortalEndpoints, "getAssignments").mockResolvedValue({
+      items: [
+        {
+          id: "asg-1",
+          companyId: "c-1",
+          companyName: "Mekong Export",
+          plotSeasonId: "ps-1",
+          code: "PLT-01",
+          name: "Đông Xuân 2027",
+          riceVariety: "ST25",
+          targetMarketId: "m-1",
+          targetMarketName: "EU",
+          startsOn: "2026-01-01",
+          endsOn: "2027-06-30",
+          version: 1,
+        },
+      ],
+    });
+    vi.spyOn(farmerPortalEndpoints, "getSubstances").mockResolvedValue({
+      items: [
+        { id: "sub-1", code: "AZO", name: "Azoxystrobin" },
+        { id: "sub-2", code: "DIF", name: "Difenoconazole" },
+      ],
+    });
+    vi.spyOn(pesticideProductEndpoints, "list").mockResolvedValue({
+      items: [],
+      hasMore: false,
+    });
+    vi.spyOn(farmerPortalEndpoints, "getSubmissions").mockResolvedValue({
+      items: [
+        {
+          id: "subm-1",
+          companyId: "c-1",
+          assignmentId: "asg-1",
+          farmerUserId: "u-1",
+          status: "RECORDED",
+          revisionNo: 1,
+          version: 1,
+          officialDeclarationId: "decl-1",
+          createdAt: "2026-02-01T08:00:00Z",
+          updatedAt: "2026-02-01T08:00:00Z",
+          payload: JSON.stringify({
+            assignmentId: "asg-1",
+            appliedOn: "2026-02-01",
+            treatedAreaHa: "1.5",
+            items: [
+              {
+                productName: "Amistar Top",
+                appliedAmount: "0.75",
+                appliedUnit: "L",
+              },
+            ],
+          }),
+        },
+      ],
+      page: 1,
+      pageSize: 20,
+      hasMore: false,
+    });
+    vi.spyOn(farmerPortalEndpoints, "getCorrectionRequests").mockResolvedValue({
+      items: [],
+    });
+    const recordSpy = vi
+      .spyOn(farmerPortalEndpoints, "recordSpray")
+      .mockResolvedValue({
+        id: "subm-2",
+        companyId: "c-1",
+        assignmentId: "asg-1",
+        farmerUserId: "u-1",
+        status: "RECORDED",
+        revisionNo: 1,
+        version: 1,
+        createdAt: "2026-02-02T08:00:00Z",
+        updatedAt: "2026-02-02T08:00:00Z",
+        payload: "{}",
+      });
+
+    wrap(<FarmerSpraySubmissionsPage />);
+
+    expect(await screen.findByText(/Amistar Top \(0\.75 L\)/)).toBeTruthy();
+    expect(screen.getByText("Đã ghi nhận")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Lưu bản nháp" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Nộp duyệt" })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText(/Thửa - vụ được phân công/), {
+      target: { value: "asg-1" },
+    });
+    fireEvent.change(screen.getByLabelText("Diện tích đã phun (ha)"), {
+      target: { value: "1.2" },
+    });
+    fireEvent.change(screen.getByLabelText("Tên sản phẩm"), {
+      target: { value: "Combo Duo" },
+    });
+    fireEvent.change(screen.getByLabelText("Lượng sản phẩm đã phun"), {
+      target: { value: "0.6" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "+ Thêm hoạt chất" }));
+    const subSelects = screen.getAllByLabelText("Hoạt chất");
+    const concInputs = screen.getAllByLabelText("Nồng độ trên nhãn");
+    fireEvent.change(subSelects[0], { target: { value: "sub-1" } });
+    fireEvent.change(concInputs[0], { target: { value: "200" } });
+    fireEvent.change(subSelects[1], { target: { value: "sub-2" } });
+    fireEvent.change(concInputs[1], { target: { value: "125" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Ghi nhận khai báo" }));
+    await waitFor(() => expect(recordSpy).toHaveBeenCalledTimes(1));
+    expect(recordSpy.mock.calls[0][0].payload).toMatchObject({
+      assignmentId: "asg-1",
+      treatedAreaHa: "1.2",
+      items: [
+        {
+          productName: "Combo Duo",
+          appliedAmount: "0.6",
+          appliedUnit: "L",
+          substanceId: null,
+          ingredients: [
+            { substanceId: "sub-1", labelConcentration: "200", labelConcentrationUnit: "G/L" },
+            { substanceId: "sub-2", labelConcentration: "125", labelConcentrationUnit: "G/L" },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("renders monthly calendar grid with PHI end and spray product details on FarmerCropCalendarPage", async () => {
+    vi.spyOn(farmerPortalEndpoints, "getAssignments").mockResolvedValue({
+      items: [
+        {
+          id: "asg-1",
+          companyId: "c-1",
+          companyName: "Mekong Export",
+          plotSeasonId: "ps-1",
+          code: "PLT-01",
+          name: "Đông Xuân 2027",
+          riceVariety: "ST25",
+          startsOn: "2027-01-01",
+          endsOn: "2027-04-30",
+          version: 1,
+        },
+      ],
+    });
+    vi.spyOn(cropCalendarEndpoints, "getPlotSeasonCalendar").mockResolvedValue({
+      plotSeasonId: "ps-1",
+      plotCode: "PLT-01",
+      seasonName: "Đông Xuân 2027",
+      farmerCode: "FRM-01",
+      companyId: "c-1",
+      status: "ACTIVE",
+      canRecordFarmerDates: true,
+      canPlanProcurement: false,
+      milestones: [],
+      warnings: [],
+      events: [
+        {
+          kind: "SPRAY",
+          date: "2027-02-05",
+          label: "Phun thuốc",
+          source: "Farmer",
+          treatedAreaHa: 1.5,
+          sprayProducts: [
+            {
+              name: "Amistar Top",
+              appliedAmount: 0.75,
+              appliedUnit: "L",
+              activeSubstances: ["Azoxystrobin", "Difenoconazole"],
+              phiDays: 14,
+              phiSimulated: true,
+              earliestHarvestOn: "2027-02-19",
+              phiNote: "Tham khảo nhãn demo.",
+            },
+          ],
+        },
+        {
+          kind: "PHI_END",
+          date: "2027-02-19",
+          label: "Hết PHI",
+          source: "Rule",
+        },
+      ],
+    });
+
+    wrap(<FarmerCropCalendarPage />);
+
+    expect(await screen.findByRole("grid")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Hết PHI" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Phun thuốc" }));
+    expect(await screen.findByText(/Amistar Top/)).toBeTruthy();
+    expect(screen.getByText(/0\.75 L/)).toBeTruthy();
+    expect(screen.getByText(/1\.5 ha/)).toBeTruthy();
+  });
+
+  it("scopes FarmerAccessPage directly when opened with ?farmerId=", async () => {
+    const getFarmerSpy = vi
+      .spyOn(procurementEndpoints, "getFarmer")
+      .mockResolvedValue({
+        id: "f-9",
+        code: "FRM-0009",
+        name: "Trần Văn C",
+        email: "tvc@example.com",
+      });
+    const getLinksSpy = vi
+      .spyOn(farmerAccessEndpoints, "getLinks")
+      .mockResolvedValue({ items: [] });
+    const getInvitesSpy = vi
+      .spyOn(farmerAccessEndpoints, "getInvitations")
+      .mockResolvedValue({ items: [] });
+    vi.spyOn(procurementEndpoints, "getPlots").mockResolvedValue({
+      items: [],
+      page: 1,
+      pageSize: 100,
+      totalCount: 0,
+      hasMore: false,
+    });
+    vi.spyOn(procurementEndpoints, "getPlotSeasons").mockResolvedValue({
+      items: [],
+      page: 1,
+      pageSize: 100,
+      totalCount: 0,
+      hasMore: false,
+    });
+
+    wrap(<FarmerAccessPage />, "/field/farmer-access?farmerId=f-9");
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /FRM-0009 · Trần Văn C/ }),
+    ).toBeTruthy();
+    expect(getFarmerSpy).toHaveBeenCalledWith("f-9");
+    expect(getLinksSpy).toHaveBeenCalledWith({ farmerId: "f-9" });
+    expect(getInvitesSpy).toHaveBeenCalledWith({ farmerId: "f-9" });
+    expect(screen.queryByRole("combobox", { name: "Nông hộ" })).toBeNull();
+    expect(
+      (screen.getByLabelText("Email nhận lời mời") as HTMLInputElement).value,
+    ).toBe("tvc@example.com");
+  });
+
+  it("clears previous purchase eligibility check panel when switching plot-season on PreharvestScreeningPage", async () => {
+    vi.spyOn(preharvestEndpoints, "getPolicy").mockResolvedValue({
+      requireReviewForProcurement: true,
+      version: 1,
+    });
+    vi.spyOn(preharvestEndpoints, "getReviews").mockResolvedValue({
+      items: [],
+    });
+    vi.spyOn(plotSeasonContextEndpoints, "getMarketOptions").mockResolvedValue({
+      items: [{ id: "m-1", code: "EU", name: "European Union" }],
+    });
+    vi.spyOn(procurementEndpoints, "getPlotSeasons").mockResolvedValue({
+      items: [
+        {
+          id: "ps-1",
+          plotId: "plot-1",
+          seasonId: "s-1",
+          plotCode: "PLT-01",
+          seasonName: "Đông Xuân 2027",
+          riceVariety: "ST25",
+          targetMarketId: "m-1",
+          createdBy: "u-1",
+          version: 1,
+          canEdit: true,
+          canDelete: false,
+        },
+        {
+          id: "ps-2",
+          plotId: "plot-2",
+          seasonId: "s-1",
+          plotCode: "PLT-02",
+          seasonName: "Đông Xuân 2027",
+          riceVariety: "OM18",
+          targetMarketId: "m-1",
+          createdBy: "u-1",
+          version: 1,
+          canEdit: true,
+          canDelete: false,
+        },
+      ],
+      page: 1,
+      pageSize: 100,
+      totalCount: 2,
+      hasMore: false,
+    });
+    vi.spyOn(
+      cropCalendarEndpoints,
+      "getPlotSeasonCalendar",
+    ).mockResolvedValue({
+      plotSeasonId: "ps-1",
+      plotCode: "PLT-01",
+      seasonName: "Đông Xuân 2027",
+      farmerCode: "FRM-01",
+      companyId: "c-1",
+      status: "ACTIVE",
+      canRecordFarmerDates: false,
+      canPlanProcurement: true,
+      milestones: [],
+      events: [],
+      warnings: [],
+    });
+    vi.spyOn(preharvestEndpoints, "quickCheck").mockResolvedValue({
+      id: "rev-1",
+      plotSeasonId: "ps-1",
+      marketId: "m-1",
+      harvestOn: "2027-02-20",
+      status: "ELIGIBLE_FOR_SAMPLING",
+      recordedStatus: "ELIGIBLE_FOR_SAMPLING",
+      sprayCount: 1,
+      pendingFarmerSubmissionCount: 0,
+      incompleteSprayItemCount: 0,
+      noSpraysConfirmed: false,
+      evidenceRef: "AUTO",
+      reason: "Thửa PLT-01 đạt điều kiện thu mua.",
+      reviewedAt: "2027-02-01T08:00:00Z",
+      reviewedBy: "u-1",
+      findings: ["PHI đạt 18 ngày."],
+      harvestDateSource: "HARVEST_REPORTED",
+    });
+
+    wrap(<PreharvestScreeningPage />);
+
+    const selector = await screen.findByLabelText("Chọn thửa - vụ");
+    await screen.findByRole("option", { name: /PLT-01/ });
+    fireEvent.change(selector, { target: { value: "ps-1" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Kiểm tra điều kiện thu mua" }),
+    );
+    expect(
+      await screen.findByText("Thửa PLT-01 đạt điều kiện thu mua."),
+    ).toBeTruthy();
+
+    fireEvent.change(selector, { target: { value: "ps-2" } });
+    expect(
+      screen.queryByText("Thửa PLT-01 đạt điều kiện thu mua."),
+    ).toBeNull();
+    expect(screen.queryByText("PHI đạt 18 ngày.")).toBeNull();
   });
 });

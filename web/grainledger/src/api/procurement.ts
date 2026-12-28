@@ -51,6 +51,7 @@ export interface SprayDeclarationDetail {
   appliedOn: string;
   informationSource: string;
   evidenceRef: string | null;
+  treatedAreaHa?: string | null;
   capturedAt: string;
   recordedAt: string;
   recordedBy?: string | null;
@@ -95,6 +96,8 @@ export interface ProcurementLineResponse {
   initialStock?: ProcurementInitialStock;
   plotCode?: string | null;
   seasonName?: string | null;
+  harvestedOn?: string | null;
+  preharvestReviewId?: string | null;
 }
 
 /**
@@ -171,6 +174,8 @@ export interface SourceLotDetail {
   seasonName: string | null;
   initialNetMassKg: string;
   moisturePercent: string;
+  harvestedOn?: string | null;
+  preharvestReviewId?: string | null;
   receivingStatus: string;
   usableStockKg: string;
   currentStock: { currentStockLotId: string; currentStockLotCode: string; locationId: string; onHandKg: string; availableKg: string }[];
@@ -216,23 +221,24 @@ export interface ProcurementReferenceResponse {
 }
 
 export const procurementEndpoints = {
-  getReferenceData: (params?: Record<string, string | number>) => {
+  getReferenceData: (params?: Record<string, string | number>, signal?: AbortSignal) => {
     const qs = params
       ? "?" + new URLSearchParams(params as Record<string, string>).toString()
       : "";
     return apiFetch<ProcurementReferenceResponse>(
       `/api/procurement-reference-data${qs}`,
+      signal && { signal },
     );
   },
   getSourceLot: (id: string) =>
     apiFetch<SourceLotDetail>(`/api/source-lots/${encodeURIComponent(id)}`),
 
   // Farmers
-  getFarmers: (params?: Record<string, string | number>) => {
+  getFarmers: (params?: Record<string, string | number>, signal?: AbortSignal) => {
     const qs = params
       ? "?" + new URLSearchParams(params as Record<string, string>).toString()
       : "";
-    return apiFetch<unknown>(`/api/farmers${qs}`);
+    return apiFetch<unknown>(`/api/farmers${qs}`, signal && { signal });
   },
   createFarmer: (req: RegisterFarmerRequest) =>
     apiFetch<FarmerResponse>("/api/farmers", {
@@ -258,11 +264,11 @@ export const procurementEndpoints = {
     apiFetch<unknown>(`/api/farmers/${encodeURIComponent(id)}`),
 
   // Plots
-  getPlots: (params?: Record<string, string | number>) => {
+  getPlots: (params?: Record<string, string | number>, signal?: AbortSignal) => {
     const qs = params
       ? "?" + new URLSearchParams(params as Record<string, string>).toString()
       : "";
-    return apiFetch<ApiPage<PlotListItem> | PlotListItem[]>(`/api/plots${qs}`);
+    return apiFetch<ApiPage<PlotListItem> | PlotListItem[]>(`/api/plots${qs}`, signal && { signal });
   },
   createPlot: (req: RegisterPlotRequest) =>
     apiFetch<PlotResponse>("/api/plots", {
@@ -309,8 +315,8 @@ export const procurementEndpoints = {
     }),
 
   // Plot Seasons
-  getPlotSeasons: (params?: ReferenceQuery & { plotId?: string; seasonId?: string }) =>
-    apiFetch<ApiPage<PlotSeasonReference>>(withApiQuery("/api/plot-seasons", params)),
+  getPlotSeasons: (params?: ReferenceQuery & { plotId?: string; seasonId?: string }, signal?: AbortSignal) =>
+    apiFetch<ApiPage<PlotSeasonReference>>(withApiQuery("/api/plot-seasons", params), signal && { signal }),
   getPlotSeason: (id: string) =>
     apiFetch<PlotSeasonReference>(`/api/plot-seasons/${encodeURIComponent(id)}`),
   createPlotSeason: (req: RegisterPlotSeasonRequest) =>
@@ -350,12 +356,13 @@ export const procurementEndpoints = {
     }),
 
   // Procurements (POST /api/procurements, GET /api/procurements)
-  getProcurements: (params?: Record<string, string | number>) => {
+  getProcurements: (params?: Record<string, string | number>, signal?: AbortSignal) => {
     const qs = params
       ? "?" + new URLSearchParams(params as Record<string, string>).toString()
       : "";
     return apiFetch<ProcurementListResponse | ProcurementSummary[]>(
       `/api/procurements${qs}`,
+      signal && { signal },
     );
   },
   registerProcurement: (req: RegisterProcurementRequest) =>
@@ -465,6 +472,8 @@ export interface ProcurementLineInput {
   moisturePercent: null | string;
   lotId: string;
   sourceLotId: string;
+  harvestedOn?: string | null;
+  preharvestReviewId?: string | null;
 }
 
 export interface RecordSprayDeclarationRequest {
@@ -513,12 +522,24 @@ export interface SprayDeclarationInput {
   appliedOn: string;
   informationSource: null | string;
   evidenceRef: null | string;
+  treatedAreaHa?: string | null;
   items: null | Array<SprayItemInput>;
+}
+
+export interface SprayIngredientInput {
+  substanceId: string;
+  labelConcentration?: string | null;
+  labelConcentrationUnit?: string | null;
 }
 
 export interface SprayItemInput {
   productName: null | string;
   substanceId: null | string;
+  appliedAmount?: string | null;
+  appliedUnit?: string | null;
+  labelConcentration?: string | null;
+  labelConcentrationUnit?: string | null;
+  ingredients?: SprayIngredientInput[] | null;
 }
 
 export interface UpdateCropSeasonRequest {

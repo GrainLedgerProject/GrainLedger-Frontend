@@ -32,6 +32,7 @@ import { useAuthStore } from "@/app/store/authStore";
 import { canAccessContainerTrace } from "@/features/export/model/containerTraceLink";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
+import { MarketFlag } from "@/shared/ui/MarketFlag";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import {
@@ -1354,9 +1355,23 @@ export function ContainerTracePage() {
                     </dt>
                     <dd className="mt-0.5 font-semibold text-ink-primary">
                       {exportMarket.status === "resolved" ? (
-                        exportMarket.destinations
-                          .map((d) => `${d.marketLabel} (${d.orderCode})`)
-                          .join(" · ")
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          {exportMarket.destinations.map((d) => (
+                            <span
+                              key={`${d.orderId}-${d.kind}`}
+                              className="inline-flex items-center gap-1.5"
+                            >
+                              <MarketFlag
+                                code={d.marketCode}
+                                name={d.marketLabel}
+                                size="xs"
+                              />
+                              <span>
+                                {d.marketLabel} ({d.orderCode})
+                              </span>
+                            </span>
+                          ))}
+                        </div>
                       ) : exportMarket.status === "forbidden" ? (
                         <span className="text-ink-secondary">
                           {text(

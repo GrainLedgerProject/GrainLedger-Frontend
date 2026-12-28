@@ -2,6 +2,7 @@ import { ArrowRight, CheckCircle, Globe, MagnifyingGlass } from "@phosphor-icons
 import { field, button, primary, fieldLabel } from "./mrlStyles";
 import { MrlDialog } from "./MrlDialog";
 import { MrlAlerts } from "./MrlAlerts";
+import { MarketSelect } from "@/shared/ui/MarketSelect";
 import { toExplicitOffsetIso } from "../model/mrlDate";
 
 import type { MrlWorkspaceModel } from "../hooks/useMrlWorkspace";
@@ -44,31 +45,20 @@ export function MrlVersionLookup(props: MrlWorkspaceModel["lookupDialog"]) {
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={fieldLabel}>
             {t("apiAudit.mrl.market")}
-            <span className="relative block">
-              <Globe
-                size={16}
-                aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-secondary"
-              />
-              <select
-                autoFocus
-                className={`${field} pl-9`}
-                required
-                disabled={busy}
-                value={lookup.marketId}
-                onChange={(event) => {
-                  setResolved(null);
-                  setLookup({ ...lookup, marketId: event.target.value });
-                }}
-              >
-                <option value="">{t("apiAudit.select")}</option>
-                {data?.markets.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </span>
+            <MarketSelect
+              autoFocus
+              required
+              disabled={busy}
+              markets={data?.markets ?? []}
+              value={lookup.marketId}
+              onChange={(marketId) => {
+                setResolved(null);
+                setLookup({ ...lookup, marketId });
+              }}
+              placeholder={t("apiAudit.select")}
+              format="name"
+              className={field}
+            />
           </label>
           <label className={fieldLabel}>
             {t("apiAudit.mrl.commodity")}

@@ -20,6 +20,7 @@ import {
 } from "@/api/procurement";
 import { RecordDialog } from "@/shared/ui/RecordWorkspace";
 import { Feedback } from "@/shared/ui/Workflow";
+import { MarketSelect } from "@/shared/ui/MarketSelect";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 
 export type SeasonAction =
@@ -474,36 +475,29 @@ export function SeasonEditor({
                         "Target market (optional)",
                       )}
                     </label>
-                    <select
+                    <MarketSelect
                       id={`${id}-target-market`}
                       name="targetMarketId"
                       disabled={assignOnly}
+                      markets={marketsQuery.data?.items ?? []}
                       value={targetMarketId}
-                      onChange={(event) => setTargetMarketId(event.target.value)}
-                      className="mt-1.5"
-                    >
-                      <option value="">
-                        {text(
-                          "-- Không chọn thị trường --",
-                          "-- No target market --",
-                        )}
-                      </option>
-                      {link?.targetMarketId &&
-                        !(marketsQuery.data?.items ?? []).some(
-                          (m) => m.id === link.targetMarketId,
-                        ) && (
-                          <option value={link.targetMarketId}>
-                            {link.targetMarketName
-                              ? `${link.targetMarketName} (${link.targetMarketCode ?? ""})`
-                              : link.targetMarketId}
-                          </option>
-                        )}
-                      {(marketsQuery.data?.items ?? []).map((market) => (
-                        <option key={market.id} value={market.id}>
-                          {market.name} ({market.code})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={setTargetMarketId}
+                      placeholder={text(
+                        "-- Không chọn thị trường --",
+                        "-- No target market --",
+                      )}
+                      format="name-code"
+                      wrapperClassName="mt-1.5"
+                      fallbackMarket={
+                        link?.targetMarketId
+                          ? {
+                              id: link.targetMarketId,
+                              code: link.targetMarketCode,
+                              name: link.targetMarketName,
+                            }
+                          : null
+                      }
+                    />
                   </div>
                   <div>
                     <label htmlFor={`${id}-commitment-note`}>

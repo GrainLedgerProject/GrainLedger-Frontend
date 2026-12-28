@@ -181,11 +181,98 @@ select:not([multiple]):is(:not([size]), [size="1"]) {
   background-size: 1rem 1rem;
 }
 
+select.gl-market-select:not([multiple]):is(:not([size]), [size="1"]) {
+  padding-right: 4rem;
+  text-align: left;
+}
+
 @media (forced-colors: active) {
   select:not([multiple]):is(:not([size]), [size="1"]) {
     -webkit-appearance: auto;
     appearance: auto;
     background-image: none;
+  }
+}
+
+/* Progressive enhancement: native customizable <select> for market dropdowns
+   so inline SVG flags render inside every <option> on supporting browsers
+   (Chrome 135+, Edge 135+, Safari 27+) while degrading cleanly elsewhere. */
+@supports (appearance: base-select) {
+  select.gl-market-select:not([multiple]):is(:not([size]), [size="1"]),
+  select.gl-market-select:not([multiple]):is(:not([size]), [size="1"])::picker(select) {
+    appearance: base-select;
+  }
+
+  select.gl-market-select:not([multiple]):is(:not([size]), [size="1"]) {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: left;
+    min-width: 0;
+    cursor: pointer;
+    background-image: var(--select-chevron);
+    background-repeat: no-repeat;
+    background-position: right 0.75rem center;
+    background-size: 1rem 1rem;
+    padding-right: 4rem;
+  }
+
+  select.gl-market-select:not([multiple]):is(:not([size]), [size="1"]):disabled {
+    cursor: not-allowed;
+  }
+
+  select.gl-market-select::picker-icon {
+    display: none;
+  }
+
+  select.gl-market-select::picker(select) {
+    min-width: anchor-size(width);
+    max-height: 18rem;
+    overflow-y: auto;
+    margin-top: 0.25rem;
+    padding: 0.25rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--color-border-subtle);
+    background-color: var(--color-surface-base);
+    color: var(--color-ink-primary);
+    box-shadow: var(--shadow-lg);
+  }
+
+  select.gl-market-select option {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: left;
+    gap: 0.5rem;
+    padding: 0.45rem 0.625rem;
+    border-radius: 0.5rem;
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+    color: var(--color-ink-primary);
+    cursor: pointer;
+  }
+
+  select.gl-market-select option:hover,
+  select.gl-market-select option:focus-visible {
+    background-color: var(--color-surface-raised);
+  }
+
+  select.gl-market-select option:checked {
+    background-color: var(--color-balanced-bg);
+    color: var(--color-ink-primary);
+    font-weight: 600;
+  }
+
+  select.gl-market-select option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    color: var(--color-accent-primary);
+    font-size: 0.75rem;
+  }
+
+  select.gl-market-select option:disabled {
+    color: var(--color-ink-tertiary);
+    cursor: default;
   }
 }
 

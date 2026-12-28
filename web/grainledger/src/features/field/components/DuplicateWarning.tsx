@@ -1,5 +1,6 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { procurementEndpoints, type FarmerDuplicateRequest, type PlotDuplicateRequest } from "@/api/procurement";
+import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 
 export function DuplicateWarning({ request }: { request: FarmerDuplicateRequest | PlotDuplicateRequest | null }) {
@@ -22,7 +23,7 @@ export function DuplicateWarning({ request }: { request: FarmerDuplicateRequest 
   }, [payload]);
 
   if (!payload) return null;
-  if (result?.payload !== payload) return <p role="status">{text("Đang kiểm tra trùng…", "Checking for duplicates…")}</p>;
+  if (result?.payload !== payload) return <GrainLoader size="sm" label={text("Đang kiểm tra trùng…", "Checking for duplicates…")} className="py-2 text-ink-secondary" />;
   if (!result.data) return <p role="status">{text("Chưa kiểm tra được bản ghi trùng.", "Duplicate check is unavailable.")}</p>;
   if (!result.data.items?.length) return null;
   return <div role="status" className="space-y-1 rounded-lg border border-accent-warning/30 p-3">

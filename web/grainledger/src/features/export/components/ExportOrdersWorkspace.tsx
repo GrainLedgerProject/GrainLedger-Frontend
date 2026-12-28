@@ -21,6 +21,8 @@ import { exportEndpoints, type ExportOrderSummary } from "@/api/exports";
 import { Feedback } from "@/shared/ui/Workflow";
 import { RecordPagination } from "@/shared/ui/RecordWorkspace";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
+import { MarketFlag } from "@/shared/ui/MarketFlag";
+import { MarketSelect } from "@/shared/ui/MarketSelect";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { Decimal } from "@/shared/utils/decimalMass";
 import { useExportCommand } from "../hooks/useExportCommand";
@@ -147,20 +149,16 @@ export function ExportOrdersWorkspace({
                 <label htmlFor={`${id}-market`} className="sr-only">
                   {text("Thị trường", "Market")}
                 </label>
-                <select
+                <MarketSelect
                   id={`${id}-market`}
                   aria-label={text("Thị trường", "Market")}
-                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
+                  markets={data.markets}
                   value={filters.marketId}
-                  onChange={(e) => data.updateOrderFilters({ marketId: e.target.value })}
-                >
-                  <option value="">{text("Tất cả thị trường", "All markets")}</option>
-                  {data.markets.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(marketId) => data.updateOrderFilters({ marketId })}
+                  placeholder={text("Tất cả thị trường", "All markets")}
+                  format="name"
+                  className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
+                />
               </div>
               <div className="w-full sm:w-48">
                 <label htmlFor={`${id}-commodity`} className="sr-only">
@@ -271,7 +269,9 @@ export function ExportOrdersWorkspace({
                   text("Chi tiết", "Details"),
                 ]}
               >
-                {rows.map((o) => (
+                {rows.map((o) => {
+                  const rowMarket = data.markets.find((m) => m.id === o.marketId);
+                  return (
                   <tr
                     key={o.id}
                     className="cursor-pointer hover:bg-surface-raised/40 transition-colors"
@@ -283,6 +283,16 @@ export function ExportOrdersWorkspace({
                   >
                     <th scope="row">
                       <span className="font-mono font-bold">{o.code}</span>
+                      {rowMarket && (
+                        <span className="mt-0.5 flex items-center gap-1.5 font-sans text-[11px] font-normal text-ink-secondary">
+                          <MarketFlag
+                            code={rowMarket.code}
+                            name={rowMarket.name}
+                            size="xs"
+                          />
+                          <span>{rowMarket.name || rowMarket.code}</span>
+                        </span>
+                      )}
                     </th>
                     <td>
                       <div className="flex items-center gap-2 whitespace-nowrap text-ink-secondary">
@@ -310,7 +320,8 @@ export function ExportOrdersWorkspace({
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </ExportTable>
               <RecordPagination
                 page={filters.page}
@@ -457,9 +468,10 @@ function OrderAllocation({
     </>
   );
 
-  const marketName = order
-    ? data.markets.find((m) => m.id === order.marketId)?.name
+  const market = order
+    ? data.markets.find((m) => m.id === order.marketId)
     : undefined;
+  const marketName = market?.name;
   const commodityName = order
     ? data.commodities.find((c) => c.id === order.commodityId)?.name
     : undefined;
@@ -480,8 +492,15 @@ function OrderAllocation({
                     {order.code}
                   </span>
                   {(marketName || commodityName) && (
-                    <span className="rounded-md border border-ink-tertiary/20 bg-surface-base px-2 py-0.5 text-[11px] font-medium text-ink-secondary dark:bg-surface-raised">
-                      {[marketName, commodityName].filter(Boolean).join(" · ")}
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-ink-tertiary/20 bg-surface-base px-2 py-0.5 text-[11px] font-medium text-ink-secondary dark:bg-surface-raised">
+                      {market && (
+                        <MarketFlag
+                          code={market.code}
+                          name={market.name}
+                          size="xs"
+                        />
+                      )}
+                      <span>{[marketName, commodityName].filter(Boolean).join(" · ")}</span>
                     </span>
                   )}
                 </div>

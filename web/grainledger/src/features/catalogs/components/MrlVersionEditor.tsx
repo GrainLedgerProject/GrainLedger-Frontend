@@ -1,7 +1,8 @@
 import { Link, useInRouterContext } from "react-router-dom";
-import { Globe, NotePencil, Plus } from "@phosphor-icons/react";
+import { NotePencil, Plus } from "@phosphor-icons/react";
 import { useAuthStore } from "@/app/store/authStore";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+import { MarketSelect } from "@/shared/ui/MarketSelect";
 import { catalogsPaths } from "../paths";
 import { field, button, primary, fieldLabel } from "./mrlStyles";
 import { MrlDialog } from "./MrlDialog";
@@ -96,30 +97,17 @@ export function MrlVersionEditor(props: MrlWorkspaceModel["editorDialog"]) {
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={fieldLabel}>
             {t("apiAudit.mrl.market")}
-            <span className="relative block">
-              <Globe
-                size={16}
-                aria-hidden="true"
-                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-secondary"
-              />
-              <select
-                autoFocus
-                className={`${field} pl-9`}
-                required
-                disabled={editor === "edit" || busy}
-                value={form.marketId}
-                onChange={(event) =>
-                  setForm({ ...form, marketId: event.target.value })
-                }
-              >
-                <option value="">{t("apiAudit.select")}</option>
-                {data?.markets.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </span>
+            <MarketSelect
+              autoFocus
+              required
+              disabled={editor === "edit" || busy}
+              markets={data?.markets ?? []}
+              value={form.marketId}
+              onChange={(marketId) => setForm({ ...form, marketId })}
+              placeholder={t("apiAudit.select")}
+              format="name"
+              className={field}
+            />
           </label>
           <label className={fieldLabel}>
             {t("apiAudit.mrl.commodity")}

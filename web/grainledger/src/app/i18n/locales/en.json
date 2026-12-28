@@ -971,7 +971,9 @@
       "policyTitle": "Mass flow conservation",
       "policyDesc": "Recorded fresh paddy mass creates an immutable source lot for reconciliation when the truck arrives at the drying mill.",
       "submitting": "Recording...",
-      "submitBtn": "Create Receipt & Source Lot"
+      "submitBtn": "Create Receipt & Source Lot",
+      "closeForm": "Close purchase receipt",
+      "refreshing": "Updating purchase receipts…"
     }
   },
   "compliance": {
@@ -1983,6 +1985,9 @@
     "errorBoundaryTitle": "An unexpected error occurred",
     "errorBoundaryDesc": "The error was isolated to protect the integrity of your active session.",
     "reloadUi": "Reload interface",
+    "retryView": "Try opening this screen again",
+    "retry": "Retry",
+    "skipToContent": "Skip to main content",
     "pwaUpdateTitle": "Update available",
     "pwaUpdateDesc": "A new version of GrainLedger is ready. Would you like to reload to apply it now?",
     "pwaUpdateConfirm": "Update now",

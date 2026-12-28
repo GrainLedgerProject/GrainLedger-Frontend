@@ -4,9 +4,11 @@ import { RoleChip } from "@/shared/ui/RoleChip";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import type { UserRole } from "@/shared/types/roles";
 import { ArrowLeft, ShieldWarning } from "@phosphor-icons/react";
-import React, { type ReactNode } from "react";
+import React, { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { farmerPaths } from "@/features/farmer/paths";
+import { readFarmerInvite, rememberFarmerInvite } from "@/features/farmer/model/pendingFarmerInvite";
 
 interface ProtectedRouteProps {
   children: ReactNode;
@@ -14,6 +16,17 @@ interface ProtectedRouteProps {
   requiredPermission?: string;
   requiredAnyPermissions?: string[];
   requiredAllPermissions?: string[];
+}
+
+function FarmerInviteSignIn() {
+  const { hash, search } = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    const invite = readFarmerInvite(hash, search);
+    if (invite) rememberFarmerInvite(invite);
+    void navigate(`/sign-in?returnUrl=${encodeURIComponent(farmerPaths.acceptInvite)}`, { replace: true });
+  }, [hash, navigate, search]);
+  return <GrainLoader size="md" />;
 }
 
 export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
@@ -32,6 +45,9 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   if (!isAuthenticated || !user || (!accessToken && !cookieSession)) {
     if (location.pathname.startsWith("/sign-in")) {
       return null;
+    }
+    if (location.pathname.replace(/\/$/, "") === farmerPaths.acceptInvite) {
+      return <FarmerInviteSignIn />;
     }
     return (
       <Navigate

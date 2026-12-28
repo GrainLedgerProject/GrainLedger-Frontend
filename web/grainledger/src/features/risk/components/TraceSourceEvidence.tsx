@@ -17,6 +17,7 @@ import { useAuthStore } from "@/app/store/authStore";
 import { saveExportFile } from "@/features/export/model/saveExportFile";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
+import { MarketFlag } from "@/shared/ui/MarketFlag";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { Feedback } from "@/shared/ui/Workflow";
 import { riskPaths } from "../paths";
@@ -338,14 +339,19 @@ export function TraceSourceEvidence({
                           }
                           size="sm"
                         />
-                        <span className="rounded-full border border-ink-tertiary/20 bg-surface-raised px-2 py-0.5 text-[11px] text-ink-secondary">
-                          {mrlEvaluated
-                            ? `${text("Đánh giá cấp báo cáo", "Report-level MRL")}: ${report.assessmentStatus}${
-                                report.suggestedMarketCode
-                                  ? ` (${report.suggestedMarketCode})`
-                                  : ""
-                              }`
-                            : text("Chưa được đánh giá", "Not evaluated yet")}
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-ink-tertiary/20 bg-surface-raised px-2 py-0.5 text-[11px] text-ink-secondary">
+                          {report.suggestedMarketCode && (
+                            <MarketFlag code={report.suggestedMarketCode} size="xs" />
+                          )}
+                          <span>
+                            {mrlEvaluated
+                              ? `${text("Đánh giá cấp báo cáo", "Report-level MRL")}: ${report.assessmentStatus}${
+                                  report.suggestedMarketCode
+                                    ? ` (${report.suggestedMarketCode})`
+                                    : ""
+                                }`
+                              : text("Chưa được đánh giá", "Not evaluated yet")}
+                          </span>
                         </span>
                       </div>
                       <button
@@ -462,9 +468,11 @@ function SampleHandoverList({
 
   if (handovers.isPending) {
     return (
-      <p className="text-[11px] text-ink-secondary">
-        {text("Đang tải lịch sử bàn giao mẫu…", "Loading sample handovers…")}
-      </p>
+      <GrainLoader
+        size="sm"
+        label={text("Đang tải lịch sử bàn giao mẫu…", "Loading sample handovers…")}
+        className="py-3 text-ink-secondary"
+      />
     );
   }
   if (handovers.error) {

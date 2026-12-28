@@ -26,6 +26,7 @@ import {
 } from "@/features/export/paths";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
+import { MarketFlag } from "@/shared/ui/MarketFlag";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import {
@@ -1299,17 +1300,29 @@ export function TraceabilityPage() {
                       <dd className="mt-0.5 space-y-1 font-semibold text-ink-primary">
                         {exportMarket.status === "resolved" ? (
                           <>
-                            <p>
-                              {exportMarket.destinations
-                                .map((d) => {
-                                  const kindLabel =
-                                    d.kind === "planned"
-                                      ? text("Dự kiến", "Planned")
-                                      : text("Thực xếp", "Actual");
-                                  return `${d.marketLabel} (${d.orderCode} · ${kindLabel})`;
-                                })
-                                .join(" · ")}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                              {exportMarket.destinations.map((d) => {
+                                const kindLabel =
+                                  d.kind === "planned"
+                                    ? text("Dự kiến", "Planned")
+                                    : text("Thực xếp", "Actual");
+                                return (
+                                  <span
+                                    key={`${d.orderId}-${d.kind}`}
+                                    className="inline-flex items-center gap-1.5"
+                                  >
+                                    <MarketFlag
+                                      code={d.marketCode}
+                                      name={d.marketLabel}
+                                      size="xs"
+                                    />
+                                    <span>
+                                      {d.marketLabel} ({d.orderCode} · {kindLabel})
+                                    </span>
+                                  </span>
+                                );
+                              })}
+                            </div>
                             {(exportMarket.hasMore ||
                               exportMarket.failedContainers > 0) && (
                               <div className="flex flex-wrap items-center gap-2 text-[11px] font-normal text-ink-secondary">

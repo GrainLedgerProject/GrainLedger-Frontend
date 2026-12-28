@@ -16,6 +16,8 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
+import { MarketFlag } from "@/shared/ui/MarketFlag";
+import { MarketSelect } from "@/shared/ui/MarketSelect";
 import { panel, iconButton, button, primary, alert } from "./mrlStyles";
 import { MrlStatusBadge } from "./MrlStatusBadge";
 import { MrlAlerts } from "./MrlAlerts";
@@ -274,26 +276,15 @@ export function MrlVersionList(props: MrlWorkspaceModel["list"]) {
             >
               {t("apiAudit.mrl.market")}
             </label>
-            <span className="relative block">
-              <Globe
-                size={16}
-                aria-hidden="true"
-                className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-ink-secondary"
-              />
-              <select
-                id="mrl-market-filter"
-                className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
-                value={marketFilter}
-                onChange={(event) => setMarketFilter(event.target.value)}
-              >
-                <option value="">{t("apiAudit.mrl.allMarkets")}</option>
-                {data?.markets.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </span>
+            <MarketSelect
+              id="mrl-market-filter"
+              markets={data?.markets ?? []}
+              value={marketFilter}
+              onChange={setMarketFilter}
+              placeholder={t("apiAudit.mrl.allMarkets")}
+              format="name"
+              className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-semibold text-xs text-ink-primary dark:bg-surface-raised"
+            />
           </div>
           <div>
             <label
@@ -436,22 +427,24 @@ export function MrlVersionList(props: MrlWorkspaceModel["list"]) {
                 </tr>
               </thead>
               <tbody className="text-ink-primary">
-                {visible.map((version) => (
+                {visible.map((version) => {
+                  const versionMarket = data?.markets.find(
+                    (item) => item.id === version.marketId,
+                  );
+                  return (
                   <tr key={version.id} className="group">
                     <th
                       scope="row"
                       className="sticky left-0 z-10 border-b border-ink-tertiary/15 bg-surface-base px-5 py-4 text-left font-semibold group-hover:bg-surface-raised dark:bg-surface-raised dark:group-hover:bg-surface-overlay"
                     >
                       <div className="flex items-center gap-2">
-                        <Globe
-                          size={16}
-                          aria-hidden="true"
-                          className="shrink-0 text-accent-primary"
+                        <MarketFlag
+                          code={versionMarket?.code}
+                          name={versionMarket?.name}
+                          size="sm"
                         />
                         <span className="max-w-52 truncate">
-                          {data?.markets.find(
-                            (item) => item.id === version.marketId,
-                          )?.name || version.marketId}
+                          {versionMarket?.name || version.marketId}
                         </span>
                         <span className="rounded-md bg-surface-raised px-2 py-0.5 font-mono text-ink-secondary">
                           v{version.versionNo}
@@ -491,14 +484,19 @@ export function MrlVersionList(props: MrlWorkspaceModel["list"]) {
                       </button>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {visible.map((version) => (
+          {visible.map((version) => {
+            const versionMarket = data?.markets.find(
+              (item) => item.id === version.marketId,
+            );
+            return (
             <button
               type="button"
               key={version.id}
@@ -508,14 +506,17 @@ export function MrlVersionList(props: MrlWorkspaceModel["list"]) {
             >
               <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-primary/10 text-accent-primary">
-                  <Globe size={22} weight="bold" aria-hidden="true" />
+                  <MarketFlag
+                    code={versionMarket?.code}
+                    name={versionMarket?.name}
+                    size="lg"
+                  />
                 </div>
                 {<MrlStatusBadge version={version} />}
               </div>
               <div className="flex flex-wrap items-baseline gap-2">
                 <h3 className="break-words font-display text-base font-bold text-ink-primary">
-                  {data?.markets.find((item) => item.id === version.marketId)
-                    ?.name || version.marketId}
+                  {versionMarket?.name || version.marketId}
                 </h3>
                 <span className="rounded-md bg-surface-raised px-2 py-0.5 font-mono text-xs font-semibold text-ink-secondary">
                   v{version.versionNo}
@@ -568,7 +569,8 @@ export function MrlVersionList(props: MrlWorkspaceModel["list"]) {
                 </span>
               </div>
             </button>
-          ))}
+            );
+          })}
         </div>
       )}
     </>

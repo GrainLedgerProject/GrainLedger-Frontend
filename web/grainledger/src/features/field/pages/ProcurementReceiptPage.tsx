@@ -1,6 +1,7 @@
-import React, { useEffect, useState, useRef, useCallback } from "react";
+import React, { useContext, useEffect, useState, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, UNSAFE_DataRouterContext, useBlocker, useNavigate } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { receiptPath } from "../paths";
 import { toDecimal } from "@/shared/utils/decimalMass";
 import {
@@ -8,8 +9,11 @@ import {
   type RegisterProcurementRequest,
   type ProcurementReceivingOption,
 } from "@/api/procurement";
+import { preharvestEndpoints } from "@/api/captureExtended";
 import { ApiError } from "@/api/client";
-import { collectPages, type ApiPage } from "@/api/query";
+import { collectPages, pageItems } from "@/api/query";
+import { selectSessionOwner, selectSessionScope } from "@/app/store/sessionOwner";
+import { ConfirmPopover } from "@/shared/ui/ConfirmPopover";
 import { useAuthStore } from "@/app/store/authStore";
 import {
   getQueuedProcurementCount,
@@ -33,6 +37,9 @@ import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { Modal } from "@/shared/ui/Modal";
 import { RecordPagination } from "@/shared/ui/RecordWorkspace";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
+import { ProcurementLineScreening } from "../components/ProcurementLineScreening";
+import { useProcurementHarvestDates } from "../hooks/useProcurementHarvestDates";
+import { isProcurementHarvestRejection, procurementHarvestIssue } from "../model/procurementHarvest";
 import {
   Receipt,
   Plus,
@@ -49,6 +56,16 @@ import {
   Plant,
   Trash,
 } from "@phosphor-icons/react";
+
+function collectReceiptLookup<T>(load: (paging: { page: number; pageSize: number }) => Promise<unknown>) {
+  return collectPages<T>(async (paging) => {
+    const response = await load(paging);
+    return {
+      items: pageItems<T>(response),
+      hasMore: Boolean(response && typeof response === "object" && "hasMore" in response && response.hasMore),
+    };
+  });
+}
 
 const DEFAULT_MASS_UNITS = [
   { code: "KG", name: "Kilogram", kgFactor: "1" },
@@ -67,6 +84,8 @@ interface ReceiptLineDraft {
   measuredValue: string;
   measuredUnit: string;
   moisturePercent: string;
+  harvestedOn: string;
+  preharvestReviewId: string;
 }
 
 interface ProcurementReceiptItem {
@@ -179,6 +198,48 @@ function buildPendingReceiptItems(
   });
 }
 
+function DiscardReceiptDialog({ open, unconfirmed, onDiscard, onKeep }: {
+  open: boolean;
+  unconfirmed: boolean;
+  onDiscard: () => void;
+  onKeep: () => void;
+}) {
+  return (
+    <ConfirmPopover
+      isOpen={open}
+      title="Bỏ bản nháp phiếu thu mua?"
+      description={unconfirmed
+        ? "Máy chủ có thể đã nhận phiếu. Kiểm tra danh sách phiếu trước khi lập phiếu mới."
+        : "Thông tin đã nhập trong phiếu này sẽ bị mất."}
+      confirmLabel="Bỏ bản nháp"
+      cancelLabel="Tiếp tục nhập"
+      onConfirm={onDiscard}
+      onCancel={onKeep}
+    />
+  );
+}
+
+function ReceiptNavigationGuard({ dirty, submitting, unconfirmed }: {
+  dirty: boolean;
+  submitting: boolean;
+  unconfirmed: boolean;
+}) {
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    (dirty || submitting) && currentLocation.pathname !== nextLocation.pathname,
+  );
+  useEffect(() => {
+    if (submitting && blocker.state === "blocked") blocker.reset();
+  }, [blocker, submitting]);
+  return (
+    <DiscardReceiptDialog
+      open={!submitting && blocker.state === "blocked"}
+      unconfirmed={unconfirmed}
+      onDiscard={() => { if (blocker.state === "blocked") blocker.proceed(); }}
+      onKeep={() => { if (blocker.state === "blocked") blocker.reset(); }}
+    />
+  );
+}
+
 export const ProcurementReceiptPage: React.FC = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -190,11 +251,10 @@ export const ProcurementReceiptPage: React.FC = () => {
   const setPendingOfflineCount = useUiStore(
     (state) => state.setPendingOfflineCount,
   );
-  const [receipts, setReceipts] = useState<ProcurementReceiptItem[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
+  const queryClient = useQueryClient();
+  const scope = useAuthStore(selectSessionScope);
+  const owner = useAuthStore(selectSessionOwner);
   const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [farmerFilter, setFarmerFilter] = useState("");
@@ -204,25 +264,18 @@ export const ProcurementReceiptPage: React.FC = () => {
     "receivedAt",
   );
   const [sortDirection, setSortDirection] = useState<"asc" | "desc">("desc");
-  const [error, setError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      setDebouncedSearch(searchQuery.trim());
+      if (searchQuery.trim() !== debouncedSearch) {
+        setDebouncedSearch(searchQuery.trim());
+        setPage(1);
+      }
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchQuery]);
-
-  // Concurrency and mount guards
-  const isFetchingRef = useRef(false);
-  const isMountedRef = useRef(true);
-
-  // Reference data for creation
-  const [farmers, setFarmers] = useState<CachedFarmer[]>([]);
-  const [refData, setRefData] = useState<CachedReferenceData | null>(null);
-  const [allPlotSeasons, setAllPlotSeasons] = useState<CachedPlotSeason[]>([]);
-  const [allPlots, setAllPlots] = useState<CachedPlot[]>([]);
+  }, [searchQuery, debouncedSearch]);
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -242,6 +295,38 @@ export const ProcurementReceiptPage: React.FC = () => {
     items: [],
   });
   const [submitting, setSubmitting] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
+  const [validation, setValidation] = useState<{ field: string; message: string } | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState(false);
+  const [initialDraft, setInitialDraft] = useState("");
+  const pendingRequest = useRef<RegisterProcurementRequest | null>(null);
+  const submittingRef = useRef(false);
+  const inDataRouter = Boolean(useContext(UNSAFE_DataRouterContext));
+  const dirty = isModalOpen && JSON.stringify(formData) !== initialDraft;
+
+  useEffect(() => {
+    if (!dirty && !submitting) return;
+    const preventUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", preventUnload);
+    return () => window.removeEventListener("beforeunload", preventUnload);
+  }, [dirty, submitting]);
+
+  useEffect(() => {
+    const id = validation ? `receipt-${validation.field}` : formError ? "receipt-form-error" : null;
+    if (id) document.getElementById(id)?.focus();
+  }, [formError, validation]);
+
+  const validationAttrs = (field: string) => ({
+    id: `receipt-${field}`,
+    "aria-invalid": validation?.field === field || undefined,
+    "aria-describedby": validation?.field === field ? `receipt-${field}-error` : undefined,
+  });
+  const fieldError = (field: string) => validation?.field === field && (
+    <p id={`receipt-${field}-error`} role="alert" className="mt-1 text-accent-danger">{validation.message}</p>
+  );
 
   // Helper to extract receiving options
   const getReceivingOptions = useCallback(
@@ -267,357 +352,117 @@ export const ProcurementReceiptPage: React.FC = () => {
     [],
   );
 
-  const loadData = useCallback(async () => {
-    isFetchingRef.current = true;
-    setLoading(true);
-    setError(null);
-    try {
-      // 1. Immediately read cached farmers & reference data
-      const [cachedFarmers, cachedRef] = await Promise.all([
+  const params: Record<string, string | number> = { page, pageSize: 20, sortBy, sortDirection };
+  if (debouncedSearch) params.search = debouncedSearch;
+  if (farmerFilter) params.farmerId = farmerFilter;
+  if (fromDate) params.from = fromDate;
+  if (toDate) params.to = toDate;
+
+  const receiptQuery = useQuery({
+    queryKey: ["procurement-receipts", scope, params],
+    queryFn: ({ signal }) => procurementEndpoints.getProcurements(params, signal),
+    enabled: isOnline,
+    staleTime: 0,
+    placeholderData: (previous, query) => query?.queryKey[1] === scope ? previous : undefined,
+  });
+  const localQuery = useQuery({
+    queryKey: ["procurement-local", scope],
+    networkMode: "always",
+    staleTime: 0,
+    queryFn: async () => {
+      const [farmers, reference, queued] = await Promise.all([
         getCachedFarmers(),
         getCachedRefData(),
+        getQueuedProcurements(),
       ]);
-
-      if (!isMountedRef.current) return;
-
-      if (cachedFarmers && cachedFarmers.length > 0) {
-        setFarmers(cachedFarmers);
-      }
-      if (cachedRef) {
-        setRefData(cachedRef);
-        if (cachedRef.plotSeasons) setAllPlotSeasons(cachedRef.plotSeasons);
-        if (cachedRef.plots) setAllPlots(cachedRef.plots);
-      }
-
-      // 2. Read queued offline procurements
-      const queued = await getQueuedProcurements().catch(() => []);
-      if (!isMountedRef.current) return;
-
-      const pendingItems = buildPendingReceiptItems(
-        queued,
-        cachedFarmers,
-        cachedRef?.massUnits,
-        t("field.receipt.offlineFarmer", "Nông hộ (Chờ đồng bộ)"),
-      );
-
-      // 3. If online, fetch fresh server data
-      if (isOnline) {
-        const receiptParams: Record<string, string | number> = {
-          page,
-          pageSize: 20,
-          sortBy,
-          sortDirection,
-        };
-        if (debouncedSearch) receiptParams.search = debouncedSearch;
-        if (farmerFilter) receiptParams.farmerId = farmerFilter;
-        if (fromDate) receiptParams.from = fromDate;
-        if (toDate) receiptParams.to = toDate;
-
-        const [receiptsRes, farmerList, refRes, plotSeasonItems, plotItems] =
-          await Promise.all([
-            procurementEndpoints.getProcurements(receiptParams),
-            collectPages<CachedFarmer>(
-              (paging) =>
-                procurementEndpoints.getFarmers(paging) as Promise<
-                  ApiPage<CachedFarmer>
-                >,
-            ).catch(() => null),
-            canCapture
-              ? procurementEndpoints.getReferenceData().catch(() => null)
-              : Promise.resolve(null),
-            collectPages<CachedPlotSeason>(
-              (paging) =>
-                procurementEndpoints.getPlotSeasons(paging) as Promise<
-                  ApiPage<CachedPlotSeason>
-                >,
-            ).catch(() => null),
-            collectPages<CachedPlot>(
-              (paging) =>
-                procurementEndpoints.getPlots(paging) as Promise<
-                  ApiPage<CachedPlot>
-                >,
-            ).catch(() => null),
-          ]);
-
-        if (!isMountedRef.current) return;
-
-        const serverReceipts: ProcurementReceiptItem[] = Array.isArray(
-          receiptsRes,
-        )
-          ? receiptsRes
-          : (receiptsRes as { items?: ProcurementReceiptItem[] })?.items || [];
-        const serverTotal = Array.isArray(receiptsRes)
-          ? serverReceipts.length
-          : ((receiptsRes as { totalCount?: number })?.totalCount ??
-            serverReceipts.length);
-        const serverHasMore = Array.isArray(receiptsRes)
-          ? false
-          : Boolean((receiptsRes as { hasMore?: boolean })?.hasMore);
-
-        const matchingPending = pendingItems.filter((item) =>
-          matchesPendingFilters(item, {
-            farmerFilter,
-            fromDate,
-            toDate,
-            searchQuery: debouncedSearch,
-          }),
-        );
-        setReceipts([
-          ...(page === 1 ? matchingPending : []),
-          ...serverReceipts,
-        ]);
-        setTotalCount(serverTotal);
-        setHasMore(serverHasMore);
-
-        if (farmerList && farmerList.length > 0) {
-          setFarmers(farmerList);
-          void saveCachedFarmers(farmerList, false);
-        }
-
-        if (plotSeasonItems && plotSeasonItems.length > 0) {
-          setAllPlotSeasons(plotSeasonItems);
-        }
-
-        if (plotItems && plotItems.length > 0) {
-          setAllPlots(plotItems);
-        }
-
-        if (refRes) {
-          const compositeRefData: CachedReferenceData = {
-            ...refRes,
-            plotSeasons:
-              plotSeasonItems && plotSeasonItems.length > 0
-                ? plotSeasonItems
-                : cachedRef?.plotSeasons,
-            plots:
-              plotItems && plotItems.length > 0 ? plotItems : cachedRef?.plots,
-          };
-          setRefData(compositeRefData);
-          void saveCachedRefData(compositeRefData, false);
-        }
-      } else {
-        setReceipts(pendingItems);
-        setTotalCount(
-          pendingItems.filter((item) =>
-            matchesPendingFilters(item, {
-              farmerFilter,
-              fromDate,
-              toDate,
-              searchQuery: debouncedSearch,
-            }),
-          ).length,
-        );
-        setHasMore(false);
-      }
-    } catch (err: unknown) {
-      if (!isMountedRef.current) return;
-      if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError(
-          t(
-            "field.receipt.errorLoad",
-            "Không thể tải danh sách phiếu thu mua.",
-          ),
-        );
-      }
-    } finally {
-      if (isMountedRef.current) {
-        setLoading(false);
-      }
-      isFetchingRef.current = false;
-    }
-  }, [
-    canCapture,
-    debouncedSearch,
-    farmerFilter,
-    fromDate,
-    isOnline,
-    page,
-    sortBy,
-    sortDirection,
-    t,
-    toDate,
-  ]);
-
-  const loadDataRef = useRef(loadData);
+      return { farmers, reference, queued };
+    },
+  });
   useEffect(() => {
-    loadDataRef.current = loadData;
-  }, [loadData]);
-
-  const filterInitializedRef = useRef(false);
-  useEffect(() => {
-    if (!filterInitializedRef.current) {
-      filterInitializedRef.current = true;
-      return;
-    }
-    void loadData();
-  }, [loadData]);
-
-  useEffect(() => {
-    isMountedRef.current = true;
-    let active = true;
-
-    async function initData() {
-      try {
-        const [cachedFarmers, cachedRef] = await Promise.all([
-          getCachedFarmers(),
-          getCachedRefData(),
-        ]);
-        if (!active) return;
-        if (cachedFarmers && cachedFarmers.length > 0) {
-          setFarmers(cachedFarmers);
-        }
-        if (cachedRef) {
-          setRefData(cachedRef);
-          if (cachedRef.plotSeasons) setAllPlotSeasons(cachedRef.plotSeasons);
-          if (cachedRef.plots) setAllPlots(cachedRef.plots);
-        }
-
-        const queued = await getQueuedProcurements().catch(() => []);
-        if (!active) return;
-        const pendingItems = buildPendingReceiptItems(
-          queued,
-          cachedFarmers,
-          cachedRef?.massUnits,
-          t("field.receipt.offlineFarmer", "Nông hộ (Chờ đồng bộ)"),
-        );
-
-        if (isOnline) {
-          const [receiptsRes, farmerList, refRes, plotSeasonItems, plotItems] =
-            await Promise.all([
-              procurementEndpoints.getProcurements({
-                page: 1,
-                pageSize: 20,
-                sortBy: "receivedAt",
-                sortDirection: "desc",
-              }),
-              collectPages<CachedFarmer>(
-                (paging) =>
-                  procurementEndpoints.getFarmers(paging) as Promise<
-                    ApiPage<CachedFarmer>
-                  >,
-              ).catch(() => null),
-              canCapture
-                ? procurementEndpoints.getReferenceData().catch(() => null)
-                : Promise.resolve(null),
-              collectPages<CachedPlotSeason>(
-                (paging) =>
-                  procurementEndpoints.getPlotSeasons(paging) as Promise<
-                    ApiPage<CachedPlotSeason>
-                  >,
-              ).catch(() => null),
-              collectPages<CachedPlot>(
-                (paging) =>
-                  procurementEndpoints.getPlots(paging) as Promise<
-                    ApiPage<CachedPlot>
-                  >,
-              ).catch(() => null),
-            ]);
-          if (!active) return;
-
-          const serverReceipts = Array.isArray(receiptsRes)
-            ? receiptsRes
-            : (receiptsRes as { items?: ProcurementReceiptItem[] })?.items ||
-              [];
-          const serverTotal = Array.isArray(receiptsRes)
-            ? serverReceipts.length
-            : ((receiptsRes as { totalCount?: number })?.totalCount ??
-              serverReceipts.length);
-          const serverHasMore = Array.isArray(receiptsRes)
-            ? false
-            : Boolean((receiptsRes as { hasMore?: boolean })?.hasMore);
-
-          setReceipts([...pendingItems, ...serverReceipts]);
-          setTotalCount(serverTotal);
-          setHasMore(serverHasMore);
-
-          if (farmerList && farmerList.length > 0) {
-            setFarmers(farmerList);
-            void saveCachedFarmers(farmerList, false);
-          }
-
-          if (plotSeasonItems && plotSeasonItems.length > 0) {
-            setAllPlotSeasons(plotSeasonItems);
-          }
-
-          if (plotItems && plotItems.length > 0) {
-            setAllPlots(plotItems);
-          }
-
-          if (refRes) {
-            const compositeRefData: CachedReferenceData = {
-              ...refRes,
-              plotSeasons:
-                plotSeasonItems && plotSeasonItems.length > 0
-                  ? plotSeasonItems
-                  : cachedRef?.plotSeasons,
-              plots:
-                plotItems && plotItems.length > 0
-                  ? plotItems
-                  : cachedRef?.plots,
-            };
-            setRefData(compositeRefData);
-            void saveCachedRefData(compositeRefData, false);
-          }
-        } else {
-          setReceipts(pendingItems);
-          setTotalCount(pendingItems.length);
-          setHasMore(false);
-        }
-      } catch (err: unknown) {
-        if (!active) return;
-        if (err instanceof Error) {
-          setError(err.message);
-        } else {
-          setError(
-            t(
-              "field.receipt.errorLoad",
-              "Không thể tải danh sách phiếu thu mua.",
-            ),
-          );
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void initData();
-
-    const unsubQueue = onProcurementQueueChanged(() => {
-      void loadDataRef.current();
-    });
-
-    const unsubCache = onOfflineCacheUpdated(async () => {
-      const [cachedFarmers, cachedRef] = await Promise.all([
-        getCachedFarmers(),
-        getCachedRefData(),
-      ]);
-      if (!isMountedRef.current) return;
-      if (cachedFarmers && cachedFarmers.length > 0) {
-        setFarmers(cachedFarmers);
-      }
-      if (cachedRef) {
-        setRefData(cachedRef);
-        if (cachedRef.plotSeasons) setAllPlotSeasons(cachedRef.plotSeasons);
-        if (cachedRef.plots) setAllPlots(cachedRef.plots);
-      }
-    });
-
-    return () => {
-      active = false;
-      isMountedRef.current = false;
-      unsubQueue();
-      unsubCache();
+    const reloadLocal = () => {
+      void queryClient.invalidateQueries({ queryKey: ["procurement-local", scope] });
     };
-  }, [isOnline, t, canCapture]);
+    const unsubscribeCache = onOfflineCacheUpdated(reloadLocal);
+    const unsubscribeQueue = onProcurementQueueChanged((reason) => {
+      reloadLocal();
+      if (reason === "synced") {
+        void queryClient.invalidateQueries({ queryKey: ["procurement-receipts", scope] });
+      }
+    });
+    return () => {
+      unsubscribeCache();
+      unsubscribeQueue();
+    };
+  }, [queryClient, scope]);
+
+  const farmerQuery = useQuery({
+    queryKey: ["procurement-farmers", scope],
+    enabled: isOnline,
+    staleTime: 5 * 60_000,
+    queryFn: async ({ signal }) => {
+      const farmers = await collectReceiptLookup<CachedFarmer>((paging) =>
+        procurementEndpoints.getFarmers(paging, signal),
+      );
+      signal.throwIfAborted();
+      await saveCachedFarmers(farmers, false, owner);
+      return farmers;
+    },
+  });
+  const referenceQuery = useQuery({
+    queryKey: ["procurement-reference", scope],
+    enabled: isOnline && isModalOpen && Boolean(canCapture),
+    staleTime: 5 * 60_000,
+    queryFn: async ({ signal }) => {
+      const [reference, plotSeasons, plots] = await Promise.all([
+        procurementEndpoints.getReferenceData(undefined, signal),
+        collectReceiptLookup<CachedPlotSeason>((paging) => procurementEndpoints.getPlotSeasons(paging, signal)),
+        collectReceiptLookup<CachedPlot>((paging) => procurementEndpoints.getPlots(paging, signal)),
+      ]);
+      const data = { ...reference, plotSeasons, plots };
+      signal.throwIfAborted();
+      await saveCachedRefData(data, false, owner);
+      return data;
+    },
+  });
+  const policyQuery = useQuery({
+    queryKey: ["procurement-preharvest-policy", scope],
+    enabled: isOnline && isModalOpen && Boolean(canCapture),
+    queryFn: ({ signal }) => preharvestEndpoints.getPolicy(signal),
+    retry: false,
+  });
+  const harvestDates = useProcurementHarvestDates(
+    formData.items.map((line) => line.plotSeasonId),
+    isOnline && isModalOpen && Boolean(canCapture),
+  );
+  const checkingHarvest = formData.items.some((line) => line.plotSeasonId) &&
+    (harvestDates.isPending || harvestDates.isFetching);
+
+  const farmers = farmerQuery.data ?? localQuery.data?.farmers ?? [];
+  const refData: CachedReferenceData | null = referenceQuery.data ?? localQuery.data?.reference ?? null;
+  const allPlotSeasons = refData?.plotSeasons;
+  const allPlots = refData?.plots;
+  const preharvestRequired = policyQuery.data?.requireReviewForProcurement ?? false;
+
+  const list = isOnline ? receiptQuery.data : undefined;
+  const serverReceipts = pageItems<ProcurementReceiptItem>(list);
+  const totalCount = Array.isArray(list) ? list.length : (list?.totalCount ?? serverReceipts.length);
+  const hasMore = !Array.isArray(list) && Boolean(list?.hasMore);
+  const pendingItems = buildPendingReceiptItems(
+    localQuery.data?.queued ?? [], farmers, refData?.massUnits,
+    t("field.receipt.offlineFarmer", "Nông hộ (Chờ đồng bộ)"),
+  );
+  const receipts = [...(!isOnline || page === 1 ? pendingItems : []), ...serverReceipts];
+  const loading = isOnline ? receiptQuery.isFetching : localQuery.isFetching;
+  const listError = isOnline ? receiptQuery.error : localQuery.error;
+
+  function reloadReceipts() {
+    void (isOnline ? receiptQuery.refetch() : localQuery.refetch());
+  }
 
   // Filter plot-seasons for the currently selected farmer in formData
   const getAvailablePlotSeasons = useCallback(
     (selectedFarmerId: string): CachedPlotSeason[] => {
-      if (!selectedFarmerId) return [];
+      if (!selectedFarmerId || !allPlots || !allPlotSeasons) return [];
       const farmerPlots = allPlots.filter(
         (p) => p.farmerId === selectedFarmerId,
       );
@@ -639,7 +484,7 @@ export const ProcurementReceiptPage: React.FC = () => {
     const defaultCommId =
       refData?.commodity?.id || refData?.commodities?.[0]?.id || "";
 
-    setFormData({
+    const draft = {
       farmerId: "",
       collectionSiteId: "",
       receivingLocationId: "",
@@ -652,9 +497,17 @@ export const ProcurementReceiptPage: React.FC = () => {
           measuredValue: "",
           measuredUnit: "",
           moisturePercent: "",
+          harvestedOn: "",
+          preharvestReviewId: "",
         },
       ],
-    });
+    };
+    setInitialDraft(JSON.stringify(draft));
+    pendingRequest.current = null;
+    setUnconfirmed(false);
+    setFormError(null);
+    setValidation(null);
+    setFormData(draft);
     setIsModalOpen(true);
   };
 
@@ -668,6 +521,10 @@ export const ProcurementReceiptPage: React.FC = () => {
         ...line,
         plotSeasonId: allowedIds.has(line.plotSeasonId)
           ? line.plotSeasonId
+          : "",
+        harvestedOn: allowedIds.has(line.plotSeasonId) ? line.harvestedOn : "",
+        preharvestReviewId: allowedIds.has(line.plotSeasonId)
+          ? line.preharvestReviewId
           : "",
       })),
     }));
@@ -685,6 +542,8 @@ export const ProcurementReceiptPage: React.FC = () => {
           measuredValue: "",
           measuredUnit: "",
           moisturePercent: "",
+          harvestedOn: "",
+          preharvestReviewId: "",
         },
       ],
     }));
@@ -707,154 +566,183 @@ export const ProcurementReceiptPage: React.FC = () => {
     );
   };
 
-  const handleCloseModal = useCallback(() => {
-    setIsModalOpen(false);
-  }, []);
+  function handleCloseModal() {
+    if (submittingRef.current) return;
+    if (dirty || unconfirmed) setDiscardOpen(true);
+    else setIsModalOpen(false);
+  }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formData.farmerId) {
-      setError(
-        t("field.receipt.errorSelectFarmer", "Vui lòng chọn Nông hộ thu mua."),
-      );
-      return;
-    }
-    const selectedCommodityId = formData.commodityId || refData?.commodity?.id;
-    if (
-      !formData.collectionSiteId ||
-      !formData.receivingLocationId ||
-      !selectedCommodityId ||
-      formData.items.length === 0
-    ) {
-      setError(
-        "Cần chọn đủ điểm thu mua, vị trí tiếp nhận, mặt hàng và ít nhất một dòng cân trước khi lưu phiếu.",
-      );
-      return;
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (submittingRef.current) return;
+    setFormError(null);
+    setValidation(null);
+
+    function rejectField(field: string, message: string) {
+      setValidation({ field, message });
     }
 
-    const parsedReceivedAt = formData.receivedAt
-      ? new Date(formData.receivedAt)
-      : new Date();
-    if (Number.isNaN(parsedReceivedAt.getTime())) {
-      setError("Thời điểm cân thu mua không hợp lệ.");
-      return;
-    }
-
+    const selectedCommodityId = formData.commodityId || refData?.commodity?.id || refData?.commodities?.[0]?.id;
+    const parsedReceivedAt = new Date(formData.receivedAt);
     const normalizedLines = formData.items.map((line) => ({
+      key: line.key,
       plotSeasonId: line.plotSeasonId,
       measuredValue: line.measuredValue.trim().replace(",", "."),
-      measuredUnit: line.measuredUnit || "KG",
+      measuredUnit: line.measuredUnit,
       moisturePercent: line.moisturePercent.trim().replace(",", "."),
+      harvestedOn: line.harvestedOn.trim(),
+      preharvestReviewId: line.preharvestReviewId.trim(),
     }));
-    const invalidLine = normalizedLines.find(
-      (line) =>
-        !line.plotSeasonId ||
-        !/^[0-9]+(?:\.[0-9]+)?$/.test(line.measuredValue) ||
-        Number(line.measuredValue) <= 0 ||
-        !/^[0-9]+(?:\.[0-9]+)?$/.test(line.moisturePercent) ||
-        Number(line.moisturePercent) < 0 ||
-        Number(line.moisturePercent) > 100,
-    );
-    if (invalidLine) {
-      setError(
-        "Vui lòng nhập đầy đủ thửa-vụ, khối lượng (> 0) và độ ẩm (0–100%) hợp lệ cho tất cả các dòng.",
-      );
-      return;
+    const existingRequest = pendingRequest.current;
+    if (!existingRequest) {
+      if (!formData.farmerId) {
+        return rejectField("farmer", t("field.receipt.errorSelectFarmer", "Vui lòng chọn nông hộ thu mua."));
+      }
+      if (Number.isNaN(parsedReceivedAt.getTime())) {
+        return rejectField("received-at", "Vui lòng nhập thời điểm cân hợp lệ.");
+      }
+      if (!formData.collectionSiteId || !formData.receivingLocationId) {
+        return rejectField("receiving", "Vui lòng chọn điểm cân và trạm tiếp nhận.");
+      }
+      if (!selectedCommodityId || !normalizedLines.length) {
+        setFormError("Cần có mặt hàng và ít nhất một dòng cân trước khi lưu phiếu.");
+        return;
+      }
+      if (isOnline && (policyQuery.isError || harvestDates.isError)) {
+        setFormError("Chưa xác minh được lịch mùa vụ hoặc chính sách sàng lọc. Hãy tải lại dữ liệu trước khi gửi phiếu.");
+        return;
+      }
+      for (const line of normalizedLines) {
+        if (!line.plotSeasonId) return rejectField(`${line.key}-plot`, "Vui lòng chọn thửa ruộng và vụ mùa.");
+        if (!/^[0-9]+(?:\.[0-9]+)?$/.test(line.measuredValue) || !Number.isFinite(Number(line.measuredValue)) || Number(line.measuredValue) <= 0) {
+          return rejectField(`${line.key}-weight`, "Vui lòng nhập khối lượng lớn hơn 0.");
+        }
+        if (!line.measuredUnit) return rejectField(`${line.key}-unit`, "Vui lòng chọn đơn vị khối lượng.");
+        if (!/^[0-9]+(?:\.[0-9]+)?$/.test(line.moisturePercent) || Number(line.moisturePercent) > 100) {
+          return rejectField(`${line.key}-moisture`, "Vui lòng nhập độ ẩm từ 0 đến 100%.");
+        }
+        if (isOnline) {
+          if (!policyQuery.data || !harvestDates.data) {
+            setFormError("Đang xác minh lịch mùa vụ và chính sách sàng lọc. Vui lòng chờ.");
+            return;
+          }
+          const issue = procurementHarvestIssue(line, harvestDates.data[line.plotSeasonId], preharvestRequired, parsedReceivedAt.toISOString());
+          if (issue) return rejectField(`${line.key}-screening`, issue);
+        }
+      }
     }
 
+    const request: RegisterProcurementRequest = existingRequest ?? {
+      deviceId: "grainledger-web",
+      clientOperationId: crypto.randomUUID(),
+      capturedAt: new Date().toISOString(),
+      payloadSchemaVersion: 2,
+      payload: {
+        entityId: crypto.randomUUID(),
+        farmerId: formData.farmerId,
+        collectionSiteId: formData.collectionSiteId,
+        receivingLocationId: formData.receivingLocationId,
+        commodityId: selectedCommodityId!,
+        receivedAt: parsedReceivedAt.toISOString(),
+        items: normalizedLines.map(({ plotSeasonId, measuredValue, measuredUnit, moisturePercent, harvestedOn, preharvestReviewId }, index) => ({
+          itemId: crypto.randomUUID(),
+          lineNo: index + 1,
+          plotSeasonId,
+          measuredValue,
+          measuredUnit,
+          moisturePercent,
+          lotId: crypto.randomUUID(),
+          sourceLotId: crypto.randomUUID(),
+          ...(harvestedOn ? { harvestedOn } : {}),
+          ...(preharvestReviewId ? { preharvestReviewId } : {}),
+        })),
+      },
+    };
+
+    submittingRef.current = true;
     setSubmitting(true);
-    setError(null);
     setSuccessMsg(null);
 
-    let request: RegisterProcurementRequest | null = null;
+    async function saveToQueue(needsScreeningCheck: boolean) {
+      if (selectSessionScope(useAuthStore.getState()) !== scope) throw new ApiError(401, "Phiên đăng nhập đã thay đổi.");
+      await queueProcurement(request, needsScreeningCheck);
+      if (selectSessionScope(useAuthStore.getState()) !== scope) return;
+      setPendingOfflineCount(await getQueuedProcurementCount());
+      setSuccessMsg(needsScreeningCheck
+        ? "Đã lưu phiếu trên thiết bị. Khi có mạng, hàng đợi sẽ kiểm tra lịch mùa vụ và sàng lọc trước khi gửi."
+        : t(
+        procurementSyncMode === "auto" ? "field.receipt.savedOfflineAuto" : "field.receipt.savedOfflineManual",
+        procurementSyncMode === "auto"
+          ? "Đã lưu phiếu trên thiết bị. Phiếu sẽ tự đồng bộ khi kết nối máy chủ trở lại."
+          : "Đã lưu phiếu trên thiết bị. Vào Hàng đợi thu mua và bấm Đồng bộ để gửi phiếu.",
+      ));
+    }
+
+    let uncertain = Boolean(existingRequest);
     try {
-      const entityId = crypto.randomUUID();
-      const clientOperationId = crypto.randomUUID();
-
-      request = {
-        deviceId: "grainledger-web",
-        clientOperationId,
-        capturedAt: new Date().toISOString(),
-        payloadSchemaVersion: 2,
-        payload: {
-          entityId,
-          farmerId: formData.farmerId,
-          collectionSiteId: formData.collectionSiteId,
-          receivingLocationId: formData.receivingLocationId,
-          commodityId: selectedCommodityId,
-          receivedAt: parsedReceivedAt.toISOString(),
-          items: normalizedLines.map((line, index) => ({
-            itemId: crypto.randomUUID(),
-            lineNo: index + 1,
-            plotSeasonId: line.plotSeasonId,
-            measuredValue: line.measuredValue,
-            measuredUnit: line.measuredUnit,
-            moisturePercent: line.moisturePercent,
-            lotId: crypto.randomUUID(),
-            sourceLotId: crypto.randomUUID(),
-          })),
-        },
-      };
-
-      if (!isOnline) {
-        await queueProcurement(request);
-        setPendingOfflineCount(await getQueuedProcurementCount());
-        setSuccessMsg(
-          t(
-            procurementSyncMode === "auto"
-              ? "field.receipt.savedOfflineAuto"
-              : "field.receipt.savedOfflineManual",
-            procurementSyncMode === "auto"
-              ? "Đã lưu phiếu trên thiết bị. Phiếu sẽ tự đồng bộ khi kết nối máy chủ trở lại."
-              : "Đã lưu phiếu trên thiết bị. Vào Hàng đợi thu mua và bấm Đồng bộ để gửi phiếu.",
-          ),
-        );
-      } else {
-        const response =
-          await procurementEndpoints.registerProcurement(request);
-        const summaryMass = normalizedLines
-          .map((line) => `${line.measuredValue} ${line.measuredUnit}`)
-          .join(" + ");
-        setSuccessMsg(
-          t(
-            "field.receipt.successCreated",
-            "Đã lập thành công Phiếu thu mua {{code}} ({{weight}})",
-            {
-              code: response?.code || "mới",
-              weight: summaryMass,
-            },
-          ),
-        );
-      }
-
-      setIsModalOpen(false);
-      await loadData();
-    } catch (err: unknown) {
-      if (err instanceof ApiError && err.status === 0) {
-        if (request) {
-          await queueProcurement(request);
-          setPendingOfflineCount(await getQueuedProcurementCount());
-          setSuccessMsg(
-            t(
-              procurementSyncMode === "auto"
-                ? "field.receipt.savedOfflineAuto"
-                : "field.receipt.savedOfflineManual",
-              procurementSyncMode === "auto"
-                ? "Kết nối bị gián đoạn; phiếu đã được lưu trên thiết bị và sẽ tự đồng bộ khi kết nối máy chủ trở lại."
-                : "Kết nối bị gián đoạn; phiếu đã được lưu trên thiết bị. Vào Hàng đợi thu mua và bấm Đồng bộ để gửi phiếu.",
-            ),
-          );
-          setIsModalOpen(false);
-          await loadData();
+      if (!isOnline) await saveToQueue(!existingRequest);
+      else {
+        try {
+          const response = await procurementEndpoints.registerProcurement(request);
+          if (!response?.id) throw new ApiError(502, "Chưa nhận được xác nhận ghi phiếu từ máy chủ.");
+          if (selectSessionScope(useAuthStore.getState()) !== scope) return;
+          const summaryMass = normalizedLines.map((line) => `${line.measuredValue} ${line.measuredUnit}`).join(" + ");
+          setSuccessMsg(t("field.receipt.successCreated", "Đã lập thành công Phiếu thu mua {{code}} ({{weight}})", {
+            code: response?.code || "mới",
+            weight: summaryMass,
+          }));
+          void queryClient.invalidateQueries({ queryKey: ["procurement-receipts", scope] });
+        } catch (error) {
+          uncertain = error instanceof ApiError && (error.status === 0 || error.status >= 500);
+          if (!(error instanceof ApiError) || ![0, 502, 503, 504].includes(error.status)) throw error;
+          await saveToQueue(false);
         }
-      } else if (err instanceof Error) {
-        setError(err.message);
-      } else {
-        setError(
-          t("field.receipt.errorCreate", "Không thể lập phiếu thu mua."),
-        );
       }
+      pendingRequest.current = null;
+      setUnconfirmed(false);
+      setIsModalOpen(false);
+    } catch (error) {
+      if (selectSessionScope(useAuthStore.getState()) !== scope) return;
+      pendingRequest.current = uncertain ? request : null;
+      setUnconfirmed(uncertain);
+      if (isProcurementHarvestRejection(error)) {
+        void harvestDates.refetch();
+        void policyQuery.refetch();
+      }
+      if (!uncertain && error instanceof ApiError && error.problem?.errors) {
+        const receiptFields: Record<string, string> = {
+          "payload.farmerId": "farmer",
+          "payload.receivedAt": "received-at",
+          "payload.collectionSiteId": "receiving",
+          "payload.receivingLocationId": "receiving",
+          "payload.commodityId": "commodity",
+          "payload.items": "lines",
+          "payload.items.harvestedOn": "lines",
+        };
+        const lineFields: Record<string, string> = {
+          plotSeasonId: "plot",
+          measuredValue: "weight",
+          measuredUnit: "unit",
+          moisturePercent: "moisture",
+          harvestedOn: "screening",
+          preharvestReviewId: "screening",
+        };
+        for (const [path, messages] of Object.entries(error.problem.errors)) {
+          const item = /^payload\.items\[(\d+)\]\.(\w+)$/.exec(path);
+          const line = item ? normalizedLines[Number(item[1])] : undefined;
+          const lineField = item && lineFields[item[2]];
+          const field = line && lineField ? `${line.key}-${lineField}` : receiptFields[path];
+          if (field && messages[0]) return rejectField(field, messages[0]);
+        }
+      }
+      const message = error instanceof Error
+        ? error.message
+        : t("field.receipt.errorCreate", "Không thể lập phiếu thu mua.");
+      setFormError(uncertain
+        ? `Không xác nhận được phiếu đã ghi nhận. Hãy thử gửi lại cùng phiếu. ${message}`
+        : message);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   };
@@ -902,7 +790,8 @@ export const ProcurementReceiptPage: React.FC = () => {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={loadData}
+            onClick={reloadReceipts}
+            aria-label={t("common.reload", "Tải lại dữ liệu")}
             className="p-2.5 rounded-full border border-ink-tertiary/20 bg-surface-base hover:bg-surface-raised text-ink-secondary hover:text-ink-primary transition-colors"
             title={t("common.reload", "Tải lại dữ liệu")}
           >
@@ -961,10 +850,13 @@ export const ProcurementReceiptPage: React.FC = () => {
       )}
 
       {/* Alerts */}
-      {error && (
-        <div className="p-3.5 rounded-lg bg-functional-rejected-bg border border-functional-rejected-border text-accent-danger text-xs flex items-center gap-2">
+      {listError && (
+        <div role="alert" className="p-3.5 rounded-lg bg-functional-rejected-bg border border-functional-rejected-border text-accent-danger text-xs flex items-center gap-2">
           <WarningCircle size={18} weight="fill" className="shrink-0" />
-          <span>{error}</span>
+          <span>{listError.message}</span>
+          <button type="button" onClick={reloadReceipts} className="font-semibold underline">
+            {t("common.retry", "Thử lại")}
+          </button>
         </div>
       )}
       {successMsg && (
@@ -992,7 +884,6 @@ export const ProcurementReceiptPage: React.FC = () => {
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
-                setPage(1);
               }}
               className="min-w-0 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 ps-10 text-xs text-ink-primary dark:bg-surface-raised"
             />
@@ -1088,7 +979,13 @@ export const ProcurementReceiptPage: React.FC = () => {
           </div>
           <button
             type="button"
-            onClick={() => void loadData()}
+            onClick={() => {
+              if (searchQuery.trim() === debouncedSearch) reloadReceipts();
+              else {
+                setPage(1);
+                setDebouncedSearch(searchQuery.trim());
+              }
+            }}
             className="inline-flex items-center gap-1 font-semibold text-accent-primary hover:underline"
           >
             <ArrowsClockwise size={13} />
@@ -1099,7 +996,12 @@ export const ProcurementReceiptPage: React.FC = () => {
 
       {/* Table */}
       <div className="rounded-xl border border-ink-tertiary/20 bg-surface-base dark:bg-surface-raised overflow-hidden shadow-xs">
-        {loading ? (
+        {loading && receipts.length > 0 && (
+          <p role="status" className="px-4 py-2 text-xs text-ink-secondary">
+            {t("field.receipt.refreshing", "Đang cập nhật danh sách phiếu…")}
+          </p>
+        )}
+        {loading && receipts.length === 0 ? (
           <div className="py-16 flex justify-center">
             <GrainLoader
               label={t(
@@ -1330,6 +1232,8 @@ export const ProcurementReceiptPage: React.FC = () => {
       <Modal
         isOpen={isModalOpen}
         onClose={handleCloseModal}
+        closeOnBackdrop={!submitting}
+        closedBy={submitting ? "none" : "closerequest"}
         ariaLabel={t(
           "field.receipt.modalTitle",
           "Lập Phiếu Thu Mua Lúa Tươi Mới",
@@ -1343,15 +1247,26 @@ export const ProcurementReceiptPage: React.FC = () => {
             <button
               type="button"
               onClick={handleCloseModal}
+              disabled={submitting}
+              aria-label={t("field.receipt.closeForm", "Đóng phiếu thu mua")}
               className="p-1 rounded-md text-ink-tertiary hover:text-ink-primary"
             >
               <X size={18} />
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
-            {error && (
+          <form
+            noValidate
+            onSubmit={handleSubmit}
+            onChange={(event) => {
+              if ((event.target as HTMLElement).id === `receipt-${validation?.field}`) setValidation(null);
+            }}
+            className="p-5 space-y-4 text-xs"
+          >
+            {formError && (
               <div
+                id="receipt-form-error"
+                tabIndex={-1}
                 role="alert"
                 className="p-3 rounded-xl bg-functional-rejected-bg border border-functional-rejected-border text-accent-danger font-medium flex items-start gap-2"
               >
@@ -1360,64 +1275,87 @@ export const ProcurementReceiptPage: React.FC = () => {
                   weight="fill"
                   className="shrink-0 mt-0.5"
                 />
-                <span>{error}</span>
+                <span>{formError}</span>
               </div>
             )}
-            {/* 1. Farmer Selection & Received At */}
-            <div className="grid sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block font-semibold text-ink-secondary mb-1">
-                  {t("field.receipt.farmerLabel", "Chọn Nông hộ bán lúa *")}
-                </label>
-                <select
-                  required
-                  value={formData.farmerId}
-                  onChange={(e) => handleFarmerChange(e.target.value)}
-                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
-                >
-                  <option value="">
-                    {t(
-                      "field.receipt.selectFarmerPlaceholder",
-                      "-- Chọn Nông hộ --",
-                    )}
-                  </option>
-                  {farmers.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name} ({f.code})
+            {isOnline && (farmerQuery.isFetching || referenceQuery.isFetching || policyQuery.isFetching || checkingHarvest) && (
+              <GrainLoader
+                size="sm"
+                label="Đang tải dữ liệu lập phiếu…"
+                className="py-3 text-ink-secondary"
+              />
+            )}
+            {isOnline && (farmerQuery.isError || referenceQuery.isError || policyQuery.isError || harvestDates.isError) && (
+              <div role="alert" className="text-accent-warning">
+                Một phần dữ liệu lập phiếu chưa tải được.{" "}
+                <button type="button" className="underline" onClick={() => {
+                  if (farmerQuery.isError) void farmerQuery.refetch();
+                  if (referenceQuery.isError) void referenceQuery.refetch();
+                  if (policyQuery.isError) void policyQuery.refetch();
+                  if (harvestDates.isError) void harvestDates.refetch();
+                }}>Thử tải lại</button>
+              </div>
+            )}
+            <fieldset disabled={submitting || unconfirmed} className="min-w-0 space-y-4">
+              {/* 1. Farmer Selection & Received At */}
+              <div className="grid sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="receipt-farmer" className="block font-semibold text-ink-secondary mb-1">
+                    {t("field.receipt.farmerLabel", "Chọn Nông hộ bán lúa *")}
+                  </label>
+                  <select
+                    {...validationAttrs("farmer")}
+                    required
+                    value={formData.farmerId}
+                    onChange={(e) => handleFarmerChange(e.target.value)}
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
+                  >
+                    <option value="">
+                      {t(
+                        "field.receipt.selectFarmerPlaceholder",
+                        "-- Chọn Nông hộ --",
+                      )}
                     </option>
-                  ))}
-                </select>
+                    {farmers.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name} ({f.code})
+                      </option>
+                    ))}
+                  </select>
+                  {fieldError("farmer")}
+                </div>
+
+                <div>
+                  <label htmlFor="receipt-received-at" className="block font-semibold text-ink-secondary mb-1">
+                    {t("field.receipt.weighedAt", "Thời điểm cân")} *
+                  </label>
+                  <input
+                    {...validationAttrs("received-at")}
+                    type="datetime-local"
+                    required
+                    value={formData.receivedAt}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        receivedAt: e.target.value,
+                      }))
+                    }
+                    className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
+                  />
+                  {fieldError("received-at")}
+                </div>
               </div>
 
+              {/* 2. Collection Site & Receiving Location Selection */}
               <div>
-                <label className="block font-semibold text-ink-secondary mb-1">
-                  {t("field.receipt.weighedAt", "Thời điểm cân")} *
-                </label>
-                <input
-                  type="datetime-local"
-                  required
-                  value={formData.receivedAt}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      receivedAt: e.target.value,
-                    }))
-                  }
-                  className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
-                />
-              </div>
-            </div>
-
-            {/* 2. Collection Site & Receiving Location Selection */}
-            {receivingOptions.length > 0 && (
-              <div>
-                <label className="block font-semibold text-ink-secondary mb-1">
+                <label htmlFor="receipt-receiving" className="block font-semibold text-ink-secondary mb-1">
                   {t(
                     "field.receipt.receivingOptionLabel",
                     "Điểm cân bờ ruộng & Trạm tiếp nhận *",
                   )}
                 </label>
                 <select
+                  {...validationAttrs("receiving")}
                   required
                   value={
                     formData.collectionSiteId && formData.receivingLocationId
@@ -1452,193 +1390,245 @@ export const ProcurementReceiptPage: React.FC = () => {
                     </option>
                   ))}
                 </select>
-              </div>
-            )}
-
-            {/* 3. Commodity Info */}
-            <div className="flex items-center justify-between p-2.5 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/15 text-xs">
-              <span className="text-ink-secondary flex items-center gap-1.5 font-medium">
-                <Plant size={14} className="text-accent-primary" />
-                Danh mục hàng hóa:
-              </span>
-              <span className="font-semibold text-ink-primary">
-                {refData?.commodity?.name || "Lúa tươi"}
-              </span>
-            </div>
-
-            {/* 4. Weighing Lines */}
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-ink-secondary">
-                  {t(
-                    "field.receipt.linesTitle",
-                    "Danh sách dòng cân & thửa-vụ",
-                  )}{" "}
-                  ({formData.items.length}/{maxLines})
-                </span>
-                <button
-                  type="button"
-                  disabled={formData.items.length >= maxLines}
-                  onClick={handleAddLine}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-accent-primary/30 bg-accent-primary/10 text-accent-primary font-semibold hover:bg-accent-primary/20 disabled:opacity-50"
-                >
-                  <Plus size={13} weight="bold" />
-                  <span>{t("field.receipt.addLine", "Thêm dòng")}</span>
-                </button>
+                {fieldError("receiving")}
               </div>
 
-              <div className="space-y-3">
-                {formData.items.map((line, index) => (
-                  <div
-                    key={line.key}
-                    className="p-3 rounded-xl border border-ink-tertiary/20 bg-surface-raised/60 dark:bg-surface-overlay/40 space-y-3"
+              {/* 3. Commodity Info */}
+              <div {...validationAttrs("commodity")} tabIndex={-1}>
+                <div className="flex items-center justify-between p-2.5 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/15 text-xs">
+                  <span className="text-ink-secondary flex items-center gap-1.5 font-medium">
+                    <Plant size={14} className="text-accent-primary" />
+                    Danh mục hàng hóa:
+                  </span>
+                  <span className="font-semibold text-ink-primary">
+                    {refData?.commodity?.name || refData?.commodities?.[0]?.name || "Lúa tươi"}
+                  </span>
+                </div>
+                {fieldError("commodity")}
+              </div>
+
+              {/* 4. Weighing Lines */}
+              <div {...validationAttrs("lines")} tabIndex={-1} className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-ink-secondary">
+                    {t(
+                      "field.receipt.linesTitle",
+                      "Danh sách dòng cân & thửa-vụ",
+                    )}{" "}
+                    ({formData.items.length}/{maxLines})
+                  </span>
+                  <button
+                    type="button"
+                    disabled={formData.items.length >= maxLines}
+                    onClick={handleAddLine}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-accent-primary/30 bg-accent-primary/10 text-accent-primary font-semibold hover:bg-accent-primary/20 disabled:opacity-50"
                   >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono font-semibold text-ink-primary">
-                        Dòng #{index + 1}
-                      </span>
-                      {formData.items.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveLine(line.key)}
-                          className="inline-flex items-center gap-1 text-accent-danger hover:underline"
-                        >
-                          <Trash size={13} />
-                          <span>Xóa dòng</span>
-                        </button>
-                      )}
-                    </div>
+                    <Plus size={13} weight="bold" />
+                    <span>{t("field.receipt.addLine", "Thêm dòng")}</span>
+                  </button>
+                </div>
+                {fieldError("lines")}
 
-                    <div>
-                      <label className="block font-semibold text-ink-secondary mb-1">
-                        {t(
-                          "field.receipt.plotSeasonLabel",
-                          "Thửa ruộng / Lô mùa vụ *",
+                <div className="space-y-3">
+                  {formData.items.map((line, index) => (
+                    <div
+                      key={line.key}
+                      className="p-3 rounded-xl border border-ink-tertiary/20 bg-surface-raised/60 dark:bg-surface-overlay/40 space-y-3"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono font-semibold text-ink-primary">
+                          Dòng #{index + 1}
+                        </span>
+                        {formData.items.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveLine(line.key)}
+                            className="inline-flex items-center gap-1 text-accent-danger hover:underline"
+                          >
+                            <Trash size={13} />
+                            <span>Xóa dòng</span>
+                          </button>
                         )}
-                      </label>
-                      <select
-                        required
-                        value={line.plotSeasonId}
-                        onChange={(e) =>
-                          handleUpdateLine(line.key, {
-                            plotSeasonId: e.target.value,
-                          })
-                        }
-                        className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
-                      >
-                        <option value="">-- Chọn thửa ruộng / vụ mùa --</option>
-                        {currentPlotSeasons.map((ps) => (
-                          <option key={ps.id} value={ps.id}>
-                            {ps.plotCode || "Thửa"} ·{" "}
-                            {ps.seasonName || "Vụ mùa"} (
-                            {ps.riceVariety || "Lúa tươi"})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div>
-                        <label className="block font-semibold text-ink-secondary mb-1">
-                          {t("field.receipt.weightLabel", "Khối lượng cân *")}
-                        </label>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          required
-                          placeholder="VD: 5000"
-                          value={line.measuredValue}
-                          onChange={(e) =>
-                            handleUpdateLine(line.key, {
-                              measuredValue: e.target.value,
-                            })
-                          }
-                          className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono font-bold text-xs text-ink-primary dark:bg-surface-raised"
-                        />
                       </div>
 
                       <div>
-                        <label className="block font-semibold text-ink-secondary mb-1">
-                          {t("field.receipt.unitLabel", "Đơn vị *")}
+                        <label htmlFor={`receipt-${line.key}-plot`} className="block font-semibold text-ink-secondary mb-1">
+                          {t(
+                            "field.receipt.plotSeasonLabel",
+                            "Thửa ruộng / Lô mùa vụ *",
+                          )}
                         </label>
                         <select
+                          {...validationAttrs(`${line.key}-plot`)}
                           required
-                          value={line.measuredUnit}
+                          value={line.plotSeasonId}
                           onChange={(e) =>
                             handleUpdateLine(line.key, {
-                              measuredUnit: e.target.value,
+                              plotSeasonId: e.target.value,
+                              harvestedOn: "",
+                              preharvestReviewId: "",
                             })
                           }
-                          className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono font-semibold text-xs text-ink-primary dark:bg-surface-raised"
+                          className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised"
                         >
-                          <option value="">
-                            {t(
-                              "field.receipt.selectUnitPlaceholder",
-                              "-- Chọn đơn vị --",
-                            )}
-                          </option>
-                          {unitOptions.map((u) => (
-                            <option key={u.code} value={u.code}>
-                              {u.code} ({u.name})
+                          <option value="">-- Chọn thửa ruộng / vụ mùa --</option>
+                          {currentPlotSeasons.map((ps) => (
+                            <option key={ps.id} value={ps.id}>
+                              {ps.plotCode || "Thửa"} ·{" "}
+                              {ps.seasonName || "Vụ mùa"} (
+                              {ps.riceVariety || "Lúa tươi"})
                             </option>
                           ))}
                         </select>
+                        {fieldError(`${line.key}-plot`)}
                       </div>
 
-                      <div>
-                        <label className="block font-semibold text-ink-secondary mb-1">
-                          {t("field.receipt.moistureLabel", "Độ ẩm (%) *")}
-                        </label>
-                        <div className="relative">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label htmlFor={`receipt-${line.key}-weight`} className="block font-semibold text-ink-secondary mb-1">
+                            {t("field.receipt.weightLabel", "Khối lượng cân *")}
+                          </label>
                           <input
-                            type="number"
-                            step="any"
-                            min="0"
-                            max="100"
+                            {...validationAttrs(`${line.key}-weight`)}
+                            type="text"
+                            inputMode="decimal"
                             required
-                            placeholder="VD: 24.5"
-                            value={line.moisturePercent}
+                            placeholder="VD: 5000"
+                            value={line.measuredValue}
                             onChange={(e) =>
                               handleUpdateLine(line.key, {
-                                moisturePercent: e.target.value,
+                                measuredValue: e.target.value,
                               })
                             }
-                            className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-8 font-mono font-bold text-xs text-accent-info dark:bg-surface-raised"
+                            className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono font-bold text-xs text-ink-primary dark:bg-surface-raised"
                           />
-                          <span className="absolute right-3 top-2 text-ink-tertiary font-bold">
-                            %
-                          </span>
+                          {fieldError(`${line.key}-weight`)}
+                        </div>
+
+                        <div>
+                          <label htmlFor={`receipt-${line.key}-unit`} className="block font-semibold text-ink-secondary mb-1">
+                            {t("field.receipt.unitLabel", "Đơn vị *")}
+                          </label>
+                          <select
+                            {...validationAttrs(`${line.key}-unit`)}
+                            required
+                            value={line.measuredUnit}
+                            onChange={(e) =>
+                              handleUpdateLine(line.key, {
+                                measuredUnit: e.target.value,
+                              })
+                            }
+                            className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 font-mono font-semibold text-xs text-ink-primary dark:bg-surface-raised"
+                          >
+                            <option value="">
+                              {t(
+                                "field.receipt.selectUnitPlaceholder",
+                                "-- Chọn đơn vị --",
+                              )}
+                            </option>
+                            {unitOptions.map((u) => (
+                              <option key={u.code} value={u.code}>
+                                {u.code} ({u.name})
+                              </option>
+                            ))}
+                          </select>
+                          {fieldError(`${line.key}-unit`)}
+                        </div>
+
+                        <div>
+                          <label htmlFor={`receipt-${line.key}-moisture`} className="block font-semibold text-ink-secondary mb-1">
+                            {t("field.receipt.moistureLabel", "Độ ẩm (%) *")}
+                          </label>
+                          <div className="relative">
+                            <input
+                              {...validationAttrs(`${line.key}-moisture`)}
+                              type="number"
+                              step="any"
+                              min="0"
+                              max="100"
+                              required
+                              placeholder="VD: 24.5"
+                              value={line.moisturePercent}
+                              onChange={(e) =>
+                                handleUpdateLine(line.key, {
+                                  moisturePercent: e.target.value,
+                                })
+                              }
+                              className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 pe-8 font-mono font-bold text-xs text-accent-info dark:bg-surface-raised"
+                            />
+                            <span className="absolute right-3 top-2 text-ink-tertiary font-bold">
+                              %
+                            </span>
+                          </div>
+                          {fieldError(`${line.key}-moisture`)}
                         </div>
                       </div>
+
+                      {isOnline && line.plotSeasonId && (
+                        <div {...validationAttrs(`${line.key}-screening`)} tabIndex={-1}>
+                          <ProcurementLineScreening
+                            key={line.plotSeasonId}
+                            plotSeasonId={line.plotSeasonId}
+                            harvestedOn={line.harvestedOn}
+                            reportedHarvest={harvestDates.data?.[line.plotSeasonId]}
+                            selectedReviewId={line.preharvestReviewId}
+                            required={preharvestRequired}
+                            disabled={submitting || unconfirmed}
+                            onSelectReview={(review) =>
+                              handleUpdateLine(line.key, {
+                                preharvestReviewId: review?.id ?? "",
+                              })
+                            }
+                            onChangeHarvestedOn={(date) =>
+                              handleUpdateLine(line.key, { harvestedOn: date })
+                            }
+                          />
+                          {fieldError(`${line.key}-screening`)}
+                        </div>
+                      )}
+                      {!isOnline && line.plotSeasonId && (
+                        <label className="block space-y-1 text-xs">
+                          <span className="font-semibold text-ink-secondary">Ngày thu hoạch thực tế (nếu đã biết)</span>
+                          <input
+                            type="date"
+                            value={line.harvestedOn}
+                            onChange={(e) => handleUpdateLine(line.key, { harvestedOn: e.target.value })}
+                            className="block h-9 rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5"
+                          />
+                        </label>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
 
-            {/* Policy notice */}
-            <div className="p-3 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/15 space-y-1.5 text-xs text-ink-secondary">
-              <div className="flex items-center gap-1.5 font-semibold text-accent-primary">
-                <Warehouse size={14} />
-                <span>
+              {/* Policy notice */}
+              <div className="p-3 rounded-lg bg-surface-raised dark:bg-surface-overlay border border-ink-tertiary/15 space-y-1.5 text-xs text-ink-secondary">
+                <div className="flex items-center gap-1.5 font-semibold text-accent-primary">
+                  <Warehouse size={14} />
+                  <span>
+                    {t(
+                      "field.receipt.policyTitle",
+                      "Quy trình bảo toàn dòng chảy khối lượng",
+                    )}
+                  </span>
+                </div>
+                <p>
                   {t(
-                    "field.receipt.policyTitle",
-                    "Quy trình bảo toàn dòng chảy khối lượng",
+                    "field.receipt.policyDesc",
+                    "Khối lượng lúa tươi ghi nhận tại đây sẽ tạo Source Lot bất biến làm căn cứ đối soát khi xe tải chở lúa cập bến nhà máy sấy.",
                   )}
-                </span>
+                </p>
               </div>
-              <p>
-                {t(
-                  "field.receipt.policyDesc",
-                  "Khối lượng lúa tươi ghi nhận tại đây sẽ tạo Source Lot bất biến làm căn cứ đối soát khi xe tải chở lúa cập bến nhà máy sấy.",
-                )}
-              </p>
-            </div>
 
+
+            </fieldset>
             <div className="pt-3 border-t border-ink-tertiary/15 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={handleCloseModal}
+                disabled={submitting || (isOnline && !unconfirmed &&
+                  (policyQuery.isPending || checkingHarvest))}
                 className="px-4 py-2 rounded-lg border border-ink-tertiary/20 hover:bg-surface-raised font-semibold text-ink-secondary"
               >
                 {t("common.cancel", "Huỷ")}
@@ -1650,12 +1640,24 @@ export const ProcurementReceiptPage: React.FC = () => {
               >
                 {submitting
                   ? t("field.receipt.submitting", "Đang ghi nhận...")
-                  : t("field.receipt.submitBtn", "Lập Phiếu & Tạo Lô Nguồn")}
+                  : unconfirmed ? "Thử gửi lại phiếu" : t("field.receipt.submitBtn", "Lập Phiếu & Tạo Lô Nguồn")}
               </button>
             </div>
           </form>
         </div>
       </Modal>
+      <DiscardReceiptDialog
+        open={discardOpen}
+        unconfirmed={unconfirmed}
+        onDiscard={() => {
+          setDiscardOpen(false);
+          setIsModalOpen(false);
+        }}
+        onKeep={() => setDiscardOpen(false)}
+      />
+      {inDataRouter && (
+        <ReceiptNavigationGuard dirty={dirty || (isModalOpen && unconfirmed)} submitting={submitting} unconfirmed={unconfirmed} />
+      )}
     </div>
   );
 };

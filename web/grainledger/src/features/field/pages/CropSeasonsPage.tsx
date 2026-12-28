@@ -1,13 +1,15 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useIsFetching, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDots, LinkSimpleBreak, MagnifyingGlass, MapPin, PencilSimple, Plus, SprayBottle, Trash } from "@phosphor-icons/react";
+import { CalendarDots, LinkSimpleBreak, MagnifyingGlass, MapPin, PencilSimple, Plus, ShieldCheck, SprayBottle, Trash } from "@phosphor-icons/react";
 import { useTranslation } from "react-i18next";
 import { adminEndpoints } from "@/api/admin";
 import { procurementEndpoints as procurement, type PlotSeasonReference } from "@/api/procurement";
 import { useAuthStore } from "@/app/store/authStore";
 import { RecordEmpty, RecordFeedback, RecordPagination, RecordRefresh, RecordSuccess, RecordTable, RecordWorkspace } from "@/shared/ui/RecordWorkspace";
 import { Feedback } from "@/shared/ui/Workflow";
+import { MarketFlag } from "@/shared/ui/MarketFlag";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+import { PlotSeasonPreharvestModal } from "../components/PlotSeasonPreharvestModal";
 import { SeasonEditor, type SeasonAction } from "../components/SeasonEditor";
 import { SprayHistoryModal } from "../components/SprayHistoryModal";
 
@@ -102,6 +104,7 @@ function CompanySeasons({ userId, companyId, scope, canConfigure, canReadLinks, 
   const activeSeasonId = selected || linkedPlotSeason.data?.seasonId || "";
   const [status, setStatus] = useState("");
   const [sprayHistoryLink, setSprayHistoryLink] = useState<PlotSeasonReference | null>(null);
+  const [screeningLink, setScreeningLink] = useState<PlotSeasonReference | null>(null);
   const detailPanel = useRef<HTMLElement>(null);
   const [list, detail, links] = useQueries({
     queries: [
@@ -206,9 +209,29 @@ function CompanySeasons({ userId, companyId, scope, canConfigure, canReadLinks, 
                 <th scope="col" className="text-end">{t("field.seasons.actions")}</th>
               </tr></thead>
               <tbody>{links.data.items.map(link => <tr key={link.id} className={plotSeasonParam === link.id ? "bg-accent-primary/10" : undefined}>
-                <th scope="row" className="font-mono font-bold text-accent-primary [overflow-wrap:anywhere]">{link.plotCode}</th>
+                <th scope="row" className="font-mono font-bold text-accent-primary [overflow-wrap:anywhere]">
+                  {link.plotCode}
+                  {(link.targetMarketName || link.targetMarketCode) && (
+                    <span className="mt-0.5 inline-flex items-center gap-1.5 font-sans text-[11px] font-normal text-ink-secondary">
+                      <MarketFlag
+                        code={link.targetMarketCode}
+                        name={link.targetMarketName}
+                        size="xs"
+                      />
+                      <span>{link.targetMarketName || link.targetMarketCode}</span>
+                    </span>
+                  )}
+                </th>
                 <td className="[overflow-wrap:anywhere]">{link.riceVariety}</td>
                 <td><div className="flex flex-wrap items-center justify-end gap-1">
+                  <button
+                    type="button"
+                    className="record-link inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 hover:bg-surface-raised dark:hover:bg-surface-overlay"
+                    onClick={() => setScreeningLink(link)}
+                  >
+                    <ShieldCheck aria-hidden="true" size={16} />
+                    <span>{text("Kiểm tra điều kiện thu mua", "Check purchase eligibility")}</span>
+                  </button>
                   <button
                     type="button"
                     className="record-link inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 hover:bg-surface-raised dark:hover:bg-surface-overlay"
@@ -262,6 +285,14 @@ function CompanySeasons({ userId, companyId, scope, canConfigure, canReadLinks, 
         link={sprayHistoryLink}
         seasonName={season?.name}
         onClose={() => setSprayHistoryLink(null)}
+      />
+    )}
+    {screeningLink && (
+      <PlotSeasonPreharvestModal
+        link={screeningLink}
+        seasonName={season?.name}
+        canCheck={canLink}
+        onClose={() => setScreeningLink(null)}
       />
     )}
   </div>;

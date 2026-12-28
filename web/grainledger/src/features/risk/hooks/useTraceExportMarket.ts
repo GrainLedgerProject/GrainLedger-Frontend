@@ -12,6 +12,7 @@ export interface ExportDestinationSummary {
   orderId: string;
   orderCode: string;
   marketId: string;
+  marketCode?: string | null;
   marketLabel: string;
   kind: "actual" | "planned";
 }
@@ -245,9 +246,7 @@ export function useTraceExportMarket({
         const markets = await marketsPromise;
         if (cancelled) return;
 
-        const marketMap = new Map(
-          markets.map((m) => [m.id, m.name || m.code]),
-        );
+        const marketById = new Map(markets.map((m) => [m.id, m]));
         const destinations: ExportDestinationSummary[] = [];
         for (const entry of orderResults) {
           if (entry.error || !entry.order) {
@@ -255,9 +254,12 @@ export function useTraceExportMarket({
             continue;
           }
           const order = entry.order;
+          const catalogMarket = marketById.get(order.marketId);
+          const resolvedCode = order.marketCode || catalogMarket?.code || null;
           const resolvedLabel =
             order.marketName ||
-            marketMap.get(order.marketId) ||
+            catalogMarket?.name ||
+            catalogMarket?.code ||
             order.marketCode ||
             (!isUuidLike(order.marketId) ? order.marketId : "") ||
             order.code;
@@ -265,6 +267,7 @@ export function useTraceExportMarket({
             orderId: order.id,
             orderCode: order.code,
             marketId: order.marketId,
+            marketCode: resolvedCode,
             marketLabel: resolvedLabel,
             kind: entry.kind,
           });

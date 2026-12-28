@@ -1,22 +1,32 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDots, WarningCircle } from "@phosphor-icons/react";
+import { CalendarDots } from "@phosphor-icons/react";
 import {
   cropCalendarEndpoints,
   type CropMilestoneInput,
 } from "@/api/captureExtended";
 import { farmerPortalEndpoints } from "@/api/farmerAccess";
 import { useAuthStore } from "@/app/store/authStore";
+import { CropMonthCalendar } from "@/features/field/components/CropMonthCalendar";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+
+function vietnamToday() {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
 
 export function FarmerCropCalendarPage() {
   const text = useWorkflowText();
   const cache = useQueryClient();
   const userId = useAuthStore((s) => s.user?.id ?? "anon");
-  const [plotSeasonId, setPlotSeasonId] = useState("");
+  const [selectedPlotSeasonId, setSelectedPlotSeasonId] = useState("");
   const [kind, setKind] = useState<CropMilestoneInput["kind"]>("SOWN");
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(vietnamToday);
   const [evidenceRef, setEvidenceRef] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -26,6 +36,9 @@ export function FarmerCropCalendarPage() {
     queryKey: ["farmer-assignments", userId],
     queryFn: () => farmerPortalEndpoints.getAssignments(),
   });
+
+  const plotSeasonId =
+    selectedPlotSeasonId || assignments.data?.items[0]?.plotSeasonId || "";
 
   const calendar = useQuery({
     queryKey: ["crop-calendar-detail", userId, plotSeasonId],
@@ -80,10 +93,12 @@ export function FarmerCropCalendarPage() {
           </span>
           <select
             value={plotSeasonId}
-            onChange={(e) => setPlotSeasonId(e.target.value)}
+            onChange={(e) => setSelectedPlotSeasonId(e.target.value)}
             className="h-10 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 dark:bg-surface-raised"
           >
-            <option value="">{text("— Chọn thửa - vụ —", "— Select plot-season —")}</option>
+            <option value="">
+              {text("— Chọn thửa - vụ —", "— Select plot-season —")}
+            </option>
             {(assignments.data?.items ?? []).map((a) => (
               <option key={a.id} value={a.plotSeasonId}>
                 {a.code ?? a.plotSeasonId} · {a.name} ({a.companyName})
@@ -93,7 +108,10 @@ export function FarmerCropCalendarPage() {
         </label>
       </div>
 
-      <Feedback error={assignments.error ?? calendar.error ?? error} pending={calendar.isPending && Boolean(plotSeasonId)} />
+      <Feedback
+        error={assignments.error ?? calendar.error ?? error}
+        pending={calendar.isPending && Boolean(plotSeasonId)}
+      />
       {notice && (
         <p
           role="status"
@@ -105,23 +123,27 @@ export function FarmerCropCalendarPage() {
 
       {calendar.data && (
         <div className="space-y-5">
-          {calendar.data.warnings.length > 0 && (
-            <div className="space-y-1 rounded-xl border border-functional-stale-border bg-functional-stale-bg/50 p-4 text-xs">
-              {calendar.data.warnings.map((w, idx) => (
-                <p key={idx} className="flex items-start gap-2">
-                  <WarningCircle size={15} className="mt-0.5 shrink-0 text-accent-warning" />
-                  <span>{w}</span>
-                </p>
-              ))}
-            </div>
-          )}
+          <CropMonthCalendar
+            key={calendar.data.plotSeasonId}
+            calendar={calendar.data}
+            title={text("Lịch mùa vụ theo tháng", "Monthly crop calendar")}
+          />
 
           {calendar.data.canRecordFarmerDates && (
             <section className="space-y-3 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-5 text-xs shadow-xs dark:bg-surface-raised">
               <h2 className="font-display text-sm font-bold text-ink-primary">
                 {text("Ghi nhận mốc canh tác", "Record farming milestone")}
               </h2>
-              <form onSubmit={(e) => void handleSave(e)} className="flex flex-wrap items-end gap-3">
+              <p className="text-[11px] text-ink-secondary">
+                {text(
+                  "Điều chỉnh tạo phiên bản mới để giữ vết lịch sử. Ngày Farmer báo thu hoạch chưa thay thế ngày thu hoạch thực tế trên phiếu PRC.",
+                  "Adjustments create a new revision to keep history. Farmer-reported harvest dates do not replace the actual harvest date on a PRC receipt.",
+                )}
+              </p>
+              <form
+                onSubmit={(e) => void handleSave(e)}
+                className="flex flex-wrap items-end gap-3"
+              >
                 <label className="space-y-1">
                   <span className="block font-semibold text-ink-secondary">
                     {text("Loại mốc", "Milestone")}
@@ -133,9 +155,15 @@ export function FarmerCropCalendarPage() {
                     }
                     className="h-9 rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 dark:bg-surface-overlay"
                   >
-                    <option value="SOWN">{text("Ngày gieo sạ", "Sown date")}</option>
-                    <option value="PLANNED_HARVEST">{text("Dự kiến thu hoạch", "Planned harvest")}</option>
-                    <option value="HARVEST_REPORTED">{text("Đã thu hoạch", "Harvest reported")}</option>
+                    <option value="SOWN">
+                      {text("Ngày gieo sạ", "Sown date")}
+                    </option>
+                    <option value="PLANNED_HARVEST">
+                      {text("Dự kiến thu hoạch", "Planned harvest")}
+                    </option>
+                    <option value="HARVEST_REPORTED">
+                      {text("Đã thu hoạch", "Harvest reported")}
+                    </option>
                   </select>
                 </label>
                 <label className="space-y-1">
@@ -145,6 +173,11 @@ export function FarmerCropCalendarPage() {
                   <input
                     type="date"
                     required
+                    max={
+                      kind === "SOWN" || kind === "HARVEST_REPORTED"
+                        ? vietnamToday()
+                        : undefined
+                    }
                     value={date}
                     onChange={(e) => setDate(e.target.value)}
                     className="h-9 rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 dark:bg-surface-overlay"
@@ -171,30 +204,6 @@ export function FarmerCropCalendarPage() {
               </form>
             </section>
           )}
-
-          <section className="space-y-2 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-5 text-xs shadow-xs dark:bg-surface-raised">
-            <h2 className="font-display text-sm font-bold text-ink-primary">
-              {text("Dòng thời gian sự kiện", "Timeline events")} ({calendar.data.status})
-            </h2>
-            {calendar.data.events.length === 0 ? (
-              <p className="text-ink-secondary">{text("Chưa có sự kiện nào.", "No events recorded.")}</p>
-            ) : (
-              <ol className="divide-y divide-ink-tertiary/10">
-                {calendar.data.events.map((ev, idx) => (
-                  <li key={`${ev.kind}-${ev.date}-${idx}`} className="py-2.5">
-                    <div className="flex flex-wrap justify-between gap-2">
-                      <span className="font-semibold text-ink-primary">{ev.label}</span>
-                      <span className="font-mono text-[11px] text-ink-secondary">{ev.date}</span>
-                    </div>
-                    <p className="text-[11px] text-ink-secondary">
-                      {ev.kind} · {ev.source}
-                      {ev.reference ? ` · ${ev.reference}` : ""}
-                    </p>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
         </div>
       )}
     </div>

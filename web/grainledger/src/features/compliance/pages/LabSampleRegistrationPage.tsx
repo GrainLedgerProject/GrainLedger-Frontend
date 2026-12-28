@@ -1051,9 +1051,14 @@ export const LabSampleRegistrationPage: React.FC<Props> = ({
                     Báo cáo xét nghiệm liên quan
                   </h4>
                   {loadingReports ? (
-                    <p className="text-ink-secondary">
-                      Đang tải báo cáo lab liên kết...
-                    </p>
+                    <GrainLoader
+                      size="sm"
+                      label={text(
+                        "Đang tải báo cáo lab liên kết...",
+                        "Loading linked lab reports...",
+                      )}
+                      className="py-4 text-ink-secondary"
+                    />
                   ) : linkedReports.length === 0 ? (
                     <p className="text-ink-tertiary">
                       Chưa có báo cáo lab nào gắn trực tiếp với mẫu này.

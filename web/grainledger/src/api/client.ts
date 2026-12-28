@@ -13,6 +13,7 @@ export interface ApiFetchOptions extends RequestInit {
   responseType?: "json" | "blob" | "text";
   browserSession?: boolean;
   onResponse?: (response: Response) => void;
+  timeoutMs?: number;
 }
 
 export interface ApiResource<T> {
@@ -45,6 +46,37 @@ export class ApiError extends Error {
   }
 }
 
+export class ApiTimeoutError extends ApiError {
+  constructor() {
+    super(0, "Máy chủ phản hồi quá lâu. Vui lòng thử lại.");
+    this.name = "ApiTimeoutError";
+  }
+}
+
+async function withDeadline<T>(
+  milliseconds: number,
+  callerSignal: AbortSignal | null | undefined,
+  run: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  callerSignal?.throwIfAborted();
+  const controller = new AbortController();
+  const cancel = () => controller.abort(callerSignal?.reason);
+  let rejectOnAbort: () => void = () => {};
+  const aborted = new Promise<never>((_, reject) => {
+    rejectOnAbort = () => reject(controller.signal.reason);
+    controller.signal.addEventListener("abort", rejectOnAbort, { once: true });
+  });
+  callerSignal?.addEventListener("abort", cancel, { once: true });
+  const timer = setTimeout(() => controller.abort(new ApiTimeoutError()), milliseconds);
+  try {
+    return await Promise.race([aborted, run(controller.signal)]);
+  } finally {
+    clearTimeout(timer);
+    callerSignal?.removeEventListener("abort", cancel);
+    controller.signal.removeEventListener("abort", rejectOnAbort);
+  }
+}
+
 export { isJwtExpired };
 
 function sameSession(start: ApiSession, current: ApiSession) {
@@ -74,7 +106,7 @@ function requestCsrf(session: ApiSession) {
   return result;
 }
 
-async function rotateToken(start: ApiSession): Promise<string | null> {
+async function rotateToken(start: ApiSession, signal: AbortSignal): Promise<string | null> {
   let res: Response;
   try {
     res = await fetch(getApiUrl("/api/auth/refresh"), {
@@ -82,14 +114,17 @@ async function rotateToken(start: ApiSession): Promise<string | null> {
       credentials: "include",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify({ refreshToken: start.refreshToken }),
+      signal,
     });
   } catch {
+    signal.throwIfAborted();
     assertSameSession(start);
     apiSession.setConnected(false);
     throw new ApiError(0, "Không thể kết nối đến máy chủ.");
   }
 
   const tokens = res.ok ? await res.json().catch(() => null) as IssuedTokens | null : null;
+  signal.throwIfAborted();
   const current = apiSession.read();
   if (!sameSession(start, current)) return null;
   if (start.refreshToken !== current.refreshToken) return current.accessToken;
@@ -113,7 +148,7 @@ export function requestTokenRefresh(): Promise<string | null> {
   if (activeRefresh && sameSession(activeRefresh.session, session) &&
       activeRefresh.session.refreshToken === session.refreshToken) return activeRefresh.result;
 
-  const result = rotateToken(session).finally(() => {
+  const result = withDeadline(12_000, undefined, (signal) => rotateToken(session, signal)).finally(() => {
     if (activeRefresh?.result === result) activeRefresh = undefined;
   });
   activeRefresh = { session, result };
@@ -125,7 +160,22 @@ export async function apiFetch<T>(
   endpoint: string,
   options: ApiFetchOptions = {},
 ): Promise<T> {
+  const { signal, timeoutMs, ...request } = options;
+  const method = (request.method ?? "GET").toUpperCase();
+  const defaultTimeout = request.responseType === "blob" || request.body instanceof FormData
+    ? 60_000
+    : method === "GET" || method === "HEAD" ? 15_000 : 30_000;
+  return withDeadline(timeoutMs ?? defaultTimeout, signal, (requestSignal) =>
+    executeApiFetch<T>(endpoint, { ...request, signal: requestSignal }),
+  );
+}
+
+async function executeApiFetch<T>(
+  endpoint: string,
+  options: ApiFetchOptions & { signal: AbortSignal },
+): Promise<T> {
   const { responseType = "json", onResponse, browserSession, ...requestOptions } = options;
+  const { signal } = options;
   const isLoginEndpoint =
     endpoint === "/api/auth/login" || endpoint === "/api/auth/web-login";
   const isAuthEndpoint =
@@ -154,6 +204,7 @@ export async function apiFetch<T>(
       `Access token expired or missing for ${endpoint}, proactively refreshing...`,
     );
     const refreshedToken = await requestTokenRefresh();
+    signal.throwIfAborted();
     if (!refreshedToken) throw new ApiError(401, "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
     assertSameSession(session);
     accessToken = refreshedToken;
@@ -174,6 +225,7 @@ export async function apiFetch<T>(
   const method = (requestOptions.method ?? "GET").toUpperCase();
   if (session.cookieSession && !["GET", "HEAD", "OPTIONS"].includes(method) && !headers.has("X-CSRF-TOKEN")) {
     headers.set("X-CSRF-TOKEN", await requestCsrf(session));
+    signal.throwIfAborted();
     assertSameSession(session);
   }
 
@@ -190,13 +242,14 @@ export async function apiFetch<T>(
   try {
     response = await fetch(url, fetchOptions);
   } catch (netErr) {
-    if (options.signal?.aborted) throw netErr;
+    signal.throwIfAborted();
     if (!isAuthEndpoint) assertSameSession(session);
     logger.warn(`Network error on ${url}:`, netErr);
     apiSession.setConnected(false);
     throw new ApiError(0, "Không thể kết nối đến máy chủ.");
   }
 
+  signal.throwIfAborted();
   if (!isAuthEndpoint) assertSameSession(session);
 
   // Update backend connection status based on HTTP response
@@ -220,6 +273,7 @@ export async function apiFetch<T>(
       const newAccessToken = current.accessToken && current.accessToken !== accessToken
         ? current.accessToken
         : await requestTokenRefresh();
+      signal.throwIfAborted();
 
       if (!newAccessToken) {
         const after = apiSession.read();
@@ -243,7 +297,7 @@ export async function apiFetch<T>(
           credentials: "include",
         });
       } catch (retryErr) {
-        if (options.signal?.aborted) throw retryErr;
+        signal.throwIfAborted();
         logger.warn(`Retry failed after token refresh on ${url}:`, retryErr);
         throw new ApiError(
           0,
@@ -264,6 +318,7 @@ export async function apiFetch<T>(
     }
   }
 
+  signal.throwIfAborted();
   if (!isAuthEndpoint) assertSameSession(session);
   if (response.ok) onResponse?.(response);
 
@@ -286,6 +341,7 @@ export async function apiFetch<T>(
   } else if (response.ok) {
     data = (await response.text()) || undefined;
   }
+  signal.throwIfAborted();
   if (!isAuthEndpoint) assertSameSession(session);
 
   if (!response.ok) {

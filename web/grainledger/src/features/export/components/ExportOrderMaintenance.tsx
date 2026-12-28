@@ -20,6 +20,7 @@ import {
 } from "@/api/exports";
 import { Modal } from "@/shared/ui/Modal";
 import { Feedback } from "@/shared/ui/Workflow";
+import { MarketSelect } from "@/shared/ui/MarketSelect";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { useContainerCommand } from "../hooks/useContainerCommand";
 import { useExportOrderCatalogs } from "../hooks/useExportOrderCatalogs";
@@ -184,6 +185,9 @@ function OrderEditorFields({
   const [requiredRiceVarietyId, setRequiredRiceVarietyId] = useState(() =>
     action.type === "spec" ? action.order.requiredRiceVarietyId ?? "" : "",
   );
+  const [selectedMarketId, setSelectedMarketId] = useState(() =>
+    action.type === "order" ? action.order.marketId : "",
+  );
   const [starts, setStarts] = useState(
     action.type === "order" ? action.order.shippingFrom : "",
   );
@@ -279,23 +283,20 @@ function OrderEditorFields({
               <>
                 <label htmlFor={`${uid}-market`} className={fieldLabelClass}>
                   {t("workflows.export.market")}
-                  <select
+                  <MarketSelect
                     id={`${uid}-market`}
                     name="market"
                     required
-                    defaultValue={
-                      options.markets.some((row) => row.id === action.order.marketId)
-                        ? action.order.marketId
+                    markets={options.markets}
+                    value={
+                      options.markets.some((row) => row.id === selectedMarketId)
+                        ? selectedMarketId
                         : ""
                     }
-                  >
-                    <option value="">{t("workflows.choose")}</option>
-                    {options.markets.map((row) => (
-                      <option key={row.id} value={row.id}>
-                        {row.name}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setSelectedMarketId}
+                    placeholder={t("workflows.choose")}
+                    format="name"
+                  />
                 </label>
                 <label htmlFor={`${uid}-commodity`} className={fieldLabelClass}>
                   {t("workflows.export.commodity")}

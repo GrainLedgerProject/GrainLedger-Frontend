@@ -1,43 +1,70 @@
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Drop, Plus, Trash } from "@phosphor-icons/react";
+import { Drop, Plus } from "@phosphor-icons/react";
 import { pesticideProductEndpoints } from "@/api/captureExtended";
 import {
   createFarmerCommand,
   farmerPortalEndpoints,
-  type FarmerSprayItemInput,
+  type FarmerSpraySubmissionDto,
   type FarmerSubmissionInput,
 } from "@/api/farmerAccess";
 import { useAuthStore } from "@/app/store/authStore";
+import { SprayProductCard } from "@/features/field/components/SprayProductCard";
+import {
+  blankProduct,
+  invalidIngredientSelection,
+  isValidConcentration,
+  productFromPayload,
+  productToPayload,
+  type ProductDraft,
+} from "@/features/field/model/sprayProduct";
+import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { StatusBadge, type StatusType } from "@/shared/ui/StatusBadge";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 
-function submissionStatusBadge(status: string): StatusType {
-  switch (status.toUpperCase()) {
-    case "ACCEPTED":
-    case "RECORDED":
-      return "BALANCED";
-    case "SUBMITTED":
-      return "IN_PROGRESS";
-    case "NEEDS_INFORMATION":
-      return "STALE";
-    case "REJECTED":
-    case "WITHDRAWN":
-      return "REJECTED";
-    default:
-      return "PENDING";
+function vietnamToday() {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+function parseSubmissionPayload(raw: string): FarmerSubmissionInput | null {
+  try {
+    return JSON.parse(raw) as FarmerSubmissionInput;
+  } catch {
+    return null;
   }
 }
 
-const blankItem = (): FarmerSprayItemInput => ({
-  productName: "",
-  substanceId: "",
-  appliedAmount: "",
-  appliedUnit: "L",
-  labelConcentration: "",
-  labelConcentrationUnit: "G/L",
-});
+function statusMeta(
+  status: string,
+  text: (vi: string, en: string) => string,
+): { badge: StatusType; label: string } {
+  const upper = status.toUpperCase();
+  if (upper === "RECORDED" || upper === "ACCEPTED") {
+    return {
+      badge: "BALANCED",
+      label: text("Đã ghi nhận", "Recorded"),
+    };
+  }
+  if (upper === "REJECTED" || upper === "WITHDRAWN") {
+    return {
+      badge: "REJECTED",
+      label:
+        upper === "WITHDRAWN"
+          ? text("Đã thu hồi", "Withdrawn")
+          : text("Đã từ chối", "Rejected"),
+    };
+  }
+  return {
+    badge: "PENDING",
+    label: text("Chưa ghi nhận", "Not yet recorded"),
+  };
+}
 
 export function FarmerSpraySubmissionsPage() {
   const text = useWorkflowText();
@@ -45,17 +72,15 @@ export function FarmerSpraySubmissionsPage() {
   const userId = useAuthStore((s) => s.user?.id ?? "anon");
   const [page, setPage] = useState(1);
   const [assignmentId, setAssignmentId] = useState("");
-  const [appliedOn, setAppliedOn] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
+  const [appliedOn, setAppliedOn] = useState(vietnamToday);
   const [treatedAreaHa, setTreatedAreaHa] = useState("");
   const [evidenceRef, setEvidenceRef] = useState("");
   const [noSpraysConfirmed, setNoSpraysConfirmed] = useState(false);
-  const [items, setItems] = useState<FarmerSprayItemInput[]>([blankItem()]);
+  const [items, setItems] = useState<ProductDraft[]>(() => [blankProduct()]);
   const [selectedId, setSelectedId] = useState("");
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editingVersion, setEditingVersion] = useState(0);
+  const [editing, setEditing] = useState<FarmerSpraySubmissionDto | null>(null);
   const [correctionReason, setCorrectionReason] = useState("");
+  const [validationError, setValidationError] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [notice, setNotice] = useState("");
@@ -86,13 +111,40 @@ export function FarmerSpraySubmissionsPage() {
     (a) => a.id === assignmentId,
   );
   const products = useQuery({
-    queryKey: ["farmer-company-products", userId, activeAssignment?.companyId],
+    queryKey: [
+      "farmer-company-products",
+      userId,
+      activeAssignment?.companyId,
+      activeAssignment?.targetMarketId,
+    ],
     queryFn: () =>
-      pesticideProductEndpoints.list({
-        companyId: activeAssignment!.companyId,
-      }),
+      pesticideProductEndpoints
+        .list({
+          companyId: activeAssignment!.companyId,
+          marketId: activeAssignment!.targetMarketId || undefined,
+        })
+        .catch(() => ({ items: [], hasMore: false })),
     enabled: Boolean(activeAssignment?.companyId),
   });
+
+  const invalidateAll = async () => {
+    await Promise.all([
+      cache.invalidateQueries({ queryKey: ["farmer-submissions", userId] }),
+      cache.invalidateQueries({
+        queryKey: ["farmer-submission-detail", userId],
+      }),
+      cache.invalidateQueries({ queryKey: ["farmer-corrections", userId] }),
+    ]);
+  };
+
+  const resetForm = () => {
+    setEditing(null);
+    setEvidenceRef("");
+    setTreatedAreaHa("");
+    setNoSpraysConfirmed(false);
+    setItems([blankProduct()]);
+    setValidationError("");
+  };
 
   const buildPayload = (): FarmerSubmissionInput => ({
     assignmentId,
@@ -100,59 +152,138 @@ export function FarmerSpraySubmissionsPage() {
     evidenceRef: evidenceRef.trim() || null,
     noSpraysConfirmed,
     treatedAreaHa: noSpraysConfirmed ? null : treatedAreaHa.trim() || null,
-    items: noSpraysConfirmed
-      ? []
-      : items.map((item) => ({
-          productName: item.productName?.trim() || null,
-          substanceId: item.substanceId || null,
-          appliedAmount: item.appliedAmount?.trim() || null,
-          appliedUnit: item.appliedAmount?.trim()
-            ? item.appliedUnit || "L"
-            : null,
-          labelConcentration: item.labelConcentration?.trim() || null,
-          labelConcentrationUnit: item.labelConcentration?.trim()
-            ? item.labelConcentrationUnit || "G/L"
-            : null,
-        })),
+    items: noSpraysConfirmed ? [] : items.map(productToPayload),
   });
 
-  const invalidateAll = async () => {
-    await Promise.all([
-      cache.invalidateQueries({ queryKey: ["farmer-submissions", userId] }),
-      cache.invalidateQueries({ queryKey: ["farmer-submission-detail", userId] }),
-      cache.invalidateQueries({ queryKey: ["farmer-corrections", userId] }),
-    ]);
+  const validateForm = (): boolean => {
+    if (!assignmentId) {
+      setValidationError(
+        text(
+          "Vui lòng chọn thửa–vụ được phân công.",
+          "Select an assigned plot-season.",
+        ),
+      );
+      return false;
+    }
+    if (!appliedOn) {
+      setValidationError(
+        text("Vui lòng chọn ngày phun.", "Select an application date."),
+      );
+      return false;
+    }
+    if (!noSpraysConfirmed) {
+      if (items.length === 0) {
+        setValidationError(
+          text("Cần ít nhất một sản phẩm thuốc.", "Add at least one product."),
+        );
+        return false;
+      }
+      const trimmedArea = treatedAreaHa.trim();
+      if (
+        trimmedArea &&
+        (!/^\d+(?:\.\d{1,4})?$/.test(trimmedArea) || Number(trimmedArea) <= 0)
+      ) {
+        setValidationError(
+          text(
+            "Diện tích đã phun (ha) phải là số dương.",
+            "Treated area (ha) must be a positive number.",
+          ),
+        );
+        return false;
+      }
+      for (const item of items) {
+        const hasIdentity = Boolean(
+          item.productName.trim() || item.substanceId,
+        );
+        const amount = item.appliedAmount.trim();
+        if (!hasIdentity) {
+          setValidationError(
+            text(
+              "Mỗi dòng cần nhập tên sản phẩm hoặc chọn hoạt chất.",
+              "Each product needs a product name or active substance.",
+            ),
+          );
+          return false;
+        }
+        if (amount && !trimmedArea) {
+          setValidationError(
+            text(
+              "Cần nhập diện tích đã phun (ha) khi ghi lượng sản phẩm.",
+              "Enter treated area (ha) when recording a product amount.",
+            ),
+          );
+          return false;
+        }
+        if (
+          amount &&
+          (!/^\d+(?:\.\d{1,12})?$/.test(amount) || Number(amount) <= 0)
+        ) {
+          setValidationError(
+            text(
+              "Lượng sản phẩm phải là số dương.",
+              "Product amount must be a positive number.",
+            ),
+          );
+          return false;
+        }
+        if (invalidIngredientSelection(item)) {
+          setValidationError(
+            text(
+              "Khi khai nhiều hoạt chất, cần nhập tên sản phẩm, chọn đủ hoạt chất và không trùng lặp.",
+              "When listing multiple active substances, enter the product name and choose distinct substances for every row.",
+            ),
+          );
+          return false;
+        }
+        if (
+          !isValidConcentration({
+            substanceId: item.substanceId,
+            labelConcentration: item.labelConcentration,
+            labelConcentrationUnit: item.labelConcentrationUnit,
+          }) ||
+          item.additionalIngredients.some((ing) => !isValidConcentration(ing))
+        ) {
+          setValidationError(
+            text(
+              "Nồng độ trên nhãn cần chọn hoạt chất, là số dương và không vượt quá 100%.",
+              "Label concentration requires an active substance, positive number, and percentage <= 100.",
+            ),
+          );
+          return false;
+        }
+      }
+    }
+    setValidationError("");
+    return true;
   };
 
-  const resetForm = () => {
-    setEditingId(null);
-    setEditingVersion(0);
-    setEvidenceRef("");
-    setTreatedAreaHa("");
-    setNoSpraysConfirmed(false);
-    setItems([blankItem()]);
-  };
-
-  const handleSave = async (mode: "draft" | "record", e?: FormEvent) => {
-    e?.preventDefault();
-    if (!assignmentId) return;
+  const handleSave = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy || !validateForm()) return;
     setBusy(true);
     setError(null);
     setNotice("");
     try {
       const payload = buildPayload();
-      if (editingId && mode === "draft") {
+      if (editing) {
         await farmerPortalEndpoints.updateSubmission(
-          editingId,
-          createFarmerCommand(payload, editingVersion),
+          editing.id,
+          createFarmerCommand(payload, editing.version),
         );
-        setNotice(text("Đã cập nhật bản nháp khai báo.", "Draft submission updated."));
-      } else if (mode === "record") {
-        await farmerPortalEndpoints.recordSpray(createFarmerCommand(payload));
-        setNotice(text("Đã ghi nhận trực tiếp khai báo phun thuốc.", "Spray declaration recorded."));
+        setNotice(
+          text(
+            "Đã lưu thay đổi bản khai cũ. Nhấn “Ghi nhận ngay” để hoàn tất ghi nhận.",
+            "Changes saved. Select “Record now” to finish recording.",
+          ),
+        );
       } else {
-        await farmerPortalEndpoints.createSubmission(createFarmerCommand(payload));
-        setNotice(text("Đã lưu bản nháp khai báo.", "Draft submission saved."));
+        await farmerPortalEndpoints.recordSpray(createFarmerCommand(payload));
+        setNotice(
+          text(
+            "Đã ghi nhận khai báo phun thuốc. Dữ liệu đã sẵn sàng cho kiểm tra điều kiện thu mua (không thay thế kiểm nghiệm lab/MRL).",
+            "Declaration recorded. It is available for field screening, which does not replace laboratory testing.",
+          ),
+        );
       }
       resetForm();
       await invalidateAll();
@@ -163,21 +294,21 @@ export function FarmerSpraySubmissionsPage() {
     }
   };
 
-  const handleAction = async (
-    action: "submit" | "withdraw" | "record",
-    id: string,
-    version: number,
-  ) => {
+  const handleRecordExisting = async (id: string, version: number) => {
     setBusy(true);
     setError(null);
     setNotice("");
     try {
-      const cmd = createFarmerCommand({}, version);
-      if (action === "submit") await farmerPortalEndpoints.submitSubmission(id, cmd);
-      else if (action === "withdraw")
-        await farmerPortalEndpoints.withdrawSubmission(id, cmd);
-      else await farmerPortalEndpoints.recordExistingSubmission(id, cmd);
-      setNotice(text("Đã cập nhật trạng thái tờ khai.", "Submission status updated."));
+      await farmerPortalEndpoints.recordExistingSubmission(
+        id,
+        createFarmerCommand({}, version),
+      );
+      setNotice(
+        text(
+          "Đã ghi nhận khai báo phun thuốc.",
+          "Spray declaration recorded.",
+        ),
+      );
       await invalidateAll();
     } catch (cause) {
       setError(cause);
@@ -198,7 +329,12 @@ export function FarmerSpraySubmissionsPage() {
         }),
       );
       setCorrectionReason("");
-      setNotice(text("Đã gửi yêu cầu đính chính.", "Correction request submitted."));
+      setNotice(
+        text(
+          "Đã gửi yêu cầu đính chính.",
+          "Correction request submitted.",
+        ),
+      );
       await invalidateAll();
     } catch (cause) {
       setError(cause);
@@ -207,26 +343,61 @@ export function FarmerSpraySubmissionsPage() {
     }
   };
 
-  const startEdit = (submission: {
-    id: string;
-    assignmentId: string;
-    version: number;
-    payload: string;
-  }) => {
-    try {
-      const parsed = JSON.parse(submission.payload) as FarmerSubmissionInput;
-      setEditingId(submission.id);
-      setEditingVersion(submission.version);
-      setAssignmentId(parsed.assignmentId || submission.assignmentId);
-      setAppliedOn(parsed.appliedOn);
-      setTreatedAreaHa(parsed.treatedAreaHa ?? "");
-      setEvidenceRef(parsed.evidenceRef ?? "");
-      setNoSpraysConfirmed(Boolean(parsed.noSpraysConfirmed));
-      setItems(parsed.items?.length ? parsed.items : [blankItem()]);
-    } catch {
-      setError(new Error(text("Không đọc được nội dung bản nháp.", "Could not parse draft payload.")));
+  const startEdit = (submission: FarmerSpraySubmissionDto) => {
+    const parsed = parseSubmissionPayload(submission.payload);
+    if (!parsed) {
+      setError(
+        new Error(
+          text(
+            "Không đọc được nội dung bản khai cũ.",
+            "Could not parse declaration payload.",
+          ),
+        ),
+      );
+      return;
     }
+    setEditing(submission);
+    setAssignmentId(parsed.assignmentId || submission.assignmentId);
+    setAppliedOn(parsed.appliedOn);
+    setTreatedAreaHa(parsed.treatedAreaHa ?? "");
+    setEvidenceRef(parsed.evidenceRef ?? "");
+    setNoSpraysConfirmed(Boolean(parsed.noSpraysConfirmed));
+    setItems(
+      parsed.items?.length
+        ? parsed.items.map((row) =>
+            productFromPayload({
+              productName: row.productName ?? null,
+              substanceId: row.substanceId ?? null,
+              appliedAmount: row.appliedAmount ?? null,
+              appliedUnit: row.appliedUnit ?? null,
+              labelConcentration: row.labelConcentration ?? null,
+              labelConcentrationUnit: row.labelConcentrationUnit ?? null,
+              ingredients: row.ingredients ?? null,
+            }),
+          )
+        : [blankProduct()],
+    );
+    setValidationError("");
   };
+
+  const maxDate =
+    activeAssignment && activeAssignment.endsOn < vietnamToday()
+      ? activeAssignment.endsOn
+      : vietnamToday();
+
+  const substanceName = (id?: string | null) =>
+    id
+      ? (substances.data?.items.find((sub) => sub.id === id)?.name ?? id)
+      : null;
+
+  const selectedPayload = detail.data
+    ? parseSubmissionPayload(detail.data.submission.payload)
+    : null;
+  const selectedAssignment = detail.data
+    ? assignments.data?.items.find(
+        (a) => a.id === detail.data!.submission.assignmentId,
+      )
+    : undefined;
 
   return (
     <div className="space-y-6 pb-8">
@@ -240,6 +411,12 @@ export function FarmerSpraySubmissionsPage() {
         <h1 className="mt-1 font-display text-2xl font-bold text-ink-primary">
           {text("Khai báo phun thuốc BVTV", "Spray declarations")}
         </h1>
+        <p className="mt-1 text-xs text-ink-secondary">
+          {text(
+            "Khai báo được ghi nhận trực tiếp để phục vụ sàng lọc trước thu mua; thông tin này không thay thế kiểm nghiệm lab/MRL.",
+            "Declarations are recorded directly for preharvest screening and do not replace laboratory testing or MRL decisions.",
+          )}
+        </p>
       </header>
 
       <Feedback error={assignments.error ?? submissions.error ?? error} />
@@ -254,24 +431,29 @@ export function FarmerSpraySubmissionsPage() {
 
       <section className="space-y-4 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-5 shadow-xs dark:bg-surface-raised">
         <h2 className="font-display text-base font-bold text-ink-primary">
-          {editingId
-            ? text("Chỉnh sửa bản nháp khai báo", "Edit draft declaration")
-            : text("Tạo khai báo mới", "New spray declaration")}
+          {editing
+            ? text(
+                "Cập nhật khai báo cũ chưa ghi nhận",
+                "Edit unrecorded declaration",
+              )
+            : text("Ghi nhận lần phun thuốc mới", "Record pesticide application")}
         </h2>
-        <form onSubmit={(e) => void handleSave("draft", e)} className="space-y-4 text-xs">
+        <form onSubmit={(e) => void handleSave(e)} className="space-y-4 text-xs">
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="space-y-1">
               <span className="block font-semibold text-ink-secondary">
-                {text("Thửa - vụ được phân công", "Assigned plot-season")}
+                {text("Thửa - vụ được phân công", "Assigned plot-season")} *
               </span>
               <select
                 required
                 value={assignmentId}
-                disabled={Boolean(editingId)}
+                disabled={Boolean(editing)}
                 onChange={(e) => setAssignmentId(e.target.value)}
                 className="h-10 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 dark:bg-surface-overlay"
               >
-                <option value="">{text("— Chọn phân công —", "— Select assignment —")}</option>
+                <option value="">
+                  {text("— Chọn phân công —", "— Select assignment —")}
+                </option>
                 {(assignments.data?.items ?? []).map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.code ?? a.plotSeasonId} · {a.name} ({a.companyName})
@@ -281,11 +463,16 @@ export function FarmerSpraySubmissionsPage() {
             </label>
             <label className="space-y-1">
               <span className="block font-semibold text-ink-secondary">
-                {text("Ngày áp dụng", "Application date")}
+                {noSpraysConfirmed
+                  ? text("Ngày khai báo", "Declaration date")
+                  : text("Ngày phun", "Application date")}{" "}
+                *
               </span>
               <input
                 type="date"
                 required
+                min={activeAssignment?.startsOn}
+                max={maxDate}
                 value={appliedOn}
                 onChange={(e) => setAppliedOn(e.target.value)}
                 className="h-10 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 dark:bg-surface-overlay"
@@ -297,6 +484,7 @@ export function FarmerSpraySubmissionsPage() {
               </span>
               <input
                 type="text"
+                maxLength={500}
                 value={evidenceRef}
                 onChange={(e) => setEvidenceRef(e.target.value)}
                 className="h-10 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 dark:bg-surface-overlay"
@@ -325,140 +513,79 @@ export function FarmerSpraySubmissionsPage() {
                   {text("Diện tích đã phun (ha)", "Treated area (ha)")}
                 </span>
                 <input
-                  type="text"
-                  inputMode="decimal"
+                  type="number"
+                  min="0.0001"
+                  step="0.0001"
                   value={treatedAreaHa}
                   onChange={(e) => setTreatedAreaHa(e.target.value)}
-                  placeholder="1.5"
+                  placeholder="0.8"
                   className="h-9 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 font-mono dark:bg-surface-overlay"
                 />
               </label>
-              {products.data?.items && products.data.items.length > 0 && (
-                <p className="text-[11px] text-ink-secondary">
-                  {text("Sản phẩm tham khảo từ công ty:", "Company reference products:")}{" "}
-                  {products.data.items.map((p) => p.name).join(", ")}
-                </p>
-              )}
+
               {items.map((item, idx) => (
-                <div
-                  key={idx}
-                  className="grid gap-2 rounded-xl border border-ink-tertiary/15 bg-surface-raised/30 p-3 sm:grid-cols-6"
-                >
-                  <input
-                    type="text"
-                    placeholder={text("Tên thuốc", "Product name")}
-                    value={item.productName ?? ""}
-                    onChange={(e) =>
-                      setItems((prev) =>
-                        prev.map((row, i) =>
-                          i === idx ? { ...row, productName: e.target.value } : row,
-                        ),
-                      )
-                    }
-                    className="h-9 rounded-lg border border-ink-tertiary/25 bg-surface-base px-2 sm:col-span-2 dark:bg-surface-overlay"
-                  />
-                  <select
-                    value={item.substanceId ?? ""}
-                    onChange={(e) =>
-                      setItems((prev) =>
-                        prev.map((row, i) =>
-                          i === idx ? { ...row, substanceId: e.target.value } : row,
-                        ),
-                      )
-                    }
-                    className="h-9 rounded-lg border border-ink-tertiary/25 bg-surface-base px-2 sm:col-span-2 dark:bg-surface-overlay"
-                  >
-                    <option value="">{text("Hoạt chất (tùy chọn)", "Substance (optional)")}</option>
-                    {(substances.data?.items ?? []).map((sub) => (
-                      <option key={sub.id} value={sub.id}>
-                        {sub.name} ({sub.code})
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="text"
-                    inputMode="decimal"
-                    placeholder={text("Lượng", "Amount")}
-                    value={item.appliedAmount ?? ""}
-                    onChange={(e) =>
-                      setItems((prev) =>
-                        prev.map((row, i) =>
-                          i === idx ? { ...row, appliedAmount: e.target.value } : row,
-                        ),
-                      )
-                    }
-                    className="h-9 rounded-lg border border-ink-tertiary/25 bg-surface-base px-2 font-mono dark:bg-surface-overlay"
-                  />
-                  <div className="flex items-center gap-1">
-                    <select
-                      value={item.appliedUnit ?? "L"}
-                      onChange={(e) =>
-                        setItems((prev) =>
-                          prev.map((row, i) =>
-                            i === idx ? { ...row, appliedUnit: e.target.value } : row,
-                          ),
-                        )
-                      }
-                      className="h-9 flex-1 rounded-lg border border-ink-tertiary/25 bg-surface-base px-2 dark:bg-surface-overlay"
-                    >
-                      <option value="L">L</option>
-                      <option value="ML">ML</option>
-                      <option value="KG">KG</option>
-                      <option value="G">G</option>
-                    </select>
-                    {items.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setItems((prev) => prev.filter((_, i) => i !== idx))
-                        }
-                        aria-label={text("Xóa dòng", "Remove item")}
-                        className="rounded-lg p-2 text-accent-danger hover:bg-accent-danger/10"
-                      >
-                        <Trash size={14} />
-                      </button>
-                    )}
-                  </div>
-                </div>
+                <SprayProductCard
+                  key={item.key}
+                  item={item}
+                  index={idx}
+                  substances={substances.data?.items ?? []}
+                  catalogProducts={products.data?.items ?? []}
+                  disabled={busy}
+                  amountLabel={text(
+                    "Lượng sản phẩm đã phun",
+                    "Product amount applied",
+                  )}
+                  onChange={(next) =>
+                    setItems((prev) =>
+                      prev.map((row) => (row.key === item.key ? next : row)),
+                    )
+                  }
+                  onRemove={
+                    items.length > 1
+                      ? () =>
+                          setItems((prev) =>
+                            prev.filter((row) => row.key !== item.key),
+                          )
+                      : undefined
+                  }
+                />
               ))}
+
               <button
                 type="button"
-                onClick={() => setItems((prev) => [...prev, blankItem()])}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-ink-tertiary/25 px-3 py-1.5 font-semibold text-ink-primary hover:bg-surface-raised"
+                disabled={busy || items.length >= 50}
+                onClick={() => setItems((prev) => [...prev, blankProduct()])}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-ink-tertiary/25 px-3 py-1.5 font-semibold text-ink-primary hover:bg-surface-raised disabled:opacity-50"
               >
-                <Plus size={14} />
-                {text("Thêm thuốc", "Add item")}
+                <Plus size={14} aria-hidden="true" />
+                {text("Thêm sản phẩm", "Add product")}
               </button>
             </div>
+          )}
+
+          {validationError && (
+            <p role="alert" className="text-xs font-medium text-accent-danger">
+              {validationError}
+            </p>
           )}
 
           <div className="flex flex-wrap gap-2 pt-2">
             <button
               type="submit"
               disabled={busy || !assignmentId}
-              className="rounded-full border border-ink-tertiary/25 bg-surface-base px-4 py-2 font-semibold text-ink-primary hover:bg-surface-raised disabled:opacity-50 dark:bg-surface-overlay"
+              className="rounded-full bg-accent-primary px-5 py-2 font-semibold text-ink-inverse hover:bg-accent-primary-dim disabled:opacity-50"
             >
-              {editingId
-                ? text("Cập nhật bản nháp", "Update draft")
-                : text("Lưu bản nháp", "Save draft")}
+              {editing
+                ? text("Lưu thay đổi", "Save changes")
+                : text("Ghi nhận khai báo", "Record declaration")}
             </button>
-            {!editingId && (
-              <button
-                type="button"
-                disabled={busy || !assignmentId}
-                onClick={() => void handleSave("record")}
-                className="rounded-full bg-accent-primary px-4 py-2 font-semibold text-ink-inverse hover:bg-accent-primary-dim disabled:opacity-50"
-              >
-                {text("Ghi nhận trực tiếp", "Record directly")}
-              </button>
-            )}
-            {editingId && (
+            {editing && (
               <button
                 type="button"
                 onClick={resetForm}
                 className="rounded-full px-3 py-2 text-ink-secondary hover:text-ink-primary"
               >
-                {text("Hủy sửa", "Cancel edit")}
+                {text("Hủy sửa", "Cancel editing")}
               </button>
             )}
           </div>
@@ -467,92 +594,152 @@ export function FarmerSpraySubmissionsPage() {
 
       <section className="space-y-3 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-5 shadow-xs dark:bg-surface-raised">
         <h2 className="font-display text-base font-bold text-ink-primary">
-          {text("Danh sách tờ khai của tôi", "My spray submissions")}
+          {text("Lịch sử khai báo của tôi", "My declaration history")}
         </h2>
-        {!submissions.data?.items.length ? (
+        {submissions.isPending ? (
+          <GrainLoader
+            size="sm"
+            label={text(
+              "Đang tải lịch sử khai báo...",
+              "Loading spray declarations...",
+            )}
+            className="py-6 text-ink-secondary"
+          />
+        ) : !submissions.data?.items.length ? (
           <p className="text-xs text-ink-secondary">
-            {text("Chưa có tờ khai nào.", "No submissions yet.")}
+            {text("Chưa có khai báo nào.", "No declarations recorded yet.")}
           </p>
         ) : (
-          <div className="space-y-2">
-            {submissions.data.items.map((sub) => (
-              <div
-                key={sub.id}
-                className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 text-xs ${
-                  selectedId === sub.id
-                    ? "border-accent-primary bg-accent-primary/5"
-                    : "border-ink-tertiary/15"
-                }`}
-              >
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(sub.id)}
-                      className="font-mono font-bold text-accent-primary hover:underline"
+          <div className="overflow-x-auto rounded-xl border border-ink-tertiary/15">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead className="border-b border-ink-tertiary/15 bg-surface-raised text-[11px] uppercase text-ink-secondary dark:bg-surface-overlay">
+                <tr>
+                  <th className="px-4 py-3">{text("Thửa – vụ", "Plot – season")}</th>
+                  <th className="px-4 py-3 whitespace-nowrap">
+                    {text("Ngày phun", "Application date")}
+                  </th>
+                  <th className="px-4 py-3">
+                    {text("Sản phẩm & lượng phun", "Products & amount")}
+                  </th>
+                  <th className="px-4 py-3 whitespace-nowrap">
+                    {text("Trạng thái ghi nhận", "Status")}
+                  </th>
+                  <th className="px-4 py-3 text-end">
+                    {text("Thao tác", "Actions")}
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink-tertiary/10">
+                {submissions.data.items.map((sub) => {
+                  const payload = parseSubmissionPayload(sub.payload);
+                  const assignment = assignments.data?.items.find(
+                    (a) => a.id === sub.assignmentId,
+                  );
+                  const meta = statusMeta(sub.status, text);
+                  const isLegacyUnrecorded = [
+                    "DRAFT",
+                    "SUBMITTED",
+                    "NEEDS_INFORMATION",
+                  ].includes(sub.status.toUpperCase());
+                  const productsText = payload?.noSpraysConfirmed
+                    ? text(
+                        "Xác nhận không phun thuốc",
+                        "No spraying declared",
+                      )
+                    : payload?.items?.length
+                      ? payload.items
+                          .map((item) => {
+                            const name =
+                              item.productName ||
+                              text("Sản phẩm chưa rõ tên", "Unnamed product");
+                            const amt = item.appliedAmount
+                              ? `${item.appliedAmount} ${item.appliedUnit ?? ""}`.trim()
+                              : text("chưa ghi lượng", "no amount");
+                            return `${name} (${amt})`;
+                          })
+                          .join("; ")
+                      : "—";
+
+                  return (
+                    <tr
+                      key={sub.id}
+                      className={
+                        selectedId === sub.id ? "bg-accent-primary/5" : undefined
+                      }
                     >
-                      {sub.id.slice(0, 8)}
-                    </button>
-                    <StatusBadge
-                      status={submissionStatusBadge(sub.status)}
-                      label={sub.status}
-                      size="sm"
-                    />
-                    <span className="text-[11px] text-ink-tertiary">
-                      rev {sub.revisionNo} · v{sub.version}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-ink-secondary">
-                    {new Date(sub.updatedAt).toLocaleString()}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {(sub.status === "DRAFT" || sub.status === "NEEDS_INFORMATION") && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => startEdit(sub)}
-                        className="rounded-lg border border-ink-tertiary/25 px-2.5 py-1 font-semibold hover:bg-surface-raised"
-                      >
-                        {text("Sửa", "Edit")}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleAction("submit", sub.id, sub.version)}
-                        className="rounded-lg bg-accent-primary px-2.5 py-1 font-semibold text-ink-inverse disabled:opacity-50"
-                      >
-                        {text("Nộp duyệt", "Submit")}
-                      </button>
-                    </>
-                  )}
-                  {(sub.status === "DRAFT" ||
-                    sub.status === "NEEDS_INFORMATION" ||
-                    sub.status === "SUBMITTED") && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleAction("record", sub.id, sub.version)}
-                        className="rounded-lg border border-accent-primary/40 px-2.5 py-1 font-semibold text-accent-primary disabled:opacity-50"
-                      >
-                        {text("Ghi nhận", "Record")}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleAction("withdraw", sub.id, sub.version)}
-                        className="rounded-lg border border-accent-danger/30 px-2.5 py-1 font-semibold text-accent-danger disabled:opacity-50"
-                      >
-                        {text("Thu hồi", "Withdraw")}
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
+                      <td className="px-4 py-3">
+                        <span className="font-mono font-bold text-ink-primary">
+                          {assignment?.code || sub.assignmentId.slice(0, 8)}
+                        </span>
+                        <span className="block text-[11px] text-ink-secondary">
+                          {[assignment?.name, assignment?.companyName]
+                            .filter(Boolean)
+                            .join(" · ") ||
+                            text("Phân công cũ", "Assignment unavailable")}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-mono whitespace-nowrap text-ink-primary">
+                        {payload?.appliedOn ?? "—"}
+                      </td>
+                      <td className="px-4 py-3 text-ink-primary">
+                        {productsText}
+                        {!payload?.noSpraysConfirmed && payload?.treatedAreaHa && (
+                          <span className="block font-mono text-[11px] text-ink-secondary">
+                            {text("Diện tích:", "Area:")} {payload.treatedAreaHa}{" "}
+                            ha
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <StatusBadge
+                          status={meta.badge}
+                          label={meta.label}
+                          size="sm"
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-end">
+                        <div className="flex flex-wrap justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedId(sub.id)}
+                            className="rounded-lg border border-ink-tertiary/25 px-2.5 py-1 font-semibold text-accent-primary hover:bg-surface-raised"
+                          >
+                            {text("Chi tiết", "Details")}
+                          </button>
+                          {isLegacyUnrecorded && (
+                            <>
+                              {sub.status.toUpperCase() !== "SUBMITTED" && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => startEdit(sub)}
+                                  className="rounded-lg border border-ink-tertiary/25 px-2.5 py-1 font-semibold hover:bg-surface-raised disabled:opacity-50"
+                                >
+                                  {text("Sửa", "Edit")}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  void handleRecordExisting(sub.id, sub.version)
+                                }
+                                className="rounded-lg bg-accent-primary px-2.5 py-1 font-semibold text-ink-inverse disabled:opacity-50"
+                              >
+                                {text("Ghi nhận ngay", "Record now")}
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
+
         {(page > 1 || submissions.data?.hasMore) && (
           <div className="flex items-center justify-end gap-2 text-xs">
             <button
@@ -576,43 +763,146 @@ export function FarmerSpraySubmissionsPage() {
 
         {selectedId && detail.data && (
           <div className="space-y-3 rounded-xl border border-ink-tertiary/20 bg-surface-raised/40 p-4 text-xs">
-            <h3 className="font-semibold text-ink-primary">
-              {text("Chi tiết tờ khai", "Submission detail")} · {detail.data.submission.id.slice(0, 8)}
-            </h3>
-            <pre className="max-h-48 overflow-auto rounded-lg bg-surface-base p-2 font-mono text-[11px] dark:bg-surface-overlay">
-              {detail.data.submission.payload}
-            </pre>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold text-ink-primary">
+                {text("Chi tiết khai báo", "Declaration detail")}
+                {selectedAssignment
+                  ? ` · ${selectedAssignment.code ?? ""} ${selectedAssignment.name ?? ""}`
+                  : ""}
+              </h3>
+              <StatusBadge
+                status={statusMeta(detail.data.submission.status, text).badge}
+                label={statusMeta(detail.data.submission.status, text).label}
+                size="sm"
+              />
+            </div>
+
+            {selectedPayload && (
+              <div className="space-y-3">
+                <dl className="grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <dt className="text-ink-tertiary">
+                      {text("Ngày phun", "Application date")}
+                    </dt>
+                    <dd className="font-mono font-semibold text-ink-primary">
+                      {selectedPayload.appliedOn}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-tertiary">
+                      {text("Diện tích đã phun", "Treated area")}
+                    </dt>
+                    <dd className="font-mono text-ink-primary">
+                      {selectedPayload.treatedAreaHa
+                        ? `${selectedPayload.treatedAreaHa} ha`
+                        : "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-ink-tertiary">
+                      {text("Tham chiếu bằng chứng", "Evidence reference")}
+                    </dt>
+                    <dd className="text-ink-primary">
+                      {selectedPayload.evidenceRef || "—"}
+                    </dd>
+                  </div>
+                </dl>
+
+                {selectedPayload.noSpraysConfirmed ? (
+                  <p className="rounded-lg border border-functional-balanced-border bg-functional-balanced-bg px-3 py-2 text-accent-primary">
+                    {text(
+                      "Nông hộ xác nhận không phun thuốc BVTV trong vụ này.",
+                      "Farmer declared no pesticide spraying.",
+                    )}
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-ink-tertiary/15 rounded-xl border border-ink-tertiary/15 bg-surface-base dark:bg-surface-raised">
+                    {selectedPayload.items.map((item, idx) => {
+                      const ingredientList =
+                        item.ingredients && item.ingredients.length > 0
+                          ? item.ingredients
+                          : item.substanceId
+                            ? [
+                                {
+                                  substanceId: item.substanceId,
+                                  labelConcentration: item.labelConcentration,
+                                  labelConcentrationUnit:
+                                    item.labelConcentrationUnit,
+                                },
+                              ]
+                            : [];
+                      return (
+                        <li key={idx} className="space-y-1 px-3.5 py-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-semibold text-ink-primary">
+                              {item.productName ||
+                                text("Sản phẩm chưa rõ tên", "Unnamed product")}
+                            </span>
+                            <span className="font-mono text-ink-secondary">
+                              {item.appliedAmount
+                                ? `${item.appliedAmount} ${item.appliedUnit ?? ""}`.trim()
+                                : "—"}
+                            </span>
+                          </div>
+                          {ingredientList.length > 0 && (
+                            <ul className="list-disc space-y-0.5 pl-4 text-[11px] text-ink-secondary">
+                              {ingredientList.map((ing, i) => (
+                                <li key={i}>
+                                  {substanceName(ing.substanceId)}
+                                  {ing.labelConcentration
+                                    ? ` · ${ing.labelConcentration} ${ing.labelConcentrationUnit ?? ""}`
+                                    : ""}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
+
             {detail.data.reviews.length > 0 && (
-              <ul className="space-y-1 text-[11px]">
+              <ul className="space-y-1 text-[11px] text-ink-secondary">
                 {detail.data.reviews.map((r) => (
                   <li key={r.id}>
-                    <strong>{r.action}</strong> (rev {r.revisionNo})
+                    <strong className="text-ink-primary">{r.action}</strong>{" "}
+                    (rev {r.revisionNo})
                     {r.reason ? `: ${r.reason}` : ""} ·{" "}
                     {new Date(r.recordedAt).toLocaleString()}
                   </li>
                 ))}
               </ul>
             )}
-            {detail.data.submission.status === "ACCEPTED" &&
-              Boolean(detail.data.submission.officialDeclarationId) && (
-              <div className="flex flex-wrap items-center gap-2 border-t border-ink-tertiary/15 pt-3">
-                <input
-                  type="text"
-                  value={correctionReason}
-                  onChange={(e) => setCorrectionReason(e.target.value)}
-                  placeholder={text("Lý do yêu cầu đính chính...", "Correction request reason...")}
-                  className="h-9 flex-1 rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 dark:bg-surface-overlay"
-                />
-                <button
-                  type="button"
-                  disabled={busy || !correctionReason.trim()}
-                  onClick={() => void handleCorrection(detail.data!.submission.id)}
-                  className="h-9 rounded-lg bg-accent-primary px-3 font-semibold text-ink-inverse disabled:opacity-50"
-                >
-                  {text("Gửi yêu cầu đính chính", "Request correction")}
-                </button>
-              </div>
-            )}
+
+            {Boolean(detail.data.submission.officialDeclarationId) &&
+              (detail.data.submission.status === "ACCEPTED" ||
+                detail.data.submission.status === "RECORDED") && (
+                <div className="flex flex-wrap items-center gap-2 border-t border-ink-tertiary/15 pt-3">
+                  <input
+                    type="text"
+                    value={correctionReason}
+                    onChange={(e) => setCorrectionReason(e.target.value)}
+                    placeholder={text(
+                      "Lý do yêu cầu đính chính...",
+                      "Correction request reason...",
+                    )}
+                    className="h-9 flex-1 rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 dark:bg-surface-overlay"
+                  />
+                  <button
+                    type="button"
+                    disabled={busy || !correctionReason.trim()}
+                    onClick={() =>
+                      void handleCorrection(detail.data!.submission.id)
+                    }
+                    className="h-9 rounded-lg bg-accent-primary px-3 font-semibold text-ink-inverse disabled:opacity-50"
+                  >
+                    {text("Gửi yêu cầu đính chính", "Request correction")}
+                  </button>
+                </div>
+              )}
           </div>
         )}
       </section>
@@ -620,13 +910,18 @@ export function FarmerSpraySubmissionsPage() {
       {corrections.data && corrections.data.items.length > 0 && (
         <section className="space-y-2 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-5 text-xs shadow-xs dark:bg-surface-raised">
           <h2 className="font-display text-sm font-bold text-ink-primary">
-            {text("Yêu cầu đính chính đã gửi", "Submitted correction requests")}
+            {text(
+              "Yêu cầu đính chính đã gửi",
+              "Submitted correction requests",
+            )}
           </h2>
           <ul className="divide-y divide-ink-tertiary/10">
             {corrections.data.items.map((c) => (
               <li key={c.id} className="py-2">
-                <span className="font-mono font-semibold">{c.submissionId.slice(0, 8)}</span>:{" "}
-                {c.reason} ·{" "}
+                <span className="font-mono font-semibold">
+                  {c.submissionId.slice(0, 8)}
+                </span>
+                : {c.reason} ·{" "}
                 <span className="text-ink-secondary">
                   {new Date(c.recordedAt).toLocaleString()}
                 </span>

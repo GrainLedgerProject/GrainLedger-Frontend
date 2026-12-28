@@ -4,6 +4,8 @@ import { useMutation } from "@tanstack/react-query";
 import { readMrlFile, type ImportGroup } from "../model/mrlSpreadsheetImport";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { Feedback } from "@/shared/ui/Workflow";
+import { MarketFlag } from "@/shared/ui/MarketFlag";
+import { MarketSelect } from "@/shared/ui/MarketSelect";
 import { field, button, primary, fieldLabel } from "./mrlStyles";
 import { MrlDialog } from "./MrlDialog";
 import { MrlAlerts } from "./MrlAlerts";
@@ -89,12 +91,19 @@ function ImportSource(props: MrlWorkspaceModel["importDialog"]) {
 function SpreadsheetImport({ markets, commodities, substances, busy, importVersion }: MrlWorkspaceModel["importDialog"]) {
   const text = useWorkflowText();
   const [groupKey, setGroup] = useState("");
+  const [marketOverrides, setMarketOverrides] = useState<Record<string, string>>({});
   const upload = useMutation({
     mutationFn: readMrlFile,
-    onSuccess: file => setGroup(file.groups.find(group => group.limits.length && !group.issues.length)?.key ?? file.groups[0]?.key ?? ""),
+    onSuccess: file => {
+      setMarketOverrides({});
+      setGroup(file.groups.find(group => group.limits.length && !group.issues.length)?.key ?? file.groups[0]?.key ?? "");
+    },
   });
   const preview = upload.data;
   const group = preview?.groups.find(row => row.key === groupKey);
+  const selectedMarketId = group
+    ? marketOverrides[group.key] ?? markets.find(row => row.code.toUpperCase() === group.market)?.id ?? ""
+    : "";
   const codes = new Set(substances.map(row => row.code.toUpperCase()));
   const unknown = group?.limits.filter(row => !codes.has(row.substanceCode)).map(row => row.substanceCode) ?? [];
 
@@ -133,10 +142,22 @@ function SpreadsheetImport({ markets, commodities, substances, busy, importVersi
     {group && <form key={group.key} method="post" className="space-y-3" onSubmit={e => submit(e, group)}>
       <fieldset disabled={busy} className="grid gap-3 sm:grid-cols-2">
         <legend className="sr-only">{text("Ánh xạ và phạm vi", "Catalog mapping and scope")}</legend>
-        <label>{text("Thị trường", "Market")} *
-          <select name="marketId" required defaultValue={markets.find(row => row.code.toUpperCase() === group.market)?.id ?? ""}>
-            <option value="" disabled>—</option>{markets.map(row => <option key={row.id} value={row.id}>{row.code} · {row.name}</option>)}
-          </select>
+        <label>
+          <span className="inline-flex items-center gap-1.5">
+            {group.market && <MarketFlag code={group.market} size="xs" />}
+            <span>{text("Thị trường", "Market")} *</span>
+          </span>
+          <MarketSelect
+            name="marketId"
+            required
+            markets={markets}
+            value={selectedMarketId}
+            onChange={value => setMarketOverrides(prev => ({ ...prev, [group.key]: value }))}
+            placeholder="—"
+            placeholderDisabled
+            format="code-name"
+            fallbackHintMarket={group.market ? { code: group.market } : null}
+          />
         </label>
         <label>{text("Mặt hàng", "Commodity")} *
           <select name="commodityId" required defaultValue={commodities.find(row => row.code.toLowerCase() === group.commodityCode.toLowerCase())?.id ?? ""}>

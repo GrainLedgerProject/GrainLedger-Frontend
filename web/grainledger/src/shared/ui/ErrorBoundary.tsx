@@ -29,7 +29,6 @@ export class ErrorBoundary extends Component<Props, State> {
 
   private handleReset = () => {
     this.setState({ hasError: false, error: null });
-    window.location.reload();
   };
 
   public override render() {
@@ -72,8 +71,11 @@ export class ErrorBoundary extends Component<Props, State> {
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-accent-primary text-white text-sm font-semibold hover:bg-accent-primary-dim transition-colors shadow-xs"
                   >
                     <ArrowClockwise size={16} />
-                    {t("common.reloadUi", "Tải lại giao diện")}
+                  {t("common.retryView", "Thử mở lại màn hình")}
                   </button>
+                <button type="button" onClick={() => window.location.reload()} className="text-xs underline">
+                  {t("common.reloadUi", "Tải lại giao diện")}
+                </button>
                 </div>
               </div>
             </div>

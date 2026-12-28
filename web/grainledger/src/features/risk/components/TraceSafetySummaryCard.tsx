@@ -1,5 +1,6 @@
 import { Flask, LockSimple, SprayBottle } from "@phosphor-icons/react";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
+import { MarketFlag } from "@/shared/ui/MarketFlag";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import type { TraceSafetySummaryState } from "../hooks/useTraceSafetySummary";
 
@@ -394,17 +395,22 @@ export function TraceSafetySummaryCard({
                     evidence.mrlScopes.map((item) => (
                       <span
                         key={item.reportId}
-                        className="rounded-full border border-ink-tertiary/20 bg-surface-base px-2.5 py-0.5 text-[11px] text-ink-primary"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-ink-tertiary/20 bg-surface-base px-2.5 py-0.5 text-[11px] text-ink-primary"
                       >
-                        {item.reportNumber} ·{" "}
-                        {item.assessmentStatus &&
-                        item.assessmentStatus.toUpperCase() !== "NOT_ASSESSED"
-                          ? `${text("Đánh giá cấp báo cáo", "Report-level MRL")}: ${item.assessmentStatus}${
-                              item.suggestedMarketCode
-                                ? ` (${item.suggestedMarketCode})`
-                                : ""
-                            }`
-                          : text("Chưa được đánh giá", "Not evaluated yet")}
+                        {item.suggestedMarketCode && (
+                          <MarketFlag code={item.suggestedMarketCode} size="xs" />
+                        )}
+                        <span>
+                          {item.reportNumber} ·{" "}
+                          {item.assessmentStatus &&
+                          item.assessmentStatus.toUpperCase() !== "NOT_ASSESSED"
+                            ? `${text("Đánh giá cấp báo cáo", "Report-level MRL")}: ${item.assessmentStatus}${
+                                item.suggestedMarketCode
+                                  ? ` (${item.suggestedMarketCode})`
+                                  : ""
+                              }`
+                            : text("Chưa được đánh giá", "Not evaluated yet")}
+                        </span>
                       </span>
                     ))
                   ) : labCanConcludeEmpty ? (
@@ -421,17 +427,22 @@ export function TraceSafetySummaryCard({
                     {evidence.mrlScopes.map((item) => (
                       <span
                         key={item.reportId}
-                        className="rounded-full border border-ink-tertiary/20 bg-surface-base px-2.5 py-0.5 text-[11px] text-ink-primary"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-ink-tertiary/20 bg-surface-base px-2.5 py-0.5 text-[11px] text-ink-primary"
                       >
-                        {item.reportNumber} ·{" "}
-                        {item.assessmentStatus &&
-                        item.assessmentStatus.toUpperCase() !== "NOT_ASSESSED"
-                          ? `${text("Đánh giá cấp báo cáo", "Report-level MRL")}: ${item.assessmentStatus}${
-                              item.suggestedMarketCode
-                                ? ` (${item.suggestedMarketCode})`
-                                : ""
-                            }`
-                          : text("Chưa được đánh giá", "Not evaluated yet")}
+                        {item.suggestedMarketCode && (
+                          <MarketFlag code={item.suggestedMarketCode} size="xs" />
+                        )}
+                        <span>
+                          {item.reportNumber} ·{" "}
+                          {item.assessmentStatus &&
+                          item.assessmentStatus.toUpperCase() !== "NOT_ASSESSED"
+                            ? `${text("Đánh giá cấp báo cáo", "Report-level MRL")}: ${item.assessmentStatus}${
+                                item.suggestedMarketCode
+                                  ? ` (${item.suggestedMarketCode})`
+                                  : ""
+                              }`
+                            : text("Chưa được đánh giá", "Not evaluated yet")}
+                        </span>
                       </span>
                     ))}
                   </div>

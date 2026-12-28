@@ -116,6 +116,9 @@ it("records the selected plot season and all declared items using schema 2 and r
   fireEvent.change(dialog.getByLabelText("Plot and season *"), {
     target: { value: "plot-season" },
   });
+  fireEvent.change(dialog.getByLabelText("Treated area (ha) *"), {
+    target: { value: "1.2" },
+  });
   fireEvent.change(dialog.getByLabelText("Information source *"), {
     target: { value: "Farm log" },
   });
@@ -126,8 +129,11 @@ it("records the selected plot season and all declared items using schema 2 and r
     dialog.getByRole("button", { name: "Add product or substance" }),
   );
   const [first, second] = dialog.getAllByLabelText("Product name");
+  const [firstAmount, secondAmount] = dialog.getAllByLabelText("Amount applied");
   fireEvent.change(first, { target: { value: "Product A" } });
+  fireEvent.change(firstAmount, { target: { value: "0.8" } });
   fireEvent.change(second, { target: { value: "Product B" } });
+  fireEvent.change(secondAmount, { target: { value: "0.5" } });
   fireEvent.click(dialog.getByRole("button", { name: "Save declaration" }));
   await dialog.findByRole("alert");
   fireEvent.click(dialog.getByRole("button", { name: "Retry" }));
@@ -137,11 +143,12 @@ it("records the selected plot season and all declared items using schema 2 and r
     payloadSchemaVersion: 2,
     payload: {
       plotSeasonId: "plot-season",
+      treatedAreaHa: "1.2",
       informationSource: "Farm log",
       evidenceRef: "Page 18",
       items: [
-        { productName: "Product A", substanceId: null },
-        { productName: "Product B", substanceId: null },
+        { productName: "Product A", substanceId: null, appliedAmount: "0.8", appliedUnit: "L" },
+        { productName: "Product B", substanceId: null, appliedAmount: "0.5", appliedUnit: "L" },
       ],
     },
   });

@@ -138,7 +138,7 @@ export interface PreharvestUseRuleDto extends PreharvestUseRuleRequest {
 }
 
 export const preharvestEndpoints = {
-  getPolicy: () => apiFetch<PreharvestPolicyDto>("/api/preharvest/policy"),
+  getPolicy: (signal?: AbortSignal) => apiFetch<PreharvestPolicyDto>("/api/preharvest/policy", signal && { signal }),
   updatePolicy: (body: PreharvestPolicyRequest) =>
     apiFetch<PreharvestPolicyDto>("/api/preharvest/policy", {
       method: "PUT",
@@ -373,6 +373,17 @@ export interface CropMilestoneView {
   recordedAt: string;
 }
 
+export interface CalendarSprayProduct {
+  name: string;
+  appliedAmount?: number | null;
+  appliedUnit?: string | null;
+  activeSubstances: string[];
+  phiDays?: number | null;
+  phiSimulated?: boolean;
+  earliestHarvestOn?: string | null;
+  phiNote?: string | null;
+}
+
 export interface CropCalendarEvent {
   kind: string;
   date: string;
@@ -380,6 +391,7 @@ export interface CropCalendarEvent {
   source: string;
   reference?: string | null;
   treatedAreaHa?: number | null;
+  sprayProducts?: CalendarSprayProduct[] | null;
 }
 
 export interface PlotSeasonCalendarDto {
@@ -407,9 +419,10 @@ export const cropCalendarEndpoints = {
     apiFetch<CropCalendarOverviewResponse>(
       withApiQuery("/api/crop-calendar/overview", query),
     ),
-  getPlotSeasonCalendar: (plotSeasonId: string) =>
+  getPlotSeasonCalendar: (plotSeasonId: string, signal?: AbortSignal) =>
     apiFetch<PlotSeasonCalendarDto>(
       `/api/crop-calendar/plot-seasons/${encodeURIComponent(plotSeasonId)}`,
+      signal && { signal },
     ),
   recordMilestone: (plotSeasonId: string, body: CropMilestoneInput) =>
     apiFetch<CropMilestoneView>(

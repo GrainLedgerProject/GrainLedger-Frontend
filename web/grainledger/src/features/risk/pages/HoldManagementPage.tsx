@@ -791,9 +791,11 @@ function RespondHoldModal({
             </Link>
           </div>
           {lotDetail.isPending ? (
-            <p className="text-ink-secondary">
-              {text("Đang tải vị trí tồn...", "Loading positions...")}
-            </p>
+            <GrainLoader
+              size="sm"
+              label={text("Đang tải vị trí tồn...", "Loading positions...")}
+              className="py-3 text-ink-secondary"
+            />
           ) : (
             <ul className="space-y-1">
               {(lotDetail.data?.positions ?? []).map((pos) => {

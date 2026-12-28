@@ -4,13 +4,13 @@ import {
   Eye,
   Plus,
   SprayBottle,
-  Trash,
 } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { catalogsEndpoints } from "@/api/catalogs";
 import {
+  pesticideProductEndpoints,
   plotSeasonContextEndpoints,
   type SprayAdvisoryResponse,
 } from "@/api/captureExtended";
@@ -34,7 +34,18 @@ import {
 } from "@/shared/ui/RecordWorkspace";
 import { Feedback } from "@/shared/ui/Workflow";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
+import { MarketFlag } from "@/shared/ui/MarketFlag";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+import { SprayProductCard } from "../components/SprayProductCard";
+import {
+  blankProduct,
+  collectPayloadSubstanceIds,
+  invalidIngredientSelection,
+  isValidConcentration,
+  productFromPayload,
+  productToPayload,
+  type ProductDraft,
+} from "../model/sprayProduct";
 import { fieldPaths } from "../paths";
 import {
   captureWasRejected,
@@ -406,6 +417,14 @@ export function PesticideDeclarationPage() {
                   <dd>{date(detail.data.appliedOn)}</dd>
                 </div>
                 <div>
+                  <dt>{text("Diện tích đã phun", "Treated area")}</dt>
+                  <dd className="font-mono">
+                    {detail.data.treatedAreaHa
+                      ? `${detail.data.treatedAreaHa} ha`
+                      : "—"}
+                  </dd>
+                </div>
+                <div>
                   <dt>{text("Nguồn thông tin", "Information source")}</dt>
                   <dd>{detail.data.informationSource}</dd>
                 </div>
@@ -440,15 +459,52 @@ export function PesticideDeclarationPage() {
                 </h3>
                 <ul className="divide-y divide-ink-tertiary/15 rounded-xl border border-ink-tertiary/15 text-sm [overflow-wrap:anywhere]">
                   {detail.data.items.map((item) => {
-                    const substance =
-                      substances.data?.find(
-                        (row) => row.id === item.substanceId,
-                      )?.name ?? item.substanceId;
+                    const resolveSubstance = (id?: string | null) =>
+                      id
+                        ? (substances.data?.find((row) => row.id === id)
+                            ?.name ?? id)
+                        : null;
+                    const ingredientLines =
+                      item.ingredients && item.ingredients.length > 0
+                        ? item.ingredients.map((ing) => {
+                            const label = resolveSubstance(ing.substanceId);
+                            const conc = ing.labelConcentration
+                              ? `${ing.labelConcentration} ${ing.labelConcentrationUnit ?? ""}`.trim()
+                              : "";
+                            return [label, conc].filter(Boolean).join(" · ");
+                          })
+                        : item.substanceId
+                          ? [
+                              [
+                                resolveSubstance(item.substanceId),
+                                item.labelConcentration
+                                  ? `${item.labelConcentration} ${item.labelConcentrationUnit ?? ""}`.trim()
+                                  : "",
+                              ]
+                                .filter(Boolean)
+                                .join(" · "),
+                            ]
+                          : [];
                     return (
-                      <li key={item.id} className="px-4 py-3">
-                        {[item.productName, substance]
-                          .filter(Boolean)
-                          .join(" · ")}
+                      <li key={item.id} className="space-y-1 px-4 py-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-ink-primary">
+                            {item.productName ||
+                              text("Không rõ tên sản phẩm", "Unnamed product")}
+                          </span>
+                          <span className="font-mono text-xs text-ink-secondary">
+                            {item.appliedAmount
+                              ? `${item.appliedAmount} ${item.appliedUnit ?? ""}`.trim()
+                              : text("Chưa ghi lượng", "Amount not recorded")}
+                          </span>
+                        </div>
+                        {ingredientLines.length > 0 && (
+                          <ul className="list-disc space-y-0.5 pl-4 text-xs text-ink-secondary">
+                            {ingredientLines.map((line, idx) => (
+                              <li key={idx}>{line}</li>
+                            ))}
+                          </ul>
+                        )}
                       </li>
                     );
                   })}
@@ -466,9 +522,9 @@ export function PesticideDeclarationPage() {
                     onClick={() =>
                       advisoryMutation.mutate({
                         targetPlotSeasonId: detail.data!.plotSeasonId,
-                        substanceIds: detail.data!.items
-                          .map((item) => item.substanceId)
-                          .filter((id): id is string => Boolean(id)),
+                        substanceIds: collectPayloadSubstanceIds(
+                          detail.data!.items,
+                        ),
                       })
                     }
                   >
@@ -507,9 +563,20 @@ function SprayAdvisorySummary({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-0.5">
           <p className="font-semibold text-ink-primary">
-            {advisory.targetMarket
-              ? `${advisory.targetMarket.name} (${advisory.targetMarket.code})`
-              : text("Chưa gán thị trường mục tiêu", "No target market assigned")}
+            {advisory.targetMarket ? (
+              <span className="inline-flex items-center gap-1.5">
+                <MarketFlag
+                  code={advisory.targetMarket.code}
+                  name={advisory.targetMarket.name}
+                  size="sm"
+                />
+                <span>
+                  {advisory.targetMarket.name} ({advisory.targetMarket.code})
+                </span>
+              </span>
+            ) : (
+              text("Chưa gán thị trường mục tiêu", "No target market assigned")
+            )}
           </p>
           {advisory.commitmentNote && (
             <p className="text-ink-secondary">{advisory.commitmentNote}</p>
@@ -569,6 +636,7 @@ function SprayEditor({
   const text = useWorkflowText();
   const titleId = useId();
   const client = useQueryClient();
+  const companyId = useAuthStore((s) => s.user?.organizationId);
   const [pending, setPending] = useState(() =>
     loadPendingCapture<RecordSprayDeclarationRequest>(storageKey),
   );
@@ -578,21 +646,32 @@ function SprayEditor({
   const [appliedOn, setAppliedOn] = useState(
     pending?.payload?.appliedOn ?? vietnamToday(),
   );
+  const [treatedAreaHa, setTreatedAreaHa] = useState(
+    pending?.payload?.treatedAreaHa ?? "",
+  );
   const [source, setSource] = useState(
     pending?.payload?.informationSource ?? "",
   );
   const [evidence, setEvidence] = useState(pending?.payload?.evidenceRef ?? "");
   const [validation, setValidation] = useState("");
-  const [items, setItems] = useState(() =>
-    (pending?.payload?.items ?? [{ productName: "", substanceId: "" }]).map(
-      (item) => ({ ...item, key: crypto.randomUUID() }),
-    ),
+  const [items, setItems] = useState<ProductDraft[]>(() =>
+    pending?.payload?.items?.length
+      ? pending.payload.items.map(productFromPayload)
+      : [blankProduct()],
   );
   const seasons = useQuery({
     queryKey: ["field-spray-plot-seasons"],
     queryFn: () => collectPages(procurementEndpoints.getPlotSeasons),
   });
   const substances = useQuery(substancesQuery);
+  const catalogProducts = useQuery({
+    queryKey: ["field-spray-products", companyId],
+    queryFn: () =>
+      pesticideProductEndpoints
+        .list({ companyId: companyId || undefined })
+        .catch(() => ({ items: [], hasMore: false })),
+    enabled: Boolean(companyId),
+  });
   const submit = useMutation({
     mutationFn: (request: RecordSprayDeclarationRequest) =>
       submitPendingCapture(
@@ -613,14 +692,58 @@ function SprayEditor({
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submit.isPending) return;
-    if (!pending && !seasons.data?.some((row) => row.id === season)) {
-      setValidation(
-        text(
-          "Chọn thửa ruộng và mùa vụ đang có trong danh sách.",
-          "Select a plot season from the available list.",
-        ),
-      );
-      return;
+    if (!pending) {
+      if (!seasons.data?.some((row) => row.id === season)) {
+        setValidation(
+          text(
+            "Chọn thửa ruộng và mùa vụ đang có trong danh sách.",
+            "Select a plot season from the available list.",
+          ),
+        );
+        return;
+      }
+      const trimmedArea = treatedAreaHa.trim();
+      const invalidItem = items.some((item) => {
+        const amount = item.appliedAmount.trim();
+        const hasIdentity = Boolean(
+          item.productName.trim() || item.substanceId,
+        );
+        if (
+          !hasIdentity ||
+          !/^\d+(?:\.\d{1,12})?$/.test(amount) ||
+          Number(amount) <= 0 ||
+          invalidIngredientSelection(item)
+        ) {
+          return true;
+        }
+        if (
+          !isValidConcentration({
+            substanceId: item.substanceId,
+            labelConcentration: item.labelConcentration,
+            labelConcentrationUnit: item.labelConcentrationUnit,
+          })
+        ) {
+          return true;
+        }
+        return item.additionalIngredients.some(
+          (ingredient) => !isValidConcentration(ingredient),
+        );
+      });
+      if (
+        appliedOn > vietnamToday() ||
+        !/^\d+(?:\.\d{1,4})?$/.test(trimmedArea) ||
+        Number(trimmedArea) <= 0 ||
+        items.length === 0 ||
+        invalidItem
+      ) {
+        setValidation(
+          text(
+            "Vui lòng nhập ngày phun hợp lệ, diện tích đã phun (ha), tên sản phẩm/hoạt chất và lượng sản phẩm cho từng mục. Nồng độ trên nhãn cần chọn hoạt chất; đơn vị % không vượt quá 100.",
+            "Enter a valid date, treated area, product or active substance, and amount for every item. Label concentration requires an active substance; percentage cannot exceed 100.",
+          ),
+        );
+        return;
+      }
     }
     setValidation("");
     const request = pending ?? {
@@ -634,10 +757,8 @@ function SprayEditor({
         appliedOn,
         informationSource: source.trim(),
         evidenceRef: evidence.trim() || null,
-        items: items.map((item) => ({
-          productName: item.productName?.trim() || null,
-          substanceId: item.substanceId || null,
-        })),
+        treatedAreaHa: treatedAreaHa.trim(),
+        items: items.map(productToPayload),
       },
     };
     setPending(request);
@@ -694,7 +815,7 @@ function SprayEditor({
             </select>
           </label>
           <Feedback error={seasons.error} pending={seasons.isPending} />
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <label className="min-w-0">
               {text("Ngày phun", "Application date")} *
               <input
@@ -704,6 +825,19 @@ function SprayEditor({
                 max={vietnamToday()}
                 value={appliedOn}
                 onChange={(e) => setAppliedOn(e.target.value)}
+              />
+            </label>
+            <label className="min-w-0">
+              {text("Diện tích đã phun (ha)", "Treated area (ha)")} *
+              <input
+                name="treatedAreaHa"
+                type="number"
+                required
+                min="0.0001"
+                step="0.0001"
+                placeholder="0.8"
+                value={treatedAreaHa}
+                onChange={(e) => setTreatedAreaHa(e.target.value)}
               />
             </label>
             <label className="min-w-0">
@@ -733,83 +867,41 @@ function SprayEditor({
               )}
             </p>
           )}
+          <p className="text-[11px] text-ink-secondary">
+            {text(
+              "Ghi lượng sản phẩm thuốc BVTV thực tế đã dùng (không phải thể tích nước pha). Nhập đúng đơn vị nồng độ ghi trên nhãn.",
+              "Record the quantity of product actually used, not diluted spray mixture. Copy the concentration unit exactly from the product label.",
+            )}
+          </p>
           {items.map((item, index) => (
-            <fieldset
+            <SprayProductCard
               key={item.key}
-              className="min-w-0 space-y-2 rounded-lg border border-ink-tertiary/20 p-3"
-            >
-              <legend className="px-1 text-sm font-semibold">
-                {text("Sản phẩm hoặc hoạt chất", "Product or active substance")}{" "}
-                {index + 1}
-              </legend>
-              <div className="grid gap-3 sm:grid-cols-2 [&_label]:min-w-0">
-                <label>
-                  {text("Tên sản phẩm", "Product name")}
-                  <input
-                    name={`product-${index}`}
-                    required={!item.substanceId}
-                    pattern=".*\S.*"
-                    value={item.productName ?? ""}
-                    onChange={(e) =>
+              item={item}
+              index={index}
+              substances={substances.data ?? []}
+              catalogProducts={catalogProducts.data?.items ?? []}
+              disabled={Boolean(pending) || submit.isPending}
+              amountLabel={text("Lượng sản phẩm", "Amount applied")}
+              amountRequired
+              onChange={(next) =>
+                setItems((rows) =>
+                  rows.map((row) => (row.key === item.key ? next : row)),
+                )
+              }
+              onRemove={
+                items.length > 1
+                  ? () =>
                       setItems((rows) =>
-                        rows.map((row) =>
-                          row.key === item.key
-                            ? { ...row, productName: e.target.value }
-                            : row,
-                        ),
+                        rows.filter((row) => row.key !== item.key),
                       )
-                    }
-                  />
-                </label>
-                <label>
-                  {text("Hoạt chất", "Active substance")}
-                  <select
-                    name={`substance-${index}`}
-                    value={item.substanceId ?? ""}
-                    onChange={(e) =>
-                      setItems((rows) =>
-                        rows.map((row) =>
-                          row.key === item.key
-                            ? { ...row, substanceId: e.target.value }
-                            : row,
-                        ),
-                      )
-                    }
-                  >
-                    <option value="">—</option>
-                    {substances.data?.map((row) => (
-                      <option key={row.id} value={row.id}>
-                        {row.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              {items.length > 1 && (
-                <button
-                  type="button"
-                  className="record-button text-accent-danger"
-                  onClick={() =>
-                    setItems((rows) =>
-                      rows.filter((row) => row.key !== item.key),
-                    )
-                  }
-                >
-                  <Trash aria-hidden="true" size={16} />
-                  {text("Xóa mục", "Remove item")}
-                </button>
-              )}
-            </fieldset>
+                  : undefined
+              }
+            />
           ))}
           <button
             type="button"
             className="record-button text-accent-primary"
-            onClick={() =>
-              setItems((rows) => [
-                ...rows,
-                { key: crypto.randomUUID(), productName: "", substanceId: "" },
-              ])
-            }
+            onClick={() => setItems((rows) => [...rows, blankProduct()])}
           >
             <Plus aria-hidden="true" size={16} />
             {text("Thêm sản phẩm hoặc hoạt chất", "Add product or substance")}

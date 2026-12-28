@@ -3,26 +3,56 @@ import { AppSidebar } from "@/app/layout/AppSidebar";
 import { CompanyContextBar } from "@/app/layout/CompanyContextBar";
 import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
 import { GlobalSearchModal } from "@/app/layout/GlobalSearchModal";
-import React from "react";
+import React, { useEffect, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
+import { useUiStore } from "@/app/store/uiStore";
+
+const mobileViewport = "(max-width: 1023px)";
+const getMobileViewport = () => window.matchMedia?.(mobileViewport).matches ?? false;
+
+function subscribeToViewport(notify: () => void) {
+  const media = window.matchMedia?.(mobileViewport);
+  media?.addEventListener?.("change", notify);
+  return () => media?.removeEventListener?.("change", notify);
+}
 
 export const AppLayout: React.FC = () => {
   const { t } = useTranslation();
+  const { pathname } = useLocation();
+  const isMobileViewport = useSyncExternalStore(subscribeToViewport, getMobileViewport, () => false);
+  const menuOpen = useUiStore((state) => state.isMobileSidebarOpen);
+  const setMenuOpen = useUiStore((state) => state.setMobileSidebarOpen);
+  const drawerOpen = isMobileViewport && menuOpen;
+
+  useEffect(() => {
+    if (!isMobileViewport) setMenuOpen(false);
+  }, [isMobileViewport, setMenuOpen]);
 
   return (
     <div className="app-workspace min-h-dvh bg-surface-canvas flex flex-row selection:bg-accent-primary/20 selection:text-accent-primary">
+      <a
+        href="#workspace-main"
+        inert={drawerOpen}
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById("workspace-main")?.focus();
+        }}
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-surface-base focus:p-3"
+      >
+        {t("common.skipToContent", "Bỏ qua điều hướng, đến nội dung chính")}
+      </a>
       {/* App Sidebar */}
-      <AppSidebar />
+      <AppSidebar isMobileViewport={isMobileViewport} />
 
       {/* Main Workspace Area */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-x-clip">
+      <div inert={drawerOpen} className="flex-1 flex flex-col min-w-0 overflow-x-clip">
         <AppHeader />
         <CompanyContextBar />
 
         {/* Content Outlet with Error Boundary */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 w-full mx-auto">
-          <ErrorBoundary>
+        <main id="workspace-main" tabIndex={-1} className="flex-1 p-4 sm:p-6 lg:p-8 w-full mx-auto">
+          <ErrorBoundary key={pathname}>
             <Outlet />
           </ErrorBoundary>
         </main>

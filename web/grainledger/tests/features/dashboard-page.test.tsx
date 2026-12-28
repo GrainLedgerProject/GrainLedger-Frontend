@@ -202,9 +202,15 @@ describe("Role dashboards", () => {
 
   it("loads live farmer overview, assignments, and submissions on /home for FARMER", async () => {
     mount("FARMER");
-    expect(await screen.findByText("PR-2026-F01")).toBeTruthy();
+    expect((await screen.findAllByText("PR-2026-F01")).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/PLT-DT-01/).length).toBeGreaterThan(0);
-    expect(screen.getByText(/42\.500\.000/)).toBeTruthy();
+    expect(screen.getAllByText(/42\.500\.000/).length).toBeGreaterThan(0);
+    const receiptsSection = await screen.findByRole("region", {
+      name: /Tất cả phiếu thu mua \(PRC\)/,
+    });
+    expect(within(receiptsSection).getByText("PR-2026-F01")).toBeTruthy();
+    expect(within(receiptsSection).getByText(/Giá \/ kg/)).toBeTruthy();
+    expect(within(receiptsSection).getByText(/Trạng thái tiếp nhận/)).toBeTruthy();
     const calledPaths = vi
       .mocked(apiFetch)
       .mock.calls.map(([path]) => path.split("?")[0]);

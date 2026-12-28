@@ -124,12 +124,12 @@ describe("API transport", () => {
 
   it("does not mark the backend offline when the caller cancels a request", async () => {
     const controller = new AbortController();
-    controller.abort();
     const error = new DOMException("Cancelled", "AbortError");
-    vi.mocked(fetch).mockRejectedValue(error);
+    controller.abort(error);
     await expect(
       apiFetch("/api/ledger/lots", { signal: controller.signal }),
     ).rejects.toBe(error);
+    expect(fetch).not.toHaveBeenCalled();
     expect(state.ui.setOnline).not.toHaveBeenCalled();
     expect(state.ui.setBackendConnected).not.toHaveBeenCalled();
   });
@@ -138,6 +138,21 @@ describe("API transport", () => {
     vi.mocked(fetch).mockRejectedValue(new TypeError("Failed to fetch"));
     await expect(apiFetch("/health")).rejects.toBeInstanceOf(ApiError);
     expect(state.ui.setBackendConnected).toHaveBeenCalledWith(false);
+  });
+
+  it("times out a stalled fetch without reporting a loss of connectivity", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(fetch).mockImplementation(() => new Promise(() => {}));
+      const pending = apiFetch("/api/ledger/lots", { timeoutMs: 25 });
+      const assertion = expect(pending).rejects.toMatchObject({ name: "ApiTimeoutError", status: 0 });
+      await vi.advanceTimersByTimeAsync(25);
+      await assertion;
+      expect(vi.mocked(fetch).mock.calls[0][1]?.signal?.aborted).toBe(true);
+      expect(state.ui.setBackendConnected).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("discards a token rotation completed after switching sessions", async () => {

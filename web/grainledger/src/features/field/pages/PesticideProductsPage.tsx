@@ -15,6 +15,8 @@ import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { Modal } from "@/shared/ui/Modal";
 import { RecordPagination } from "@/shared/ui/RecordWorkspace";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
+import { MarketFlag } from "@/shared/ui/MarketFlag";
+import { MarketSelect } from "@/shared/ui/MarketSelect";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 
@@ -43,7 +45,8 @@ export function PesticideProductsPage() {
   const [search, setSearch] = useState("");
   const [includeArchived, setIncludeArchived] = useState(false);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<(typeof PAGE_SIZE_OPTIONS)[number]>(10);
+  const [pageSize, setPageSize] =
+    useState<(typeof PAGE_SIZE_OPTIONS)[number]>(10);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<PesticideProductDto | null>(null);
@@ -120,22 +123,22 @@ export function PesticideProductsPage() {
     setIngredients(
       row.ingredients.length > 0
         ? row.ingredients.map((i) => ({
-          substanceId: i.substanceId,
-          concentration: i.concentration,
-          concentrationUnit:
-            i.concentrationUnit as PesticideIngredientInput["concentrationUnit"],
-        }))
+            substanceId: i.substanceId,
+            concentration: i.concentration,
+            concentrationUnit:
+              i.concentrationUnit as PesticideIngredientInput["concentrationUnit"],
+          }))
         : [blankIngredient()],
     );
     setUses(
       row.uses.length > 0
         ? row.uses.map((u) => ({
-          targetPest: u.targetPest,
-          maxAmountPerHa: u.maxAmountPerHa,
-          productUnit: u.productUnit as PesticideUseInput["productUnit"],
-          phiDays: u.phiDays ?? null,
-          phiSimulated: u.phiSimulated,
-        }))
+            targetPest: u.targetPest,
+            maxAmountPerHa: u.maxAmountPerHa,
+            productUnit: u.productUnit as PesticideUseInput["productUnit"],
+            phiDays: u.phiDays ?? null,
+            phiSimulated: u.phiSimulated,
+          }))
         : [blankUse()],
     );
     setError(null);
@@ -192,7 +195,10 @@ export function PesticideProductsPage() {
       <header className="flex flex-col gap-4 border-b border-ink-tertiary/15 pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2 text-accent-primary">
-            <span data-ui-detail="secondary" className="text-xs font-semibold uppercase tracking-wider">
+            <span
+              data-ui-detail="secondary"
+              className="text-xs font-semibold uppercase tracking-wider"
+            >
               {text(
                 "DANH MỤC THAM KHẢO THUỐC BVTV",
                 "PESTICIDE PRODUCT REFERENCE",
@@ -239,22 +245,18 @@ export function PesticideProductsPage() {
           placeholder={text("Tìm tên sản phẩm...", "Search product name...")}
           className="h-9 w-64 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 dark:bg-surface-raised"
         />
-        <select
+        <MarketSelect
           aria-label={text("Lọc theo thị trường", "Filter by market")}
+          markets={markets.data?.items ?? []}
           value={marketFilter}
-          onChange={(e) => {
-            setMarketFilter(e.target.value);
+          onChange={(next) => {
+            setMarketFilter(next);
             setPage(1);
           }}
+          placeholder={text("Mọi thị trường", "All markets")}
+          format="code-name"
           className="h-9 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 dark:bg-surface-raised"
-        >
-          <option value="">{text("Mọi thị trường", "All markets")}</option>
-          {(markets.data?.items ?? []).map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.code} · {m.name}
-            </option>
-          ))}
-        </select>
+        />
         {canManage && (
           <label className="inline-flex items-center gap-2">
             <input
@@ -275,9 +277,9 @@ export function PesticideProductsPage() {
           <p className="text-xs text-ink-secondary">
             {allItems.length > 0
               ? text(
-                `Hiển thị ${startIndex + 1}–${startIndex + pagedItems.length} / ${allItems.length} sản phẩm`,
-                `Showing ${startIndex + 1}–${startIndex + pagedItems.length} of ${allItems.length} products`,
-              )
+                  `Hiển thị ${startIndex + 1}–${startIndex + pagedItems.length} / ${allItems.length} sản phẩm`,
+                  `Showing ${startIndex + 1}–${startIndex + pagedItems.length} of ${allItems.length} products`,
+                )
               : text("0 sản phẩm", "0 products")}
           </p>
           <label className="inline-flex items-center gap-2 text-xs text-ink-secondary">
@@ -321,61 +323,76 @@ export function PesticideProductsPage() {
             </p>
           ) : (
             <div className="space-y-3">
-              {pagedItems.map((row) => (
-                <article
-                  key={row.id}
-                  className="space-y-2 rounded-xl border border-ink-tertiary/15 p-4"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-display text-sm font-bold text-ink-primary">
-                        {row.name}
-                      </h3>
-                      <StatusBadge
-                        status={row.isArchived ? "STALE" : "ACTIVE"}
-                        label={
-                          row.isArchived
-                            ? text("Lưu trữ", "Archived")
-                            : row.category
-                        }
-                        size="sm"
-                      />
+              {pagedItems.map((row) => {
+                const rowMarket = (markets.data?.items ?? []).find(
+                  (m) => m.id === row.marketId,
+                );
+                return (
+                  <article
+                    key={row.id}
+                    className="space-y-2 rounded-xl border border-ink-tertiary/15 p-4"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-display text-sm font-bold text-ink-primary">
+                          {row.name}
+                        </h3>
+                        <StatusBadge
+                          status={row.isArchived ? "STALE" : "ACTIVE"}
+                          label={
+                            row.isArchived
+                              ? text("Lưu trữ", "Archived")
+                              : row.category
+                          }
+                          size="sm"
+                        />
+                        {rowMarket && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-ink-tertiary/20 bg-surface-raised px-2 py-0.5 text-[11px] font-medium text-ink-secondary">
+                            <MarketFlag
+                              code={rowMarket.code}
+                              name={rowMarket.name}
+                              size="xs"
+                            />
+                            <span>{rowMarket.code}</span>
+                          </span>
+                        )}
+                      </div>
+                      {canManage && (
+                        <button
+                          type="button"
+                          onClick={() => startEdit(row)}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-ink-tertiary/25 px-3 py-1 font-semibold hover:bg-surface-raised"
+                        >
+                          <PencilSimple size={13} aria-hidden="true" />
+                          <span>{text("Chỉnh sửa", "Edit")}</span>
+                        </button>
+                      )}
                     </div>
-                    {canManage && (
-                      <button
-                        type="button"
-                        onClick={() => startEdit(row)}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-ink-tertiary/25 px-3 py-1 font-semibold hover:bg-surface-raised"
-                      >
-                        <PencilSimple size={13} aria-hidden="true" />
-                        <span>{text("Chỉnh sửa", "Edit")}</span>
-                      </button>
-                    )}
-                  </div>
-                  <p className="text-[11px] text-ink-secondary">
-                    {text("Nguồn", "Source")}: {row.sourceReference} · v
-                    {row.version}
-                  </p>
-                  <p className="text-[11px]">
-                    <strong>{text("Hoạt chất", "Ingredients")}:</strong>{" "}
-                    {row.ingredients
-                      .map(
-                        (i) =>
-                          `${i.substanceName ?? i.substanceId} (${i.concentration} ${i.concentrationUnit})`,
-                      )
-                      .join(", ")}
-                  </p>
-                  <p className="text-[11px]">
-                    <strong>{text("Hướng dẫn / PHI", "Uses / PHI")}:</strong>{" "}
-                    {row.uses
-                      .map(
-                        (u) =>
-                          `${u.targetPest}: ≤${u.maxAmountPerHa} ${u.productUnit}/ha${u.phiDays != null ? `, PHI ${u.phiDays}d` : ""}`,
-                      )
-                      .join("; ")}
-                  </p>
-                </article>
-              ))}
+                    <p className="text-[11px] text-ink-secondary">
+                      {text("Nguồn", "Source")}: {row.sourceReference} · v
+                      {row.version}
+                    </p>
+                    <p className="text-[11px]">
+                      <strong>{text("Hoạt chất", "Ingredients")}:</strong>{" "}
+                      {row.ingredients
+                        .map(
+                          (i) =>
+                            `${i.substanceName ?? i.substanceId} (${i.concentration} ${i.concentrationUnit})`,
+                        )
+                        .join(", ")}
+                    </p>
+                    <p className="text-[11px]">
+                      <strong>{text("Hướng dẫn / PHI", "Uses / PHI")}:</strong>{" "}
+                      {row.uses
+                        .map(
+                          (u) =>
+                            `${u.targetPest}: ≤${u.maxAmountPerHa} ${u.productUnit}/ha${u.phiDays != null ? `, PHI ${u.phiDays}d` : ""}`,
+                        )
+                        .join("; ")}
+                    </p>
+                  </article>
+                );
+              })}
               {products.data?.hasMore && (
                 <p
                   role="status"
@@ -447,19 +464,15 @@ export function PesticideProductsPage() {
                     <span className="block font-semibold text-ink-secondary">
                       {text("Thị trường", "Market")}
                     </span>
-                    <select
+                    <MarketSelect
                       required
+                      markets={markets.data?.items ?? []}
                       value={marketId}
-                      onChange={(e) => setMarketId(e.target.value)}
+                      onChange={setMarketId}
+                      placeholder="—"
+                      format="code-name"
                       className="h-9 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 dark:bg-surface-overlay"
-                    >
-                      <option value="">—</option>
-                      {(markets.data?.items ?? []).map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.code} · {m.name}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </label>
                   <label className="space-y-1">
                     <span className="block font-semibold text-ink-secondary">
@@ -553,9 +566,9 @@ export function PesticideProductsPage() {
                             prev.map((row, i) =>
                               i === idx
                                 ? {
-                                  ...row,
-                                  concentration: Number(e.target.value),
-                                }
+                                    ...row,
+                                    concentration: Number(e.target.value),
+                                  }
                                 : row,
                             ),
                           )
@@ -574,10 +587,10 @@ export function PesticideProductsPage() {
                               prev.map((row, i) =>
                                 i === idx
                                   ? {
-                                    ...row,
-                                    concentrationUnit: e.target
-                                      .value as PesticideIngredientInput["concentrationUnit"],
-                                  }
+                                      ...row,
+                                      concentrationUnit: e.target
+                                        .value as PesticideIngredientInput["concentrationUnit"],
+                                    }
                                   : row,
                               ),
                             )
@@ -660,9 +673,9 @@ export function PesticideProductsPage() {
                             prev.map((row, i) =>
                               i === idx
                                 ? {
-                                  ...row,
-                                  maxAmountPerHa: Number(e.target.value),
-                                }
+                                    ...row,
+                                    maxAmountPerHa: Number(e.target.value),
+                                  }
                                 : row,
                             ),
                           )
@@ -677,10 +690,10 @@ export function PesticideProductsPage() {
                             prev.map((row, i) =>
                               i === idx
                                 ? {
-                                  ...row,
-                                  productUnit: e.target
-                                    .value as PesticideUseInput["productUnit"],
-                                }
+                                    ...row,
+                                    productUnit: e.target
+                                      .value as PesticideUseInput["productUnit"],
+                                  }
                                 : row,
                             ),
                           )
@@ -702,11 +715,11 @@ export function PesticideProductsPage() {
                               prev.map((row, i) =>
                                 i === idx
                                   ? {
-                                    ...row,
-                                    phiDays: e.target.value
-                                      ? Number(e.target.value)
-                                      : null,
-                                  }
+                                      ...row,
+                                      phiDays: e.target.value
+                                        ? Number(e.target.value)
+                                        : null,
+                                    }
                                   : row,
                               ),
                             )
@@ -718,7 +731,9 @@ export function PesticideProductsPage() {
                             type="button"
                             aria-label={text("Xóa đối tượng", "Remove use")}
                             onClick={() =>
-                              setUses((prev) => prev.filter((_, i) => i !== idx))
+                              setUses((prev) =>
+                                prev.filter((_, i) => i !== idx),
+                              )
                             }
                             className="p-2 text-accent-danger hover:opacity-80"
                           >
@@ -758,7 +773,7 @@ export function PesticideProductsPage() {
                 >
                   {editing
                     ? text("Lưu cập nhật", "Save changes")
-                    : text("Tạo sản phẩm", "Create product")}
+                    : text("Thêm sản phẩm", "Create product")}
                 </button>
               </footer>
             </form>

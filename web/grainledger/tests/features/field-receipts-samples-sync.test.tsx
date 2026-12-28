@@ -12,6 +12,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import i18n from "@/app/i18n";
 import { sampleEndpoints } from "@/api/compliance";
+import { cropCalendarEndpoints, preharvestEndpoints } from "@/api/captureExtended";
+import { ApiError, ApiTimeoutError } from "@/api/client";
 import { procurementEndpoints } from "@/api/procurement";
 import { useAuthStore } from "@/app/store/authStore";
 import { useUiStore } from "@/app/store/uiStore";
@@ -69,7 +71,14 @@ describe("ProcurementReceiptPage, FieldSampleRegistrationPage & OfflineSyncQueue
     useAuthStore.setState({ isAuthenticated: false, user: null, accessToken: null });
   });
 
-  it("loads receipts and submits a new procurement online or queues it when offline", async () => {
+  it("loads receipts, retains fields after rejection and queues the original write after a timeout", async () => {
+    vi.spyOn(preharvestEndpoints, "getPolicy").mockResolvedValue({ requireReviewForProcurement: false, version: 1 });
+    vi.spyOn(preharvestEndpoints, "getReviews").mockResolvedValue({ items: [], page: 1, pageSize: 20, totalCount: 0, hasMore: false });
+    const calendar = vi.spyOn(cropCalendarEndpoints, "getPlotSeasonCalendar").mockResolvedValue({
+      plotSeasonId: "ps-1", plotCode: "PLOT-01", seasonName: "Đông Xuân 2026",
+      farmerCode: "FARM-01", companyId: "org-cust", status: "ACTIVE",
+      canRecordFarmerDates: false, canPlanProcurement: true, milestones: [], events: [], warnings: [],
+    });
     vi.spyOn(procurementEndpoints, "getProcurements").mockResolvedValue({
       items: [
         {
@@ -145,17 +154,194 @@ describe("ProcurementReceiptPage, FieldSampleRegistrationPage & OfflineSyncQueue
 
     expect(await screen.findByText("PRC-001")).toBeTruthy();
 
+    async function fillReceipt() {
+      fireEvent.click(screen.getByRole("button", { name: /Lập Phiếu Thu Mua mới/i }));
+      const dialog = await screen.findByRole("dialog", { name: /Lập Phiếu Thu Mua Lúa Tươi Mới/i });
+      await within(dialog).findByRole("option", { name: /Nguyễn Văn A/ });
+      await within(dialog).findByRole("option", { name: /Bến Thốt Nốt/ });
+      const selects = within(dialog).getAllByRole("combobox");
+      fireEvent.change(selects[0], { target: { value: "f-1" } });
+      fireEvent.change(selects[1], { target: { value: "site-1|loc-1" } });
+      await within(dialog).findByRole("option", { name: /PLOT-01/ });
+      fireEvent.change(selects[2], { target: { value: "ps-1" } });
+      fireEvent.change(within(dialog).getByPlaceholderText("VD: 5000"), { target: { value: "1500" } });
+      fireEvent.change(within(dialog).getByPlaceholderText("VD: 24.5"), { target: { value: "21.5" } });
+      fireEvent.change(selects[3], { target: { value: "KG" } });
+      await waitFor(() => expect(calendar).toHaveBeenCalledWith("ps-1", expect.anything()));
+      await waitFor(() => expect((within(dialog).getByRole("button", { name: /Lập Phiếu & Tạo Lô Nguồn/ }) as HTMLButtonElement).disabled).toBe(false));
+      return dialog;
+    }
+
+    const firstReceipt = await fillReceipt();
+    fireEvent.submit(firstReceipt.querySelector("form")!);
+    await waitFor(() => expect(firstReceipt.isConnected, within(firstReceipt).queryAllByRole("alert").map((alert) => alert.textContent).join(" | ")).toBe(false));
+    await waitFor(() => expect(regSpy).toHaveBeenCalledTimes(1));
+
+    const rejectedReceipt = await fillReceipt();
+    const weight = within(rejectedReceipt).getByPlaceholderText("VD: 5000");
+    regSpy.mockRejectedValueOnce(new ApiError(400, "Invalid weight", {
+      errors: { "payload.items[0].measuredValue": ["Khối lượng vượt giới hạn."] },
+    }));
+    fireEvent.submit(rejectedReceipt.querySelector("form")!);
+    expect(await within(rejectedReceipt).findByText("Khối lượng vượt giới hạn.")).toBeTruthy();
+    expect(document.activeElement).toBe(weight);
+    expect((weight as HTMLInputElement).value).toBe("1500");
+
+    regSpy.mockRejectedValueOnce(new ApiTimeoutError());
+    fireEvent.submit(rejectedReceipt.querySelector("form")!);
+    await waitFor(() => expect(rejectedReceipt.isConnected).toBe(false));
+    expect(regSpy).toHaveBeenCalledTimes(3);
+    const [queued] = await getQueuedProcurements();
+    expect(queued.request).toEqual(regSpy.mock.calls[2][0]);
+
+    useUiStore.setState({ isOnline: false });
+    expect(
+      await screen.findByText(/Chế độ hiện trường ngoại tuyến/i),
+    ).toBeTruthy();
+  });
+
+  it("links eligible preharvest review and farmer-reported harvest date onto PRC line payload", async () => {
+    const captureExt = await import("@/api/captureExtended");
+    vi.spyOn(captureExt.preharvestEndpoints, "getPolicy").mockResolvedValue({
+      requireReviewForProcurement: true,
+      version: 1,
+    });
+    vi.spyOn(captureExt.preharvestEndpoints, "getReviews").mockResolvedValue({
+      items: [
+        {
+          id: "rev-eligible-1",
+          plotSeasonId: "ps-1",
+          marketId: "m-eu",
+          harvestOn: "2026-12-04",
+          status: "ELIGIBLE_FOR_SAMPLING",
+          recordedStatus: "ELIGIBLE_FOR_SAMPLING",
+          sprayCount: 1,
+          pendingFarmerSubmissionCount: 0,
+          incompleteSprayItemCount: 0,
+          noSpraysConfirmed: false,
+          evidenceRef: "AUTO",
+          reason: "Đạt yêu cầu PHI",
+          reviewedAt: "2026-12-01T08:00:00Z",
+          reviewedBy: "po-1",
+          findings: [],
+        },
+      ],
+    });
+    vi.spyOn(
+      captureExt.cropCalendarEndpoints,
+      "getPlotSeasonCalendar",
+    ).mockResolvedValue({
+      plotSeasonId: "ps-1",
+      plotCode: "PLOT-01",
+      seasonName: "Đông Xuân 2026",
+      farmerCode: "FARM-01",
+      companyId: "org-cust",
+      status: "ACTIVE",
+      canRecordFarmerDates: false,
+      canPlanProcurement: true,
+      warnings: [],
+      events: [],
+      milestones: [
+        {
+          kind: "HARVEST_REPORTED",
+          date: "2026-12-04",
+          revision: 1,
+          recordedBy: "farmer-1",
+          recordedAt: "2026-12-04T06:00:00Z",
+        },
+      ],
+    });
+    vi.spyOn(procurementEndpoints, "getProcurements").mockResolvedValue({
+      items: [],
+      page: 1,
+      pageSize: 20,
+      totalCount: 0,
+      hasMore: false,
+    });
+    vi.spyOn(procurementEndpoints, "getFarmers").mockResolvedValue({
+      items: [{ id: "f-1", code: "FARM-01", name: "Nguyễn Văn A" }],
+      page: 1,
+      pageSize: 100,
+      totalCount: 1,
+      hasMore: false,
+    });
+    vi.spyOn(procurementEndpoints, "getPlots").mockResolvedValue({
+      items: [{ id: "p-1", farmerId: "f-1", code: "PLOT-01" }],
+      page: 1,
+      pageSize: 100,
+      totalCount: 1,
+      hasMore: false,
+    });
+    vi.spyOn(procurementEndpoints, "getPlotSeasons").mockResolvedValue({
+      items: [
+        {
+          id: "ps-1",
+          plotId: "p-1",
+          plotCode: "PLOT-01",
+          seasonName: "Đông Xuân 2026",
+          riceVariety: "ST25",
+          riceVarietyId: "var-st25",
+        },
+      ],
+      page: 1,
+      pageSize: 100,
+      totalCount: 1,
+      hasMore: false,
+    });
+    vi.spyOn(procurementEndpoints, "getReferenceData").mockResolvedValue({
+      commodity: { id: "com-1", code: "RAW_PADDY", name: "Lúa tươi" },
+      massUnits: [{ code: "KG", name: "Kilogram", kgFactor: "1" }],
+      receivingOptions: [
+        {
+          collectionSiteId: "site-1",
+          collectionSiteCode: "SITE-1",
+          collectionSiteName: "Bến Thốt Nốt",
+          receivingLocationId: "loc-1",
+          receivingLocationCode: "REC-01",
+        },
+      ],
+    });
+    const regSpy = vi
+      .spyOn(procurementEndpoints, "registerProcurement")
+      .mockResolvedValue({
+        id: "rec-9",
+        code: "PRC-009",
+        farmerId: "f-1",
+        collectionSiteId: "site-1",
+        receivingLocationId: "loc-1",
+        commodityId: "com-1",
+        status: "PENDING_ARRIVAL",
+        receivedBy: "po-1",
+        receivedAt: "2026-12-05T08:00:00Z",
+        capturedAt: "2026-12-05T08:00:00Z",
+        recordedAt: "2026-12-05T08:00:00Z",
+        eventId: "ev-9",
+        totalNetMassKg: "1500",
+        items: [],
+      });
+
+    renderPage(<ProcurementReceiptPage />);
     fireEvent.click(
-      screen.getByRole("button", { name: /Lập Phiếu Thu Mua mới/i }),
+      await screen.findByRole("button", { name: /Lập Phiếu Thu Mua mới/i }),
     );
     const dialog = await screen.findByRole("dialog", {
       name: /Lập Phiếu Thu Mua Lúa Tươi Mới/i,
     });
-
+    await within(dialog).findByRole("option", { name: /Nguyễn Văn A/ });
     const selects = within(dialog).getAllByRole("combobox");
     fireEvent.change(selects[0], { target: { value: "f-1" } });
+    await within(dialog).findByRole("option", { name: /PLOT-01/ });
     fireEvent.change(selects[1], { target: { value: "site-1|loc-1" } });
     fireEvent.change(selects[2], { target: { value: "ps-1" } });
+
+    expect(
+      await within(dialog).findByText(/Nông hộ đã khai ngày thu hoạch: 2026-12-04/),
+    ).toBeTruthy();
+    expect(await within(dialog).findByText(/#rev-elig/)).toBeTruthy();
+
+    fireEvent.change(within(dialog).getByLabelText(/Ngày thu hoạch thực tế/), {
+      target: { value: "2026-12-05" },
+    });
     fireEvent.change(within(dialog).getByPlaceholderText("VD: 5000"), {
       target: { value: "1500" },
     });
@@ -165,13 +351,16 @@ describe("ProcurementReceiptPage, FieldSampleRegistrationPage & OfflineSyncQueue
     fireEvent.change(selects[3], { target: { value: "KG" } });
 
     fireEvent.submit(dialog.querySelector("form")!);
+    expect(await within(dialog).findByText(/Ngày thu hoạch phải khớp ngày nông hộ đã khai/)).toBeTruthy();
+    expect(regSpy).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Dùng ngày nông hộ đã khai" }));
+    fireEvent.submit(dialog.querySelector("form")!);
     await waitFor(() => expect(regSpy).toHaveBeenCalledTimes(1));
-
-    // Switch offline and verify queuing path works without calling API
-    useUiStore.setState({ isOnline: false });
-    expect(
-      await screen.findByText(/Chế độ hiện trường ngoại tuyến/i),
-    ).toBeTruthy();
+    expect(regSpy.mock.calls[0][0].payload?.items?.[0]).toMatchObject({
+      plotSeasonId: "ps-1",
+      harvestedOn: "2026-12-04",
+      preharvestReviewId: "rev-eligible-1",
+    });
   });
 
   it("hides sample creation without purchases.write and records sample collection when permitted", async () => {

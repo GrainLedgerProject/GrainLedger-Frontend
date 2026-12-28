@@ -22,7 +22,11 @@ export function screenRoute(
   screen: ReactElement,
   { roles, permission, anyPermissions, allPermissions, kind }: ScreenOptions = {},
 ): RouteObject {
-  const content = <Suspense fallback={<GrainLoader />}>{screen}</Suspense>;
+  const content = (
+    <Suspense fallback={<GrainLoader className="min-h-[45vh]" />}>
+      {screen}
+    </Suspense>
+  );
   return {
     path,
     handle: { kind: kind ?? "screen" },
