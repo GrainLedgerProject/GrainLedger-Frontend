@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useInRouterContext } from "react-router-dom";
 import {
   ArrowSquareOut,
@@ -8,13 +8,18 @@ import {
   Copy,
   MapPin,
   PencilSimple,
+  Plus,
   ShieldCheck,
   SprayBottle,
   User,
   X,
 } from "@phosphor-icons/react";
 import { useTranslation } from "react-i18next";
-import { procurementEndpoints, type PlotGeometry } from "@/api/procurement";
+import {
+  procurementEndpoints,
+  type CropSeasonReference,
+  type PlotGeometry,
+} from "@/api/procurement";
 import { collectPages } from "@/api/query";
 import { useAuthStore } from "@/app/store/authStore";
 import { toast } from "@/app/store/feedbackStore";
@@ -25,6 +30,7 @@ import { MarketFlag } from "@/shared/ui/MarketFlag";
 import { Modal } from "@/shared/ui/Modal";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+import { SeasonEditor } from "./SeasonEditor";
 
 export interface PlotGisRecord {
   id: string;
@@ -106,21 +112,52 @@ function QuickNavLink({
   );
 }
 
-function PlotRelatedSeasons({ plotId }: { plotId: string }) {
+function PlotRelatedSeasons({
+  plot,
+  canWrite,
+}: {
+  plot: PlotGisRecord;
+  canWrite: boolean;
+}) {
   const text = useWorkflowText();
+  const cache = useQueryClient();
+  const userId = useAuthStore((state) => state.user?.id ?? "");
+  const companyId = useAuthStore((state) => state.user?.organizationId);
+  const [choosing, setChoosing] = useState(false);
+  const [seasonId, setSeasonId] = useState("");
+  const [editing, setEditing] = useState<CropSeasonReference | null>(null);
+  const [savedName, setSavedName] = useState("");
   const allowed = useAuthStore((state) =>
     state.user?.permissions.some(
       (p) => p === "farms.read" || p === "farms.write",
     ),
   );
+  const linksKey = ["field-plot-related-seasons", plot.id, userId, companyId];
   const links = useQuery({
-    queryKey: ["field-plot-related-seasons", plotId],
+    queryKey: linksKey,
     queryFn: () =>
       collectPages((paging) =>
-        procurementEndpoints.getPlotSeasons({ ...paging, plotId }),
+        procurementEndpoints.getPlotSeasons({ ...paging, plotId: plot.id }),
       ),
     enabled: Boolean(allowed),
   });
+  const seasons = useQuery({
+    queryKey: ["plot-link-season-options", userId, companyId],
+    queryFn: () =>
+      collectPages((paging) =>
+        procurementEndpoints.getCropSeasons({
+          ...paging,
+          sortBy: "startsOn",
+          sortDirection: "desc",
+        }),
+      ),
+    enabled: canWrite && choosing,
+  });
+  const linkedIds = new Set(links.data?.map((row) => row.seasonId));
+  const available = (seasons.data ?? []).filter(
+    (season) => !linkedIds.has(season.id),
+  );
+  const selected = available.find((season) => season.id === seasonId);
 
   if (!allowed) return null;
 
@@ -133,17 +170,86 @@ function PlotRelatedSeasons({ plotId }: { plotId: string }) {
             className="text-accent-primary"
             aria-hidden="true"
           />
-          <span>
-            {text("Mùa vụ & canh tác", "Plot seasons & cultivation")}
-          </span>
+          <span>{text("Mùa vụ & canh tác", "Plot seasons & cultivation")}</span>
         </h4>
-        {links.data && links.data.length > 0 && (
+        {canWrite && !choosing && (
+          <button
+            type="button"
+            onClick={() => {
+              setChoosing(true);
+              setSavedName("");
+            }}
+            className="record-button rounded-full"
+          >
+            <Plus size={14} aria-hidden="true" />
+            {text("Gắn mùa vụ", "Link crop season")}
+          </button>
+        )}
+        {!canWrite && links.data && links.data.length > 0 && (
           <span className="rounded-full bg-surface-base px-2 py-0.5 font-mono text-[11px] font-semibold text-ink-secondary dark:bg-surface-overlay">
             {links.data.length}
           </span>
         )}
       </div>
 
+      {canWrite && choosing && (
+        <div className="space-y-2 rounded-xl border border-ink-tertiary/15 bg-surface-base p-3">
+          <Feedback error={seasons.error} pending={seasons.isPending} />
+          {links.isSuccess &&
+            seasons.isSuccess &&
+            (available.length ? (
+              <label className="block space-y-1">
+                <span className="font-semibold">
+                  {text("Chọn vụ mùa", "Select crop season")}
+                </span>
+                <select
+                  value={selected?.id ?? ""}
+                  onChange={(event) => setSeasonId(event.target.value)}
+                  className="block h-9 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-2"
+                >
+                  <option value="">{text("Chọn vụ", "Choose a season")}</option>
+                  {available.map((season) => (
+                    <option key={season.id} value={season.id}>
+                      {season.name} · {season.startsOn} – {season.endsOn}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <p className="text-ink-secondary">
+                {text(
+                  "Không có vụ mùa chưa gắn với thửa này.",
+                  "No unlinked crop seasons are available for this plot.",
+                )}
+              </p>
+            ))}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className="record-button rounded-full"
+              onClick={() => setChoosing(false)}
+            >
+              {text("Hủy", "Cancel")}
+            </button>
+            <button
+              type="button"
+              className="record-button record-primary rounded-full"
+              disabled={!links.isSuccess || !selected}
+              onClick={() => selected && setEditing(selected)}
+            >
+              {text("Chọn giống lúa", "Choose rice variety")}
+            </button>
+          </div>
+        </div>
+      )}
+      {savedName && (
+        <p role="status" className="font-semibold text-accent-primary">
+          {text(
+            `Đã gắn vụ ${savedName} cho thửa ${plot.code}.`,
+            `Linked ${savedName} to plot ${plot.code}.`,
+          )}
+        </p>
+      )}
       <Feedback error={links.error} />
       {links.isPending ? (
         <div className="flex justify-center py-4">
@@ -208,6 +314,28 @@ function PlotRelatedSeasons({ plotId }: { plotId: string }) {
           ))}
         </ul>
       )}
+      {canWrite && editing && (
+        <SeasonEditor
+          action={{ type: "createLink", season: editing }}
+          fixedPlot={plot}
+          userId={userId}
+          queryScope={["crop-seasons", userId]}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setSavedName(editing.name ?? "");
+            setEditing(null);
+            setChoosing(false);
+            setSeasonId("");
+            void cache.invalidateQueries({ queryKey: linksKey });
+            void cache.invalidateQueries({
+              queryKey: ["crop-calendar-overview"],
+            });
+            void cache.invalidateQueries({
+              queryKey: ["crop-calendar-season-month"],
+            });
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -235,7 +363,6 @@ export function PlotGisPreviewModal({
   }, [copiedId]);
 
   const point = plot ? resolvePlotPoint(plot.geometry) : null;
-  const isPolygon = plot?.geometry?.type === "Polygon";
 
   const handleCopyCoords = async () => {
     if (!plot || !point) return;
@@ -343,16 +470,6 @@ export function PlotGisPreviewModal({
                         {Number(plot.areaHa).toFixed(2)} ha
                       </span>
                     </div>
-                    <div className="rounded-lg bg-surface-base p-2.5 dark:bg-surface-raised">
-                      <span className="block text-[11px] text-ink-tertiary">
-                        {text("Loại hình học", "Geometry type")}
-                      </span>
-                      <span className="mt-0.5 block text-xs font-semibold text-ink-primary">
-                        {isPolygon
-                          ? t("field.plot.polygonBoundary", "Ranh giới đa giác")
-                          : text("Điểm toạ độ", "GPS point")}
-                      </span>
-                    </div>
                   </div>
 
                   <div className="rounded-lg bg-surface-base p-3 dark:bg-surface-raised">
@@ -418,7 +535,11 @@ export function PlotGisPreviewModal({
                   )}
                 </section>
 
-                <PlotRelatedSeasons plotId={plot.id} />
+                <PlotRelatedSeasons
+                  key={plot.id}
+                  plot={plot}
+                  canWrite={canWrite}
+                />
               </div>
             </div>
           </div>
@@ -448,9 +569,7 @@ export function PlotGisPreviewModal({
                   className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-accent-primary px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-accent-primary-dim disabled:cursor-not-allowed disabled:opacity-50 dark:text-ink-inverse"
                 >
                   <PencilSimple size={14} aria-hidden="true" />
-                  <span>
-                    {t("field.plot.editPlot", "Chỉnh sửa thửa này")}
-                  </span>
+                  <span>{t("field.plot.editPlot", "Chỉnh sửa thửa này")}</span>
                 </button>
               )}
             </div>

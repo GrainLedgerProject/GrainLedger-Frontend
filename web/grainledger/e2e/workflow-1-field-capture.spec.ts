@@ -44,20 +44,24 @@ test.describe("Report 6 · Workflow 1: Field Capture", () => {
     await plotDialog.getByRole("button", { name: "Đăng ký thửa" }).click();
     await expect(page.getByText(/Đã đăng ký thành công thửa ruộng PLT-/)).toBeVisible();
 
-    // 3. Link plot to crop season with rice variety
-    await page.goto("/field/crop-seasons");
-    await expect(page.locator('select[name="seasonId"]')).toHaveValue(WF_IDS.season1);
-    await expect(page.getByRole("heading", { name: "Thửa ruộng trong vụ" })).toBeVisible();
-    await page.getByRole("button", { name: "Gắn thửa ruộng" }).click();
+    // 3. Link the newly registered plot from its location modal.
+    const newPlot = state.plots[0];
+    await page.getByRole("row").filter({ hasText: String(newPlot.code) })
+      .getByTitle("Xem vị trí trên bản đồ", { exact: true }).click();
+    const locationDialog = page.getByRole("dialog", { name: "Xem vị trí thửa ruộng" });
+    await locationDialog.getByRole("button", { name: "Gắn mùa vụ" }).click();
+    await locationDialog.getByLabel("Chọn vụ mùa").selectOption(WF_IDS.season1);
+    await locationDialog.getByRole("button", { name: "Chọn giống lúa" }).click();
     const seasonDialog = page.getByRole("dialog", { name: "Gắn thửa ruộng" });
-    await seasonDialog.locator('select[name="plotId"]').selectOption(WF_IDS.plot1);
     await seasonDialog
       .locator('select[name="riceVarietyId"]')
       .selectOption(WF_IDS.varOm5451);
     await seasonDialog.getByRole("button", { name: "Lưu thay đổi" }).click();
     await expect(
-      page.getByRole("main").getByRole("status").filter({ hasText: "Đã gắn thửa ruộng vào vụ." }),
+      locationDialog.getByRole("status").filter({ hasText: /Đã gắn vụ/ }),
     ).toBeVisible();
+    expect(state.plotSeasons[0]).toMatchObject({ plotId: newPlot.id, seasonId: WF_IDS.season1, riceVarietyId: WF_IDS.varOm5451 });
+    await page.keyboard.press("Escape");
 
     // 4. Pesticide spray declaration
     await page.goto("/field/declarations/new");

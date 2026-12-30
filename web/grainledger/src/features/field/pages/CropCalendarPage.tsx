@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState, type FormEvent } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Fragment, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   CalendarDots,
   CaretLeft,
@@ -8,14 +8,19 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { Link, useInRouterContext, useSearchParams } from "react-router-dom";
-import { cropCalendarEndpoints } from "@/api/captureExtended";
+import { cropCalendarEndpoints, type CropCalendarOverviewItem } from "@/api/captureExtended";
+import { procurementEndpoints } from "@/api/procurement";
+import { collectPages } from "@/api/query";
 import { useAuthStore } from "@/app/store/authStore";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
-import { RecordQueryRefresh } from "@/shared/ui/RecordWorkspace";
+import { RecordDialog, RecordPagination, RecordQueryRefresh } from "@/shared/ui/RecordWorkspace";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { CropMonthCalendar } from "../components/CropMonthCalendar";
+import { CropMilestoneDialog } from "../components/CropMilestoneDialog";
+import { SeasonMonthCalendar } from "../components/SeasonMonthCalendar";
+import { initialSeasonMonth, vietnamToday } from "../model/cropCalendarDates";
 import {
   cropCalendarAttentionMeta,
   cropCalendarStatusMeta,
@@ -52,6 +57,10 @@ function monthRange(month: string): { from: string; to: string } {
   };
 }
 
+function seasonKey(item: CropCalendarOverviewItem) {
+  return item.seasonId ?? JSON.stringify([item.seasonName, item.startsOn, item.endsOn]);
+}
+
 function PreharvestLink({
   plotSeasonId,
   className,
@@ -79,12 +88,12 @@ function PreharvestLink({
 
 export function CropCalendarPage() {
   const text = useWorkflowText();
-  const cache = useQueryClient();
   const [searchParams] = useSearchParams();
-  const detailSectionRef = useRef<HTMLDivElement>(null);
   const user = useAuthStore((s) => s.user);
   const userKey = `${user?.id ?? "anon"}:${user?.organizationId ?? "none"}`;
   const [search, setSearch] = useState("");
+  const [seasonId, setSeasonId] = useState("");
+  const [view, setView] = useState<"list" | "month">("list");
   const [statusFilter, setStatusFilter] =
     useState<CropCalendarStatusFilter>("ALL");
   const [month, setMonth] = useState(currentMonth);
@@ -94,30 +103,35 @@ export function CropCalendarPage() {
   const [selectedId, setSelectedId] = useState(
     () => searchParams.get("plotSeasonId") || "",
   );
-  const [appointmentDate, setAppointmentDate] = useState(() =>
-    new Date().toISOString().slice(0, 10),
-  );
-  const [evidenceRef, setEvidenceRef] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const [notice, setNotice] = useState("");
+  const [appointment, setAppointment] = useState<{ plot: CropCalendarOverviewItem; day: string } | null>(null);
+  const seasons = useQuery({
+    queryKey: ["crop-calendar-seasons", userKey],
+    queryFn: () => collectPages((pagination) =>
+      procurementEndpoints.getCropSeasons({ ...pagination, sortBy: "startsOn", sortDirection: "desc" }),
+    ),
+  });
+  const seasonOptions = seasons.data ?? [];
+  const calendarSeason = seasonOptions.find((season) => season.id === seasonId) ?? seasonOptions[0];
 
   const overview = useQuery({
-    queryKey: ["crop-calendar-overview", userKey, page, search, from, to],
+    queryKey: ["crop-calendar-overview", userKey, page, search, from, to, seasonId],
     queryFn: () =>
       cropCalendarEndpoints.getOverview({
         from: from || undefined,
         to: to || undefined,
         q: search.trim() || undefined,
+        bySeason: true,
+        seasonId: seasonId || undefined,
         page,
         pageSize: 20,
       }),
+    enabled: view === "list",
   });
 
   const detail = useQuery({
     queryKey: ["crop-calendar-detail", userKey, selectedId],
-    queryFn: () => cropCalendarEndpoints.getPlotSeasonCalendar(selectedId),
-    enabled: Boolean(selectedId),
+    queryFn: ({ signal }) => cropCalendarEndpoints.getPlotSeasonCalendar(selectedId, signal),
+    enabled: view === "list" && Boolean(selectedId),
   });
 
   const allItems = useMemo(
@@ -154,55 +168,6 @@ export function CropCalendarPage() {
     setPage(1);
   };
 
-  const openAppointmentEditor = (
-    plotSeasonId: string,
-    suggestedDate?: string | null,
-  ) => {
-    setSelectedId(plotSeasonId);
-    if (suggestedDate) setAppointmentDate(suggestedDate);
-    setTimeout(() => {
-      detailSectionRef.current?.scrollIntoView?.({
-        behavior: "smooth",
-        block: "start",
-      });
-    }, 80);
-  };
-
-  const handlePlanProcurement = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!detail.data) return;
-    const latest = detail.data.milestones.find(
-      (m) => m.kind === "PLANNED_PROCUREMENT",
-    );
-    setBusy(true);
-    setError(null);
-    setNotice("");
-    try {
-      await cropCalendarEndpoints.recordMilestone(detail.data.plotSeasonId, {
-        kind: "PLANNED_PROCUREMENT",
-        date: appointmentDate,
-        expectedRevision: latest?.revision ?? 0,
-        evidenceRef: evidenceRef.trim() || null,
-      });
-      setEvidenceRef("");
-      setNotice(
-        text("Đã lưu lịch hẹn thu mua.", "Procurement appointment saved."),
-      );
-      await Promise.all([
-        cache.invalidateQueries({
-          queryKey: ["crop-calendar-overview", userKey],
-        }),
-        cache.invalidateQueries({
-          queryKey: ["crop-calendar-detail", userKey, selectedId],
-        }),
-      ]);
-    } catch (cause) {
-      setError(cause);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const statusTabs: Array<{ id: CropCalendarStatusFilter; label: string }> = [
     { id: "ALL", label: text("Tất cả", "All") },
     { id: "NEEDS_ATTENTION", label: text("Cần chú ý", "Needs attention") },
@@ -215,8 +180,10 @@ export function CropCalendarPage() {
     <div className="space-y-6 pb-8">
       <header className="border-b border-ink-tertiary/15 pb-4">
         <div className="flex items-center gap-2 text-accent-primary">
-          <CalendarDots size={18} weight="bold" aria-hidden="true" />
-          <span className="text-xs font-semibold uppercase tracking-wider">
+          <span
+            data-ui-detail="secondary"
+            className="text-xs font-semibold uppercase tracking-wider"
+          >
             {text("LỊCH MÙA VỤ & THU HOẠCH", "CROP CALENDAR & HARVEST")}
           </span>
         </div>
@@ -224,116 +191,169 @@ export function CropCalendarPage() {
           <h1 className="min-w-0 font-display text-2xl font-bold text-ink-primary">
             {text("Tổng quan lịch mùa vụ", "Crop calendar overview")}
           </h1>
-          <RecordQueryRefresh queries={[overview, detail]} />
+          <RecordQueryRefresh queries={[overview, seasons, detail]} />
         </div>
       </header>
 
-      <Feedback error={overview.error ?? detail.error ?? error} />
-      {notice && (
-        <p
-          role="status"
-          className="rounded-xl border border-functional-balanced-border bg-functional-balanced-bg px-4 py-2 text-xs font-semibold text-accent-primary"
-        >
-          {notice}
-        </p>
-      )}
-
-      <div className="flex flex-wrap items-end gap-3 text-xs">
-        <label className="space-y-1">
-          <span className="block font-semibold text-ink-secondary">
-            {text("Tìm kiếm", "Search")}
-          </span>
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder={text(
-              "Tìm theo mã thửa, nông hộ...",
-              "Search plot or farmer...",
-            )}
-            className="h-9 w-64 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 dark:bg-surface-raised"
-          />
-        </label>
-        <div className="space-y-1">
-          <span className="block font-semibold text-ink-secondary">
-            {text("Chọn nhanh tháng", "Quick month")}
-          </span>
-          <div className="inline-flex h-9 items-center gap-1 rounded-lg border border-ink-tertiary/25 bg-surface-base px-1.5 dark:bg-surface-raised">
-            <button
-              type="button"
-              aria-label={text("Tháng trước", "Previous month")}
-              onClick={() => applyMonth(shiftMonth(month, -1))}
-              className="rounded p-1 text-ink-secondary hover:bg-surface-raised hover:text-ink-primary"
+      <Feedback error={seasons.error ?? (view === "list" ? overview.error : null)} />
+      <div role="group" aria-label={text("Chế độ xem lịch mùa vụ", "Crop calendar view")} className="flex flex-wrap gap-2">
+        <button type="button" className="record-button rounded-full aria-pressed:border-accent-primary aria-pressed:bg-accent-primary/10" aria-pressed={view === "list"}
+          onClick={() => setView("list")}>
+          {text("Danh sách thửa", "Plot list")}
+        </button>
+        <button type="button" className="record-button rounded-full aria-pressed:border-accent-primary aria-pressed:bg-accent-primary/10" aria-pressed={view === "month"}
+          onClick={() => setView("month")}>
+          <CalendarDots size={16} aria-hidden="true" />
+          {text("Lịch tháng tổng hợp", "Season month calendar")}
+        </button>
+      </div>
+      <div className="space-y-3 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 text-xs shadow-xs sm:p-5 dark:bg-surface-raised">
+        <div className="flex flex-wrap items-end gap-3 text-xs">
+          <label className="min-w-0 space-y-1">
+            <span className="block font-semibold text-ink-secondary">
+              {text("Vụ mùa", "Crop season")}
+            </span>
+            <select
+              value={view === "month" ? calendarSeason?.id ?? "" : seasonId}
+              disabled={view === "month" && !calendarSeason}
+              onChange={(event) => {
+                setSeasonId(event.target.value);
+                setFrom("");
+                setTo("");
+                setPage(1);
+                setStatusFilter("ALL");
+              }}
+              className="h-9 max-w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 dark:bg-surface-raised"
             >
-              <CaretLeft size={14} weight="bold" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => applyMonth(month)}
-              className="min-w-[4.5rem] font-mono font-semibold text-ink-primary hover:text-accent-primary"
-            >
-              {month.slice(5)}/{month.slice(0, 4)}
-            </button>
-            <button
-              type="button"
-              aria-label={text("Tháng sau", "Next month")}
-              onClick={() => applyMonth(shiftMonth(month, 1))}
-              className="rounded p-1 text-ink-secondary hover:bg-surface-raised hover:text-ink-primary"
-            >
-              <CaretRight size={14} weight="bold" aria-hidden="true" />
-            </button>
+              {view === "list" && (
+                <option value="">{text("Tất cả vụ mùa", "All crop seasons")}</option>
+              )}
+              {view === "month" && !calendarSeason && (
+                <option value="">{seasons.isPending ? text("Đang tải vụ mùa…", "Loading seasons…") : "—"}</option>
+              )}
+              {seasonOptions.map((season) => (
+                <option key={season.id} value={season.id}>
+                  {season.name} · {season.startsOn} – {season.endsOn}
+                </option>
+              ))}
+            </select>
+          </label>
+          {view === "list" && <>
+          <label className="space-y-1">
+            <span className="block font-semibold text-ink-secondary">
+              {text("Tìm kiếm", "Search")}
+            </span>
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder={text(
+                "Tìm theo mã thửa, nông hộ...",
+                "Search plot or farmer...",
+              )}
+              className="h-9 w-64 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 dark:bg-surface-raised"
+            />
+          </label>
+          <div className="space-y-1">
+            <span className="block font-semibold text-ink-secondary">
+              {text("Chọn nhanh tháng", "Quick month")}
+            </span>
+            <div className="inline-flex h-9 items-center gap-1 rounded-lg border border-ink-tertiary/25 bg-surface-base px-1.5 dark:bg-surface-raised">
+              <button
+                type="button"
+                aria-label={text("Tháng trước", "Previous month")}
+                onClick={() => applyMonth(shiftMonth(month, -1))}
+                className="rounded p-1 text-ink-secondary hover:bg-surface-raised hover:text-ink-primary"
+              >
+                <CaretLeft size={14} weight="bold" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => applyMonth(month)}
+                className="min-w-[4.5rem] font-mono font-semibold text-ink-primary hover:text-accent-primary"
+              >
+                {month.slice(5)}/{month.slice(0, 4)}
+              </button>
+              <button
+                type="button"
+                aria-label={text("Tháng sau", "Next month")}
+                onClick={() => applyMonth(shiftMonth(month, 1))}
+                className="rounded p-1 text-ink-secondary hover:bg-surface-raised hover:text-ink-primary"
+              >
+                <CaretRight size={14} weight="bold" aria-hidden="true" />
+              </button>
+            </div>
           </div>
+          <label className="space-y-1">
+            <span className="block font-semibold text-ink-secondary">
+              {text("Từ ngày", "From")}
+            </span>
+            <input
+              type="date"
+              value={from}
+              onChange={(e) => {
+                setFrom(e.target.value);
+                setPage(1);
+              }}
+              className="h-9 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 dark:bg-surface-raised"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="block font-semibold text-ink-secondary">
+              {text("Đến ngày", "To")}
+            </span>
+            <input
+              type="date"
+              value={to}
+              onChange={(e) => {
+                setTo(e.target.value);
+                setPage(1);
+              }}
+              className="h-9 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 dark:bg-surface-raised"
+            />
+          </label>
+          {(from || to) && (
+            <button
+              type="button"
+              onClick={() => {
+                setFrom("");
+                setTo("");
+                setPage(1);
+              }}
+              className="h-9 rounded-lg border border-ink-tertiary/25 px-3 font-semibold text-ink-secondary hover:bg-surface-raised"
+            >
+              {text("Xóa lọc ngày", "Clear dates")}
+            </button>
+          )}
+          </>}
         </div>
-        <label className="space-y-1">
-          <span className="block font-semibold text-ink-secondary">
-            {text("Từ ngày", "From")}
-          </span>
-          <input
-            type="date"
-            value={from}
-            onChange={(e) => {
-              setFrom(e.target.value);
-              setPage(1);
-            }}
-            className="h-9 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 dark:bg-surface-raised"
-          />
-        </label>
-        <label className="space-y-1">
-          <span className="block font-semibold text-ink-secondary">
-            {text("Đến ngày", "To")}
-          </span>
-          <input
-            type="date"
-            value={to}
-            onChange={(e) => {
-              setTo(e.target.value);
-              setPage(1);
-            }}
-            className="h-9 rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 dark:bg-surface-raised"
-          />
-        </label>
-        {(from || to) && (
-          <button
-            type="button"
-            onClick={() => {
-              setFrom("");
-              setTo("");
-              setPage(1);
-            }}
-            className="h-9 rounded-lg border border-ink-tertiary/25 px-3 font-semibold text-ink-secondary hover:bg-surface-raised"
-          >
-            {text("Xóa lọc ngày", "Clear dates")}
-          </button>
-        )}
       </div>
 
+      {view === "month" ? (
+        calendarSeason ? (
+          <SeasonMonthCalendar
+            key={`${userKey}:${calendarSeason.id}`}
+            seasonId={calendarSeason.id}
+            seasonName={calendarSeason.name ?? ""}
+            initialMonth={initialSeasonMonth(calendarSeason.startsOn, calendarSeason.endsOn, from ? from.slice(0, 7) : month)}
+            userKey={userKey}
+          />
+        ) : seasons.isPending ? (
+          <GrainLoader label={text("Đang tải vụ mùa…", "Loading seasons…")} />
+        ) : seasons.isSuccess ? (
+          <p className="rounded-xl border border-ink-tertiary/20 p-4 text-xs text-ink-secondary">
+            {text("Chưa có vụ mùa nào để xem lịch.", "There are no crop seasons to display.")}
+          </p>
+        ) : null
+      ) : (
+        <>
       {/* Quick status filter tabs */}
       <div
         role="tablist"
-        aria-label={text("Lọc theo trạng thái mùa vụ", "Filter by crop status")}
+        aria-label={text("Lọc trạng thái trên trang này", "Filter status on this page")}
         className="flex flex-wrap gap-2 text-xs"
       >
         {statusTabs.map((tab) => {
@@ -376,13 +396,13 @@ export function CropCalendarPage() {
               <th className="px-4 py-3">
                 {text("Thửa / Nông hộ", "Plot / Farmer")}
               </th>
-              <th className="px-4 py-3">{text("Vụ mùa", "Season")}</th>
+              <th className="px-4 py-3">{text("Gieo sạ", "Sown")}</th>
               <th className="px-4 py-3">
-                {text("Gieo / Thu hoạch", "Sown / Harvest")}
+                {text("Thu hoạch", "Harvest")}
               </th>
               <th className="px-4 py-3">{text("Phun cuối", "Last spray")}</th>
               <th className="px-4 py-3">
-                {text("Hẹn thu mua", "Appointment")}
+                {text("Thu mua", "Procurement")}
               </th>
               <th className="px-4 py-3">{text("Trạng thái", "Status")}</th>
             </tr>
@@ -407,10 +427,7 @@ export function CropCalendarPage() {
                   colSpan={6}
                   className="px-4 py-10 text-center text-ink-secondary"
                 >
-                  {text(
-                    "Chưa có thửa–vụ nào trong khoảng thời gian này.",
-                    "No plot-seasons found in this date range.",
-                  )}
+                  {text("Không có thửa–vụ nào khớp bộ lọc.", "No plot-seasons match the filters.")}
                 </td>
               </tr>
             ) : visibleItems.length === 0 ? (
@@ -435,144 +452,174 @@ export function CropCalendarPage() {
                 </td>
               </tr>
             ) : (
-              visibleItems.map((item) => {
+              visibleItems.map((item, index) => {
                 const stageMeta = cropCalendarStatusMeta(item.status, text);
                 const attentionMeta = item.attention
                   ? cropCalendarAttentionMeta(item.attention, text)
                   : null;
                 const attentionCode = item.attention?.toUpperCase() ?? "";
+                const previous = visibleItems[index - 1];
+                const startsGroup = !previous || seasonKey(item) !== seasonKey(previous);
 
                 return (
-                  <tr
-                    key={item.plotSeasonId}
-                    className={
-                      selectedId === item.plotSeasonId
-                        ? "bg-accent-primary/5"
-                        : undefined
-                    }
-                  >
-                    <th scope="row" className="px-4 py-3 align-top">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedId(item.plotSeasonId)}
-                        className="cursor-pointer font-mono font-bold text-accent-primary hover:underline"
-                      >
-                        {item.plotCode}
-                      </button>
-                      <div className="text-[11px] font-normal text-ink-secondary">
-                        {item.farmerCode} · {item.farmerName}
-                      </div>
-                    </th>
-                    <td className="px-4 py-3 align-top">{item.seasonName}</td>
-                    <td className="px-4 py-3 align-top font-mono text-[11px]">
-                      {item.sownOn ?? "—"} /{" "}
-                      {item.reportedHarvestOn ?? item.plannedHarvestOn ?? "—"}
-                    </td>
-                    <td className="px-4 py-3 align-top font-mono text-[11px]">
-                      {item.lastSprayOn ?? "—"} ({item.sprayCount})
-                    </td>
-                    <td className="px-4 py-3 align-top font-mono text-[11px]">
-                      {item.plannedProcurementOn ?? "—"}
-                    </td>
-                    <td className="px-4 py-3 align-top">
-                      <div className="space-y-1.5">
-                        {/* Layer 1: Crop lifecycle stage */}
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <StatusBadge
-                            status={stageMeta.badge}
-                            label={stageMeta.label}
-                            size="sm"
-                          />
-                          {item.procurementCount > 0 && (
-                            <span className="rounded-full bg-surface-raised px-2 py-0.5 font-mono text-[10px] font-semibold text-ink-secondary dark:bg-surface-overlay">
-                              {item.procurementCount}{" "}
-                              {text("phiếu PRC", "PRC")}
+                  <Fragment key={item.plotSeasonId}>
+                    {startsGroup && (
+                      <tr className="bg-surface-raised dark:bg-surface-overlay">
+                        <td colSpan={6} className="px-4 py-2.5">
+                          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                            <h2 className="font-display text-sm font-bold text-ink-primary">{item.seasonName}</h2>
+                            <span className="font-mono text-[11px] text-ink-secondary">
+                              <time dateTime={item.startsOn}>{item.startsOn}</time> –{" "}
+                              <time dateTime={item.endsOn}>{item.endsOn}</time>
                             </span>
-                          )}
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                    <tr
+                      className={
+                        selectedId === item.plotSeasonId
+                          ? "bg-accent-primary/5"
+                          : undefined
+                      }
+                    >
+                      <th scope="row" className="px-4 py-3 align-top">
+                        <button
+                          type="button"
+                        aria-haspopup="dialog"
+                          onClick={() => setSelectedId(item.plotSeasonId)}
+                          className="cursor-pointer font-mono font-bold text-accent-primary hover:underline"
+                        >
+                          {item.plotCode}
+                        </button>
+                        <div className="text-[11px] font-normal text-ink-secondary">
+                          {item.farmerCode} · {item.farmerName}
                         </div>
-
-                        {/* Layer 2: Actionable attention alert OR screening status */}
-                        {attentionMeta ? (
+                      </th>
+                      <td className="px-4 py-3 align-top font-mono text-[11px]">
+                        {item.sownOn ?? "—"}
+                      </td>
+                      <td className="space-y-1 px-4 py-3 align-top text-[11px]">
+                        {item.plannedHarvestOn && (
+                          <div>{text("Dự kiến", "Planned")} <time className="font-mono" dateTime={item.plannedHarvestOn}>{item.plannedHarvestOn}</time></div>
+                        )}
+                        {item.reportedHarvestOn && (
+                          <div>{text("Thực tế", "Reported")} <time className="font-mono" dateTime={item.reportedHarvestOn}>{item.reportedHarvestOn}</time></div>
+                        )}
+                        {!item.plannedHarvestOn && !item.reportedHarvestOn && "—"}
+                      </td>
+                      <td className="px-4 py-3 align-top font-mono text-[11px]">
+                        {item.lastSprayOn ?? "—"} ({item.sprayCount})
+                      </td>
+                      <td className="space-y-1 px-4 py-3 align-top text-[11px]">
+                        {item.plannedProcurementOn && (
+                          <div>{text("Lịch hẹn", "Planned")} <time className="font-mono" dateTime={item.plannedProcurementOn}>{item.plannedProcurementOn}</time></div>
+                        )}
+                        {item.purchasedOn && (
+                          <div>{text("Đã thu mua", "Purchased")} <time className="font-mono" dateTime={item.purchasedOn}>{item.purchasedOn}</time></div>
+                        )}
+                        {!item.plannedProcurementOn && !item.purchasedOn && "—"}
+                      </td>
+                      <td className="px-4 py-3 align-top">
+                        <div className="space-y-1.5">
+                          {/* Layer 1: Crop lifecycle stage */}
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span
-                              title={attentionMeta.hint ?? undefined}
-                              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
-                                attentionMeta.tone === "danger"
-                                  ? "border-functional-rejected-border bg-functional-rejected-bg text-accent-danger"
-                                  : "border-functional-stale-border bg-functional-stale-bg/80 text-accent-warning"
-                              }`}
-                            >
-                              <WarningCircle
-                                size={12}
-                                weight="fill"
-                                aria-hidden="true"
-                                className="shrink-0"
-                              />
-                              <span>{attentionMeta.label}</span>
-                            </span>
-
-                            {attentionCode === "SCREENING_NOT_RECORDED" && (
-                              <PreharvestLink
-                                plotSeasonId={item.plotSeasonId}
-                                className="inline-flex items-center gap-1 rounded-md border border-accent-primary/35 bg-accent-primary/5 px-2 py-0.5 text-[11px] font-semibold text-accent-primary transition-colors hover:bg-accent-primary/10"
-                              >
-                                <ShieldCheck
-                                  size={12}
-                                  weight="bold"
-                                  aria-hidden="true"
-                                />
-                                <span>{text("Sàng lọc ngay", "Screen now")}</span>
-                              </PreharvestLink>
-                            )}
-
-                            {attentionCode === "APPOINTMENT_BEFORE_HARVEST" && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  openAppointmentEditor(
-                                    item.plotSeasonId,
-                                    item.reportedHarvestOn ||
-                                      item.plannedHarvestOn,
-                                  )
-                                }
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-accent-primary/35 bg-accent-primary/5 px-2 py-0.5 text-[11px] font-semibold text-accent-primary transition-colors hover:bg-accent-primary/10"
-                              >
-                                <CalendarDots size={12} aria-hidden="true" />
-                                <span>
-                                  {text("Đổi lịch hẹn", "Adjust appointment")}
-                                </span>
-                              </button>
-                            )}
-
-                            {attentionCode === "HARVEST_DATE_MISSING" && (
-                              <span className="text-[11px] text-ink-tertiary">
-                                {text(
-                                  "Chờ nông hộ cập nhật mốc",
-                                  "Waiting for harvest date",
-                                )}
+                            <StatusBadge
+                              status={stageMeta.badge}
+                              label={stageMeta.label}
+                              size="sm"
+                            />
+                            {item.procurementCount > 0 && (
+                              <span className="rounded-full bg-surface-raised px-2 py-0.5 font-mono text-[10px] font-semibold text-ink-secondary dark:bg-surface-overlay">
+                                {item.procurementCount} {text("phiếu PRC", "PRC")}
                               </span>
                             )}
                           </div>
-                        ) : item.recordedReviewStatus ? (
-                          <PreharvestLink
-                            plotSeasonId={item.plotSeasonId}
-                            className="inline-flex items-center gap-1 hover:opacity-85"
-                          >
-                            <StatusBadge
-                              status={preharvestStatusBadge(
-                                item.recordedReviewStatus,
+
+                          {/* Layer 2: Actionable attention alert OR screening status */}
+                          {attentionMeta ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                title={attentionMeta.hint ?? undefined}
+                                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
+                                  attentionMeta.tone === "danger"
+                                    ? "border-functional-rejected-border bg-functional-rejected-bg text-accent-danger"
+                                    : "border-functional-stale-border bg-functional-stale-bg/80 text-accent-warning"
+                                }`}
+                              >
+                                <WarningCircle
+                                  size={12}
+                                  weight="fill"
+                                  aria-hidden="true"
+                                  className="shrink-0"
+                                />
+                                <span>{attentionMeta.label}</span>
+                              </span>
+
+                              {attentionCode === "SCREENING_NOT_RECORDED" && (
+                                <PreharvestLink
+                                  plotSeasonId={item.plotSeasonId}
+                                  className="inline-flex items-center gap-1 rounded-md border border-accent-primary/35 bg-accent-primary/5 px-2 py-0.5 text-[11px] font-semibold text-accent-primary transition-colors hover:bg-accent-primary/10"
+                                >
+                                  <ShieldCheck
+                                    size={12}
+                                    weight="bold"
+                                    aria-hidden="true"
+                                  />
+                                  <span>
+                                    {text("Sàng lọc ngay", "Screen now")}
+                                  </span>
+                                </PreharvestLink>
                               )}
-                              label={preharvestStatusLabel(
-                                item.recordedReviewStatus,
-                                text,
+
+                              {attentionCode === "APPOINTMENT_BEFORE_HARVEST" && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setAppointment({
+                                      plot: item,
+                                      day: item.reportedHarvestOn || item.plannedHarvestOn || vietnamToday(),
+                                    })
+                                  }
+                                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-accent-primary/35 bg-accent-primary/5 px-2 py-0.5 text-[11px] font-semibold text-accent-primary transition-colors hover:bg-accent-primary/10"
+                                >
+                                  <CalendarDots size={12} aria-hidden="true" />
+                                  <span>
+                                    {text("Đổi lịch hẹn", "Adjust appointment")}
+                                  </span>
+                                </button>
                               )}
-                              size="sm"
-                            />
-                          </PreharvestLink>
-                        ) : null}
-                      </div>
-                    </td>
-                  </tr>
+
+                              {attentionCode === "HARVEST_DATE_MISSING" && (
+                                <span className="text-[11px] text-ink-tertiary">
+                                  {text(
+                                    "Chờ nông hộ cập nhật mốc",
+                                    "Waiting for harvest date",
+                                  )}
+                                </span>
+                              )}
+                            </div>
+                          ) : item.recordedReviewStatus ? (
+                            <PreharvestLink
+                              plotSeasonId={item.plotSeasonId}
+                              className="inline-flex items-center gap-1 hover:opacity-85"
+                            >
+                              <StatusBadge
+                                status={preharvestStatusBadge(
+                                  item.recordedReviewStatus,
+                                )}
+                                label={preharvestStatusLabel(
+                                  item.recordedReviewStatus,
+                                  text,
+                                )}
+                                size="sm"
+                              />
+                            </PreharvestLink>
+                          ) : null}
+                        </div>
+                      </td>
+                    </tr>
+                  </Fragment>
                 );
               })
             )}
@@ -580,25 +627,14 @@ export function CropCalendarPage() {
         </table>
       </div>
 
-      {overview.data && (page > 1 || overview.data.hasMore) && (
-        <div className="flex justify-end gap-2 text-xs">
-          <button
-            type="button"
-            disabled={page === 1}
-            onClick={() => setPage(page - 1)}
-            className="rounded-lg border border-ink-tertiary/25 px-3 py-1.5 font-semibold disabled:opacity-40"
-          >
-            {text("Trang trước", "Previous")}
-          </button>
-          <button
-            type="button"
-            disabled={!overview.data.hasMore}
-            onClick={() => setPage(page + 1)}
-            className="rounded-lg border border-ink-tertiary/25 px-3 py-1.5 font-semibold disabled:opacity-40"
-          >
-            {text("Trang sau", "Next")}
-          </button>
-        </div>
+      {overview.data && (
+        <RecordPagination
+          label={text("Danh sách thửa–vụ", "Plot-season list")}
+          page={overview.data.page}
+          count={overview.data.totalCount}
+          hasMore={overview.data.hasMore}
+          onPage={setPage}
+        />
       )}
 
       {!selectedId && allItems.length > 0 && (
@@ -610,55 +646,41 @@ export function CropCalendarPage() {
         </p>
       )}
 
-      <div ref={detailSectionRef}>
-        {selectedId && detail.data && (
-          <div className="space-y-4">
+      {selectedId && (
+        <RecordDialog
+          title={text("Lịch tháng của thửa", "Plot monthly calendar")}
+          subtitle={detail.data ? `${detail.data.plotCode} · ${detail.data.seasonName}` : undefined}
+          icon={<CalendarDots size={22} aria-hidden="true" />}
+          onClose={() => setSelectedId("")}
+          wide
+          dismissOnBackdrop
+        >
+          <Feedback error={detail.error} pending={detail.isPending} />
+          {detail.data && (
             <CropMonthCalendar
               key={detail.data.plotSeasonId}
               calendar={detail.data}
               title={`${detail.data.plotCode} · ${detail.data.seasonName}`}
+              milestoneUserKey={userKey}
+              queries={[detail]}
             />
-
-            {detail.data.canPlanProcurement && (
-              <form
-                onSubmit={(e) => void handlePlanProcurement(e)}
-                className="flex flex-wrap items-end gap-3 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 text-xs shadow-xs dark:bg-surface-raised"
-              >
-                <label className="space-y-1">
-                  <span className="block font-semibold text-ink-secondary">
-                    {text("Ngày hẹn thu mua", "Planned procurement date")}
-                  </span>
-                  <input
-                    type="date"
-                    required
-                    value={appointmentDate}
-                    onChange={(e) => setAppointmentDate(e.target.value)}
-                    className="h-9 rounded-lg border border-ink-tertiary/25 bg-surface-base px-2 dark:bg-surface-overlay"
-                  />
-                </label>
-                <label className="min-w-[12rem] flex-1 space-y-1">
-                  <span className="block font-semibold text-ink-secondary">
-                    {text("Ghi chú", "Reference")}
-                  </span>
-                  <input
-                    type="text"
-                    value={evidenceRef}
-                    onChange={(e) => setEvidenceRef(e.target.value)}
-                    className="h-9 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-2 dark:bg-surface-overlay"
-                  />
-                </label>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="h-9 rounded-full bg-accent-primary px-4 font-semibold text-ink-inverse disabled:opacity-50"
-                >
-                  {text("Lưu hẹn thu mua", "Save appointment")}
-                </button>
-              </form>
-            )}
-          </div>
-        )}
-      </div>
+          )}
+        </RecordDialog>
+      )}
+      {appointment && (
+        <CropMilestoneDialog
+          day={appointment.day}
+          seasonName={appointment.plot.seasonName}
+          userKey={userKey}
+          plots={[appointment.plot]}
+          canRecordCropDates={false}
+          canPlanProcurement
+          onClose={() => setAppointment(null)}
+          onSaved={() => setAppointment(null)}
+        />
+      )}
+        </>
+      )}
     </div>
   );
 }

@@ -103,6 +103,11 @@ interface SharedState {
 }
 
 async function installApi(context: BrowserContext, state: SharedState) {
+  let scheduledOn = "2026-12-22";
+  let scheduleRevision = 2;
+  let farmerPlannedHarvest: string | null = null;
+  let reportedHarvest = "2026-12-20";
+  let harvestRevision = 1;
   await context.route("**/health", (route) =>
     route.fulfill({
       status: 200,
@@ -421,6 +426,7 @@ async function installApi(context: BrowserContext, state: SharedState) {
           items: [
             {
               plotSeasonId: IDS.plotSeason1,
+              seasonId: IDS.season1,
               plotCode: "PLT-0007-01",
               farmerCode: "FRM-0007",
               farmerName: "Hà Văn Khải",
@@ -445,6 +451,52 @@ async function installApi(context: BrowserContext, state: SharedState) {
           to: "2026-12-31",
         });
       }
+      if (path === "/api/crop-calendar/farmer/seasons") {
+        return json({ items: [{ id: IDS.season1, name: "Đông Xuân 2026-2027", companyName: "Mekong Rice",
+          startsOn: "2026-11-01", endsOn: "2027-03-31" }] });
+      }
+      if (path === `/api/crop-calendar/seasons/${IDS.season1}/month`) {
+        const monthStart = url.searchParams.get("monthStart")!;
+        const wholeSeason = url.searchParams.get("wholeSeason") === "true";
+        const otherPlot = "plot-season-second";
+        return json({
+          seasonId: IDS.season1, seasonName: "Đông Xuân 2026-2027", monthStart,
+          startsOn: "2026-11-01", endsOn: "2027-03-31",
+          canPlanProcurement: state.currentUser.role !== "FARMER", canRecordFarmerDates: state.currentUser.role === "FARMER",
+          canRecordCropDates: true,
+          plots: [
+            { plotSeasonId: IDS.plotSeason1, plotCode: "PLT-0007-01", farmerCode: "FRM-0007", farmerName: "Hà Văn Khải" },
+            { plotSeasonId: otherPlot, plotCode: "PLT-0007-02", farmerCode: "FRM-0007", farmerName: "Hà Văn Khải" },
+          ],
+          events: [
+            { kind: "SOWN", date: "2026-12-01", plotSeasonId: otherPlot, sourceId: "sown-second" },
+            { kind: "SPRAY", date: "2026-12-03", plotSeasonId: IDS.plotSeason1, sourceId: "spray-1" },
+            { kind: "PHI_END", date: "2026-12-17", plotSeasonId: IDS.plotSeason1, sourceId: "phi-1", productName: "Amistar Top Duo" },
+            { kind: "PLANNED_HARVEST", date: "2027-01-02", plotSeasonId: otherPlot, sourceId: "planned-second" },
+            { kind: "HARVEST_REPORTED", date: reportedHarvest, plotSeasonId: IDS.plotSeason1, sourceId: "harvest-1" },
+            { kind: "PROCUREMENT", date: "2026-12-21", plotSeasonId: IDS.plotSeason1, sourceId: "receipt-1" },
+            { kind: "PLANNED_PROCUREMENT", date: scheduledOn, plotSeasonId: IDS.plotSeason1, sourceId: "appointment-1" },
+            ...(farmerPlannedHarvest ? [
+              { kind: "PLANNED_HARVEST", date: farmerPlannedHarvest, plotSeasonId: IDS.plotSeason1, sourceId: "farmer-plan" },
+            ] : []),
+          ].filter((event) => wholeSeason || event.date.slice(0, 7) === monthStart.slice(0, 7)),
+        });
+      }
+      if (path === `/api/crop-calendar/plot-seasons/${IDS.plotSeason1}/milestones` && method === "POST") {
+        const input = bodyJson();
+        if (input.kind === "PLANNED_HARVEST") {
+          farmerPlannedHarvest = String(input.date);
+          return json({ kind: input.kind, date: farmerPlannedHarvest, revision: 1 });
+        }
+        if (input.kind === "HARVEST_REPORTED") {
+          reportedHarvest = String(input.date);
+          harvestRevision++;
+          return json({ kind: input.kind, date: reportedHarvest, revision: harvestRevision });
+        }
+        scheduledOn = String(input.date);
+        scheduleRevision++;
+        return json({ kind: "PLANNED_PROCUREMENT", date: scheduledOn, revision: scheduleRevision });
+      }
       if (path === `/api/crop-calendar/plot-seasons/${IDS.plotSeason1}`) {
         const recorded = state.submissions[0];
         const appliedItem = recorded && JSON.parse(String(recorded.payload)).items[0];
@@ -456,13 +508,19 @@ async function installApi(context: BrowserContext, state: SharedState) {
           companyId: IDS.orgCust,
           status: "ACTIVE",
           canRecordFarmerDates: state.currentUser.role === "FARMER",
+          canRecordCropDates: true,
           canPlanProcurement: state.currentUser.role !== "FARMER",
           warnings: [],
           milestones: [
             {
+              kind: "PLANNED_PROCUREMENT", date: scheduledOn, revision: scheduleRevision,
+              recordedBy: PO_USER.id, recordedAt: "2026-12-18T06:00:00Z",
+            },
+            {
               kind: "HARVEST_REPORTED",
-              date: "2026-12-20",
-              revision: 1,
+              date: reportedHarvest,
+              revision: harvestRevision,
+              evidenceRef: "Sổ đồng ruộng",
               recordedBy: FARMER_USER.id,
               recordedAt: "2026-12-20T06:00:00Z",
             },
@@ -477,6 +535,7 @@ async function installApi(context: BrowserContext, state: SharedState) {
             {
               kind: "SPRAY",
               date: "2026-12-03",
+              sourceId: "spray-1",
               label: "Phun thuốc BVTV",
               source: "Farmer",
               treatedAreaHa: 1.5,
@@ -496,18 +555,20 @@ async function installApi(context: BrowserContext, state: SharedState) {
             {
               kind: "PHI_END",
               date: "2026-12-17",
+              sourceId: "phi-1",
               label: "Hết PHI",
               source: "Rule",
             },
             {
               kind: "HARVEST_REPORTED",
-              date: "2026-12-20",
+              date: reportedHarvest,
+              sourceId: "harvest-1",
               label: "Thu hoạch thực tế",
               source: "Farmer",
             },
             {
               kind: "PLANNED_PROCUREMENT",
-              date: "2026-12-22",
+              date: scheduledOn,
               label: "Hẹn thu mua",
               source: "Purchasing",
             },
@@ -625,6 +686,7 @@ test("Capture & Farmer portal end-to-end flow: multi-ingredient spray -> one-cli
   const farmerCtx = await browser.newContext();
   await installApi(farmerCtx, state);
   const farmerPage = await farmerCtx.newPage();
+  await farmerPage.clock.setFixedTime(new Date("2026-12-28T04:00:00Z"));
   await seedUser(farmerPage, FARMER_USER);
 
   await farmerPage.goto("/farmer/spray-submissions");
@@ -678,6 +740,24 @@ test("Capture & Farmer portal end-to-end flow: multi-ingredient spray -> one-cli
   await farmerPage.getByRole("button", { name: "Phun thuốc BVTV" }).click();
   await expect(farmerPage.getByText("Amistar Top Duo")).toBeVisible();
   await expect(farmerPage.getByText(/0\.75 L/)).toBeVisible();
+  await farmerPage.getByRole("button", { name: "Lịch tháng tổng hợp" }).click();
+  const farmerMonth = farmerPage.getByRole("region", { name: "Lịch tháng tổng hợp" });
+  await expect(farmerMonth.getByRole("table", { name: "Lịch tháng 12/2026" })).toBeVisible();
+  await expect(farmerMonth.getByRole("button", { name: "Gieo sạ · PLT-0007-02" })).toBeVisible();
+  await farmerMonth.getByRole("button", { name: "Ngày 2026-12-24" }).click();
+  await farmerPage.getByRole("button", { name: "Ghi nhận mốc canh tác" }).click();
+  const farmerMilestone = farmerPage.getByRole("dialog", { name: "Ghi nhận mốc canh tác" });
+  await farmerMilestone.getByLabel("Thửa ruộng").selectOption(IDS.plotSeason1);
+  const milestoneKind = farmerMilestone.getByLabel("Loại mốc");
+  await expect(milestoneKind.getByRole("option", { name: "Hẹn thu mua" })).toHaveCount(0);
+  await milestoneKind.selectOption("PLANNED_HARVEST");
+  const saveFarmerMilestone = farmerPage.waitForRequest((request) =>
+    request.method() === "POST" && new URL(request.url()).pathname.endsWith("/milestones"));
+  await farmerMilestone.getByRole("button", { name: "Lưu mốc" }).click();
+  expect((await saveFarmerMilestone).postDataJSON()).toMatchObject({
+    kind: "PLANNED_HARVEST", date: "2026-12-24", expectedRevision: 0,
+  });
+  await expect(farmerMonth.getByRole("button", { name: "Dự kiến thu hoạch · PLT-0007-01" })).toBeVisible();
   await farmerCtx.close();
 
   // 2. Purchasing Officer: one-click preharvest check -> create PRC -> monthly calendar -> scoped farmer access
@@ -685,6 +765,7 @@ test("Capture & Farmer portal end-to-end flow: multi-ingredient spray -> one-cli
   const poCtx = await browser.newContext();
   await installApi(poCtx, state);
   const poPage = await poCtx.newPage();
+  await poPage.clock.setFixedTime(new Date("2026-12-28T04:00:00Z"));
   await seedUser(poPage, PO_USER);
 
   await poPage.goto("/field/crop-seasons");
@@ -743,13 +824,94 @@ test("Capture & Farmer portal end-to-end flow: multi-ingredient spray -> one-cli
     preharvestReviewId: IDS.review1,
   });
 
-  // Check Purchasing monthly calendar
+  // Check the season overview and open one plot's monthly calendar.
   await poPage.goto("/field/crop-calendar");
-  await poPage.getByRole("button", { name: "PLT-0007-01" }).click();
-  await expect(poPage.getByRole("grid")).toBeVisible();
-  await expect(poPage.getByRole("button", { name: "Hết PHI" })).toBeVisible();
-  await poPage.getByRole("button", { name: "Phun thuốc BVTV" }).click();
-  await expect(poPage.getByText("Amistar Top Duo")).toBeVisible();
+  await expect(poPage.getByRole("heading", { name: "Đông Xuân 2026-2027" })).toBeVisible();
+  const seasonFilter = poPage.getByRole("combobox", { name: "Vụ mùa" });
+  const filterRequest = poPage.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return url.pathname === "/api/crop-calendar/overview" &&
+      url.searchParams.get("seasonId") === IDS.season1 &&
+      url.searchParams.get("bySeason") === "true" && !url.searchParams.has("from");
+  });
+  await seasonFilter.selectOption(IDS.season1);
+  await filterRequest;
+  const plotCalendarButton = poPage.getByRole("button", { name: "PLT-0007-01" });
+  await plotCalendarButton.click();
+  const plotCalendar = poPage.getByRole("dialog", { name: "Lịch tháng của thửa" });
+  await expect(plotCalendar.getByRole("grid")).toBeVisible();
+  await expect(plotCalendar.getByRole("button", { name: "Hết PHI" })).toBeVisible();
+  await plotCalendar.getByRole("button", { name: "Phun thuốc BVTV" }).click();
+  await expect(plotCalendar.getByText("Amistar Top Duo")).toBeVisible();
+  await plotCalendar.getByRole("button", { name: "Ngày 2026-12-24" }).click();
+  await poPage.getByRole("dialog", { name: "Ngày 2026-12-24" })
+    .getByRole("button", { name: "Ghi nhận mốc canh tác" }).click();
+  const plotMilestone = poPage.getByRole("dialog", { name: "Ghi nhận mốc canh tác" });
+  await expect(plotMilestone.getByText("PLT-0007-01", { exact: true })).toBeVisible();
+  await expect(plotMilestone.getByLabel("Ngày", { exact: true })).toHaveValue("2026-12-24");
+  await expect(plotMilestone.getByLabel("Loại mốc")).toHaveValue("PLANNED_PROCUREMENT");
+  for (const name of ["Gieo sạ", "Dự kiến thu hoạch", "Đã báo thu hoạch"]) {
+    await expect(plotMilestone.getByRole("option", { name, exact: true })).toHaveCount(1);
+  }
+  await plotMilestone.getByRole("button", { name: "Đóng", exact: true }).click();
+  await plotCalendar.getByRole("button", { name: "Thu hoạch thực tế" }).click();
+  await plotCalendar.getByRole("button", { name: "Chỉnh sửa mốc" }).click();
+  const plotEdit = poPage.getByRole("dialog", { name: "Chỉnh sửa mốc canh tác" });
+  await expect(plotEdit.getByLabel("Loại mốc")).toHaveValue("HARVEST_REPORTED");
+  await expect(plotEdit.getByLabel("Ngày", { exact: true })).toHaveValue("2026-12-20");
+  await plotEdit.getByRole("button", { name: "Đóng", exact: true }).click();
+  await poPage.keyboard.press("Escape");
+  await expect(plotCalendar).toHaveCount(0);
+  await expect(plotCalendarButton).toBeFocused();
+
+  await seasonFilter.selectOption("");
+  await poPage.getByRole("button", { name: "Lịch tháng tổng hợp" }).click();
+  await expect(seasonFilter).toHaveValue(IDS.season1);
+  const monthCalendar = poPage.getByRole("region", { name: "Lịch tháng tổng hợp" });
+  await expect(monthCalendar.getByRole("table", { name: "Lịch tháng 12/2026" })).toBeVisible();
+  await expect(monthCalendar.getByRole("button", { name: "Gieo sạ · PLT-0007-02" })).toBeVisible();
+  await monthCalendar.getByRole("button", { name: "Hết PHI tham khảo · PLT-0007-01 · Amistar Top Duo" }).click();
+  const phiDialog = poPage.getByRole("dialog", { name: "Chi tiết thửa–vụ" });
+  await expect(phiDialog.getByRole("region", { name: "Chi tiết sự kiện đã chọn" })).toContainText("Hết PHI");
+  await phiDialog.getByRole("button", { name: "Đóng", exact: true }).click();
+  await poPage.getByRole("button", { name: "Dòng thời gian" }).click();
+  await expect(poPage.getByRole("region", { name: "Dòng thời gian cả vụ" })
+    .getByRole("button", { name: "Dự kiến thu hoạch · PLT-0007-02" })).toBeVisible();
+  await poPage.getByRole("button", { name: "Lịch tháng", exact: true }).click();
+  await expect(monthCalendar.getByRole("button", { name: "Đã báo thu hoạch · PLT-0007-01" })).toBeVisible();
+  await monthCalendar.getByRole("button", { name: "Đã báo thu hoạch · PLT-0007-01" }).click();
+  const harvestDialog = poPage.getByRole("dialog", { name: "Chi tiết thửa–vụ" });
+  await harvestDialog.getByRole("button", { name: "Chỉnh sửa mốc" }).click();
+  const editHarvest = poPage.getByRole("dialog", { name: "Chỉnh sửa mốc canh tác" });
+  await expect(editHarvest.getByLabel("Ghi chú")).toHaveValue("Sổ đồng ruộng");
+  await editHarvest.getByLabel("Ngày", { exact: true }).fill("2026-12-19");
+  const saveHarvest = poPage.waitForRequest((request) =>
+    request.method() === "POST" && new URL(request.url()).pathname.endsWith("/milestones"));
+  await editHarvest.getByRole("button", { name: "Lưu mốc" }).click();
+  expect((await saveHarvest).postDataJSON()).toMatchObject({
+    kind: "HARVEST_REPORTED", date: "2026-12-19", expectedRevision: 1, evidenceRef: "Sổ đồng ruộng",
+  });
+  await expect(editHarvest).toHaveCount(0);
+  await harvestDialog.getByRole("button", { name: "Đóng", exact: true }).click();
+  await expect(monthCalendar.getByRole("cell", { name: /19.*Đã báo thu hoạch · PLT-0007-01/ })).toBeVisible();
+  await expect(monthCalendar.getByRole("button", { name: "Đã thu mua · PLT-0007-01" })).toBeVisible();
+  await monthCalendar.getByRole("button", { name: "Phun thuốc · PLT-0007-01" }).click();
+  const eventDialog = poPage.getByRole("dialog", { name: "Chi tiết thửa–vụ" });
+  await expect(eventDialog.getByText("Amistar Top Duo")).toBeVisible();
+  await eventDialog.getByRole("button", { name: "Đóng", exact: true }).click();
+
+  await monthCalendar.getByRole("button", { name: "Ngày 2026-12-24" }).click();
+  await poPage.getByRole("button", { name: "Ghi nhận mốc canh tác" }).click();
+  const recordDialog = poPage.getByRole("dialog", { name: "Ghi nhận mốc canh tác" });
+  await recordDialog.getByLabel("Thửa ruộng").selectOption(IDS.plotSeason1);
+  await expect(recordDialog.getByLabel("Ngày", { exact: true })).toHaveValue("2026-12-24");
+  const saveAppointment = poPage.waitForRequest((request) =>
+    request.method() === "POST" && new URL(request.url()).pathname.endsWith("/milestones"));
+  await recordDialog.getByRole("button", { name: "Lưu mốc" }).click();
+  expect((await saveAppointment).postDataJSON()).toMatchObject({
+    kind: "PLANNED_PROCUREMENT", date: "2026-12-24", expectedRevision: 2,
+  });
+  await expect(monthCalendar.getByRole("cell", { name: /24.*Hẹn thu mua · PLT-0007-01/ })).toBeVisible();
 
   // Direct farmer detail -> scoped farmer access (no re-selecting farmer)
   await poPage.goto("/field/farmers/new");

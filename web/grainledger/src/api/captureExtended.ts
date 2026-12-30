@@ -336,6 +336,7 @@ export const procurementCostEndpoints = {
 // --- Crop Calendar (3 endpoints) ---
 export interface CropCalendarOverviewItem {
   plotSeasonId: string;
+  seasonId?: string;
   plotCode: string;
   farmerCode: string;
   farmerName: string;
@@ -361,8 +362,8 @@ export interface CropCalendarOverviewResponse {
   pageSize: number;
   totalCount: number;
   hasMore: boolean;
-  from: string;
-  to: string;
+  from: string | null;
+  to: string | null;
 }
 
 export interface CropMilestoneInput {
@@ -400,6 +401,41 @@ export interface CropCalendarEvent {
   reference?: string | null;
   treatedAreaHa?: number | null;
   sprayProducts?: CalendarSprayProduct[] | null;
+  sourceId?: string | null;
+}
+
+export interface SeasonCalendarEvent {
+  plotSeasonId: string;
+  kind: string;
+  date: string;
+  sourceId: string;
+  productName?: string | null;
+}
+
+export interface SeasonCalendarMonthDto {
+  seasonId: string;
+  seasonName: string;
+  monthStart: string;
+  startsOn?: string;
+  endsOn?: string;
+  canRecordFarmerDates?: boolean;
+  canRecordCropDates?: boolean;
+  canPlanProcurement: boolean;
+  plots: Array<{
+    plotSeasonId: string;
+    plotCode: string;
+    farmerCode: string;
+    farmerName: string;
+  }>;
+  events: SeasonCalendarEvent[];
+}
+
+export interface FarmerCalendarSeasonDto {
+  id: string;
+  name: string;
+  startsOn: string;
+  endsOn: string;
+  companyName: string;
 }
 
 export interface PlotSeasonCalendarDto {
@@ -410,17 +446,35 @@ export interface PlotSeasonCalendarDto {
   companyId: string;
   status: string;
   canRecordFarmerDates: boolean;
+  canRecordCropDates?: boolean;
   canPlanProcurement: boolean;
+  startsOn?: string;
+  endsOn?: string;
   milestones: CropMilestoneView[];
   events: CropCalendarEvent[];
   warnings: string[];
 }
 
 export const cropCalendarEndpoints = {
+  getFarmerSeasons: (signal?: AbortSignal) =>
+    apiFetch<{ items: FarmerCalendarSeasonDto[] }>(
+      "/api/crop-calendar/farmer/seasons",
+      signal && { signal },
+    ),
+  getSeasonMonth: (seasonId: string, monthStart: string, signal?: AbortSignal, wholeSeason = false) =>
+    apiFetch<SeasonCalendarMonthDto>(
+      withApiQuery(`/api/crop-calendar/seasons/${encodeURIComponent(seasonId)}/month`, {
+        monthStart,
+        wholeSeason: wholeSeason || undefined,
+      }),
+      signal && { signal },
+    ),
   getOverview: (query?: {
     from?: string;
     to?: string;
     q?: string;
+    bySeason?: boolean;
+    seasonId?: string;
     page?: number;
     pageSize?: number;
   }) =>

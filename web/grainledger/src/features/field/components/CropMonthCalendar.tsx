@@ -1,42 +1,29 @@
-import { useMemo, useState } from "react";
-import { CaretLeft, CaretRight, Drop, WarningCircle } from "@phosphor-icons/react";
+import { useMemo, useState, type ComponentProps } from "react";
+import {
+  CalendarDots,
+  CaretLeft,
+  CaretRight,
+  Drop,
+  Plus,
+  WarningCircle,
+} from "@phosphor-icons/react";
 import type {
   CropCalendarEvent,
+  CropMilestoneInput,
   PlotSeasonCalendarDto,
 } from "@/api/captureExtended";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
+import { RecordDialog, RecordQueryRefresh } from "@/shared/ui/RecordWorkspace";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { cropCalendarStatusMeta } from "../model/cropCalendarStatus";
+import { CropMilestoneDialog } from "./CropMilestoneDialog";
 
-function vietnamToday(): string {
-  return new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
-
-function monthKey(date: string): string {
-  return date.slice(0, 7);
-}
-
-function shiftMonth(month: string, offset: number): string {
-  const [year, value] = month.split("-").map(Number);
-  return new Date(Date.UTC(year, value - 1 + offset, 1))
-    .toISOString()
-    .slice(0, 7);
-}
-
-function daysInMonth(month: string): number {
-  const [year, value] = month.split("-").map(Number);
-  return new Date(Date.UTC(year, value, 0)).getUTCDate();
-}
-
-function mondayOffset(month: string): number {
-  const day = new Date(`${month}-01T00:00:00Z`).getUTCDay();
-  return (day + 6) % 7;
-}
+import {
+  calendarMonthCells,
+  formatCalendarMonth,
+  shiftCalendarMonth,
+  vietnamToday,
+} from "../model/cropCalendarDates";
 
 function eventChipClass(kind: string, active: boolean): string {
   const upper = kind.toUpperCase();
@@ -65,11 +52,6 @@ function eventChipClass(kind: string, active: boolean): string {
     return `${base} border-accent-info/30 bg-accent-info/10 text-accent-info hover:opacity-90`;
   }
   return `${base} border-ink-tertiary/20 bg-surface-raised text-ink-primary hover:bg-surface-overlay/40`;
-}
-
-function formatMonthLabel(month: string): string {
-  const [year, value] = month.split("-");
-  return `${value}/${year}`;
 }
 
 function SprayEventDetail({ event }: { event: CropCalendarEvent }) {
@@ -137,17 +119,32 @@ function SprayEventDetail({ event }: { event: CropCalendarEvent }) {
 export function CropMonthCalendar({
   calendar,
   title,
+  initialEvent,
+  milestoneUserKey,
+  queries,
 }: {
   calendar: PlotSeasonCalendarDto;
   title?: string;
+  initialEvent?: Pick<CropCalendarEvent, "kind" | "date" | "sourceId">;
+  milestoneUserKey?: string;
+  queries?: ComponentProps<typeof RecordQueryRefresh>["queries"];
 }) {
   const text = useWorkflowText();
-  const initialMonth = calendar.events.length
-    ? monthKey(calendar.events[calendar.events.length - 1].date)
-    : monthKey(vietnamToday());
-  const [month, setMonth] = useState(initialMonth);
+  const initialDate =
+    initialEvent?.date ?? calendar.events.at(-1)?.date ?? vietnamToday();
+  const [month, setMonth] = useState(initialDate.slice(0, 7));
   const [view, setView] = useState<"month" | "timeline">("month");
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [dayPanel, setDayPanel] = useState<{
+    day: string;
+    recording: boolean;
+  } | null>(null);
+  const [notice, setNotice] = useState("");
+  const [editing, setEditing] = useState<{
+    kind: CropMilestoneInput["kind"];
+    date: string;
+    revision: number;
+    evidenceRef?: string | null;
+  } | null>(null);
 
   const keyedEvents = useMemo(
     () =>
@@ -157,9 +154,22 @@ export function CropMonthCalendar({
       })),
     [calendar.events],
   );
+  const [selectedKey, setSelectedKey] = useState<string | null>(() =>
+    initialEvent
+      ? (keyedEvents.find(
+          ({ event }) =>
+            event.kind === initialEvent.kind &&
+            event.date === initialEvent.date &&
+            event.sourceId === initialEvent.sourceId,
+        )?.key ?? null)
+      : null,
+  );
 
   const eventsByDate = useMemo(() => {
-    const map = new Map<string, Array<{ key: string; event: CropCalendarEvent }>>();
+    const map = new Map<
+      string,
+      Array<{ key: string; event: CropCalendarEvent }>
+    >();
     for (const entry of keyedEvents) {
       const list = map.get(entry.event.date) ?? [];
       list.push(entry);
@@ -169,20 +179,10 @@ export function CropMonthCalendar({
   }, [keyedEvents]);
 
   const selectedEntry = selectedKey
-    ? keyedEvents.find((entry) => entry.key === selectedKey) ?? null
+    ? (keyedEvents.find((entry) => entry.key === selectedKey) ?? null)
     : null;
 
-  const offset = mondayOffset(month);
-  const totalDays = daysInMonth(month);
-  const cells = Array.from(
-    { length: Math.ceil((offset + totalDays) / 7) * 7 },
-    (_, index) => {
-      const day = index - offset + 1;
-      return day > 0 && day <= totalDays
-        ? `${month}-${String(day).padStart(2, "0")}`
-        : null;
-    },
-  );
+  const cells = calendarMonthCells(month);
   const weekdays = [
     text("T2", "Mon"),
     text("T3", "Tue"),
@@ -194,6 +194,28 @@ export function CropMonthCalendar({
   ];
   const today = vietnamToday();
   const statusMeta = cropCalendarStatusMeta(calendar.status, text);
+  const canRecordCropDates = calendar.canRecordCropDates ?? calendar.canRecordFarmerDates;
+  const canWrite = canRecordCropDates || calendar.canPlanProcurement;
+  const canRecord = (day: string) =>
+    canWrite &&
+      (calendar.canPlanProcurement ||
+      ((!calendar.startsOn || day >= calendar.startsOn) &&
+        (!calendar.endsOn || day <= calendar.endsOn)));
+
+  function editButton(event: CropCalendarEvent) {
+    if (!milestoneUserKey) return null;
+    const kind = event.kind;
+    const allowed = kind === "PLANNED_PROCUREMENT" ? calendar.canPlanProcurement
+      : (kind === "SOWN" || kind === "PLANNED_HARVEST" || kind === "HARVEST_REPORTED") && canRecordCropDates;
+    if (!allowed || (kind !== "PLANNED_PROCUREMENT" && kind !== "SOWN" &&
+      kind !== "PLANNED_HARVEST" && kind !== "HARVEST_REPORTED")) return null;
+    const milestone = calendar.milestones.find((item) => item.kind === kind && item.date === event.date);
+    if (!milestone) return null;
+    return <button type="button" className="record-button mt-2 rounded-full"
+      onClick={() => setEditing({ kind, date: milestone.date, revision: milestone.revision, evidenceRef: milestone.evidenceRef })}>
+      {text("Chỉnh sửa mốc", "Edit milestone")}
+    </button>;
+  }
 
   return (
     <section className="space-y-4 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 text-xs shadow-xs sm:p-5 dark:bg-surface-raised">
@@ -215,6 +237,29 @@ export function CropMonthCalendar({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {view === "month" && (
+            <div className="inline-flex items-center gap-1 rounded-full border border-ink-tertiary/20 px-1 py-0.5">
+              <button
+                type="button"
+                aria-label={text("Tháng trước", "Previous month")}
+                onClick={() => setMonth((val) => shiftCalendarMonth(val, -1))}
+                className="rounded-full p-1 text-ink-secondary hover:bg-surface-raised hover:text-ink-primary"
+              >
+                <CaretLeft size={14} weight="bold" aria-hidden="true" />
+              </button>
+              <strong className="min-w-[4.5rem] text-center font-mono text-ink-primary">
+                {formatCalendarMonth(month)}
+              </strong>
+              <button
+                type="button"
+                aria-label={text("Tháng sau", "Next month")}
+                onClick={() => setMonth((val) => shiftCalendarMonth(val, 1))}
+                className="rounded-full p-1 text-ink-secondary hover:bg-surface-raised hover:text-ink-primary"
+              >
+                <CaretRight size={14} weight="bold" aria-hidden="true" />
+              </button>
+            </div>
+          )}
           <div
             role="tablist"
             aria-label={text("Chế độ xem lịch", "Calendar view")}
@@ -247,33 +292,17 @@ export function CropMonthCalendar({
               {text("Dòng thời gian", "Timeline")}
             </button>
           </div>
-
-          {view === "month" && (
-            <div className="inline-flex items-center gap-1 rounded-full border border-ink-tertiary/20 px-1 py-0.5">
-              <button
-                type="button"
-                aria-label={text("Tháng trước", "Previous month")}
-                onClick={() => setMonth((val) => shiftMonth(val, -1))}
-                className="rounded-full p-1 text-ink-secondary hover:bg-surface-raised hover:text-ink-primary"
-              >
-                <CaretLeft size={14} weight="bold" aria-hidden="true" />
-              </button>
-              <strong className="min-w-[4.5rem] text-center font-mono text-ink-primary">
-                {formatMonthLabel(month)}
-              </strong>
-              <button
-                type="button"
-                aria-label={text("Tháng sau", "Next month")}
-                onClick={() => setMonth((val) => shiftMonth(val, 1))}
-                className="rounded-full p-1 text-ink-secondary hover:bg-surface-raised hover:text-ink-primary"
-              >
-                <CaretRight size={14} weight="bold" aria-hidden="true" />
-              </button>
-            </div>
+          {queries && queries.length > 0 && (
+            <RecordQueryRefresh queries={queries} />
           )}
         </div>
       </div>
 
+      {notice && (
+        <p role="status" className="font-semibold text-accent-primary">
+          {notice}
+        </p>
+      )}
       {calendar.warnings.length > 0 && (
         <div className="space-y-1 rounded-xl border border-functional-stale-border bg-functional-stale-bg/50 p-3">
           {calendar.warnings.map((warning, idx) => (
@@ -311,7 +340,10 @@ export function CropMonthCalendar({
 
           <div
             role="grid"
-            aria-label={text(`Lịch ${formatMonthLabel(month)}`, `Calendar ${formatMonthLabel(month)}`)}
+            aria-label={text(
+              `Lịch ${formatCalendarMonth(month)}`,
+              `Calendar ${formatCalendarMonth(month)}`,
+            )}
             className="grid grid-cols-7 gap-1"
           >
             {weekdays.map((day) => (
@@ -324,7 +356,7 @@ export function CropMonthCalendar({
               </div>
             ))}
             {cells.map((day, index) => {
-              const dayEvents = day ? eventsByDate.get(day) ?? [] : [];
+              const dayEvents = day ? (eventsByDate.get(day) ?? []) : [];
               const isToday = day === today;
               return (
                 <div
@@ -341,13 +373,35 @@ export function CropMonthCalendar({
                 >
                   {day && (
                     <div className="space-y-1">
-                      <span
-                        className={`block font-mono text-[11px] font-bold ${
-                          isToday ? "text-accent-primary" : "text-ink-secondary"
-                        }`}
-                      >
-                        {Number(day.slice(-2))}
-                      </span>
+                      {milestoneUserKey ? (
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          aria-label={text(`Ngày ${day}`, `Day ${day}`)}
+                          aria-current={isToday ? "date" : undefined}
+                          onClick={() => setDayPanel({ day, recording: false })}
+                          className="flex w-full items-center justify-between rounded px-1 py-1 font-mono font-bold text-ink-primary hover:bg-surface-raised dark:hover:bg-surface-overlay"
+                        >
+                          {Number(day.slice(-2))}
+                          {canRecord(day) && (
+                            <Plus
+                              size={12}
+                              className="text-accent-primary"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </button>
+                      ) : (
+                        <span
+                          className={`block font-mono text-[11px] font-bold ${
+                            isToday
+                              ? "text-accent-primary"
+                              : "text-ink-secondary"
+                          }`}
+                        >
+                          {Number(day.slice(-2))}
+                        </span>
+                      )}
                       <div className="space-y-1">
                         {dayEvents.map(({ key, event }) => (
                           <button
@@ -378,7 +432,10 @@ export function CropMonthCalendar({
 
           {selectedEntry && (
             <section
-              aria-label={text("Chi tiết sự kiện đã chọn", "Selected event detail")}
+              aria-label={text(
+                "Chi tiết sự kiện đã chọn",
+                "Selected event detail",
+              )}
               className="rounded-xl border border-accent-primary/30 bg-accent-primary/5 p-3.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -398,6 +455,7 @@ export function CropMonthCalendar({
               {selectedEntry.event.kind.toUpperCase() === "SPRAY" && (
                 <SprayEventDetail event={selectedEntry.event} />
               )}
+              {editButton(selectedEntry.event)}
             </section>
           )}
         </div>
@@ -424,9 +482,99 @@ export function CropMonthCalendar({
               {event.kind.toUpperCase() === "SPRAY" && (
                 <SprayEventDetail event={event} />
               )}
+              {editButton(event)}
             </li>
           ))}
         </ol>
+      )}
+      {milestoneUserKey &&
+        dayPanel &&
+        (dayPanel.recording && canRecord(dayPanel.day) ? (
+          <CropMilestoneDialog
+            day={dayPanel.day}
+            seasonName={calendar.seasonName}
+            userKey={milestoneUserKey}
+            plots={[calendar]}
+            canRecordCropDates={canRecordCropDates}
+            canPlanProcurement={calendar.canPlanProcurement}
+            onClose={() => setDayPanel(null)}
+            onBack={() => setDayPanel({ day: dayPanel.day, recording: false })}
+            onSaved={(kind) => {
+              setDayPanel(null);
+              setNotice(
+                kind === "PLANNED_PROCUREMENT"
+                  ? text(
+                      "Đã lưu lịch hẹn thu mua.",
+                      "Procurement appointment saved.",
+                    )
+                  : text("Đã lưu mốc mùa vụ.", "Crop milestone saved."),
+              );
+            }}
+          />
+        ) : (
+          <RecordDialog
+            title={text(`Ngày ${dayPanel.day}`, `Day ${dayPanel.day}`)}
+            subtitle={`${calendar.plotCode} · ${calendar.seasonName}`}
+            icon={<CalendarDots size={22} aria-hidden="true" />}
+            onClose={() => setDayPanel(null)}
+          >
+            <div className="space-y-2">
+              {eventsByDate.get(dayPanel.day)?.map(({ key, event }) => (
+                <button
+                  key={key}
+                  type="button"
+                  className={eventChipClass(event.kind, false)}
+                  onClick={() => {
+                    setSelectedKey(key);
+                    setDayPanel(null);
+                  }}
+                >
+                  {event.label}
+                </button>
+              )) ?? (
+                <p className="text-xs text-ink-secondary">
+                  {text("Ngày này chưa có mốc.", "No events on this day.")}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              className="record-button record-primary rounded-full"
+              disabled={!canRecord(dayPanel.day)}
+              onClick={() => {
+                setNotice("");
+                setDayPanel({ day: dayPanel.day, recording: true });
+              }}
+            >
+              <Plus size={16} aria-hidden="true" />{" "}
+              {text("Ghi nhận mốc canh tác", "Record farming milestone")}
+            </button>
+            {canWrite && !canRecord(dayPanel.day) && (
+              <p className="text-xs text-ink-secondary">
+                {text(
+                  "Chỉ ghi nhận mốc canh tác trong thời gian của vụ.",
+                  "Record farming milestones within the crop season dates.",
+                )}
+              </p>
+            )}
+          </RecordDialog>
+        ))}
+      {milestoneUserKey && editing && (
+        <CropMilestoneDialog
+          day={editing.date}
+          seasonName={calendar.seasonName}
+          userKey={milestoneUserKey}
+          plots={[calendar]}
+          canRecordCropDates={canRecordCropDates}
+          canPlanProcurement={calendar.canPlanProcurement}
+          edit={editing}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            setSelectedKey(null);
+            setNotice(text("Đã cập nhật mốc mùa vụ.", "Crop milestone updated."));
+          }}
+        />
       )}
     </section>
   );

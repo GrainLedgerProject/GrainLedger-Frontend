@@ -36,6 +36,8 @@ import { FarmerSprayReviewsPage } from "@/features/field/pages/FarmerSprayReview
 import { PesticideProductsPage } from "@/features/field/pages/PesticideProductsPage";
 import { PreharvestScreeningPage } from "@/features/field/pages/PreharvestScreeningPage";
 import { CropCalendarPage } from "@/features/field/pages/CropCalendarPage";
+import { SeasonMonthCalendar } from "@/features/field/components/SeasonMonthCalendar";
+import * as calendarDates from "@/features/field/model/cropCalendarDates";
 import { ProcurementCostsPanel } from "@/features/field/components/ProcurementCostsPanel";
 
 function wrap(ui: ReactNode, initialEntry = "/") {
@@ -773,36 +775,72 @@ describe("New Farmer Portal & Field Capture Screens", () => {
     await waitFor(() => expect(rules).toHaveBeenCalledTimes(2));
   });
 
-  it("renders CropCalendarPage", async () => {
-    const overview = vi.spyOn(cropCalendarEndpoints, "getOverview").mockResolvedValue({
-      items: [
-        {
-          plotSeasonId: "ps-1",
-          plotCode: "THUA-CAL-01",
-          farmerCode: "ND-01",
-          farmerName: "Trần Văn B",
-          seasonName: "Đông Xuân 2026",
-          startsOn: "2026-01-01",
-          endsOn: "2026-04-30",
-          sprayCount: 2,
-          procurementCount: 0,
-          status: "ACTIVE",
-        },
-      ],
-      page: 1,
-      pageSize: 20,
-      totalCount: 1,
-      hasMore: false,
-      from: "2026-01-01",
-      to: "2026-06-30",
+  it("groups plot schedules by season and can reach all plots without a monthly filter", async () => {
+    const spring = { id: "spring", name: "Đông Xuân 2026", startsOn: "2026-01-01", endsOn: "2026-04-30" };
+    const summer = { id: "summer", name: "Hè Thu 2026", startsOn: "2026-05-01", endsOn: "2026-08-31" };
+    vi.spyOn(procurementEndpoints, "getCropSeasons").mockResolvedValue({
+      items: [summer, spring].map((season) => ({
+        ...season, companyId: "c-1", createdBy: null, version: 1, canEdit: false, canDelete: false,
+      })),
+      page: 1, pageSize: 100, totalCount: 2, hasMore: false,
     });
+    const springPlot = {
+      plotSeasonId: "ps-1",
+      plotCode: "THUA-CAL-01",
+      farmerCode: "ND-01",
+      farmerName: "Trần Văn B",
+      seasonId: spring.id,
+      seasonName: spring.name,
+      startsOn: spring.startsOn,
+      endsOn: spring.endsOn,
+      plannedHarvestOn: "2026-04-24",
+      reportedHarvestOn: "2026-04-26",
+      sprayCount: 2,
+      procurementCount: 0,
+      status: "HARVESTED_REPORTED",
+    };
+    const summerPlot = {
+      ...springPlot, plotSeasonId: "ps-2", plotCode: "THUA-CAL-02",
+      seasonId: summer.id, seasonName: summer.name, startsOn: summer.startsOn, endsOn: summer.endsOn,
+      plannedHarvestOn: null, reportedHarvestOn: null, sprayCount: 0, status: "GROWING",
+    };
+    const laterPlot = { ...springPlot, plotSeasonId: "ps-3", plotCode: "THUA-CAL-03" };
+    const overview = vi.spyOn(cropCalendarEndpoints, "getOverview").mockImplementation(async (query) => ({
+      items: query?.seasonId === spring.id
+        ? [springPlot, laterPlot]
+        : query?.page === 2 ? [laterPlot] : [summerPlot, springPlot],
+      page: query?.page ?? 1,
+      pageSize: 20,
+      totalCount: query?.seasonId ? 2 : 3,
+      hasMore: !query?.seasonId && query?.page === 1,
+      from: null,
+      to: null,
+    }));
     wrap(<CropCalendarPage />);
     expect(await screen.findByText("THUA-CAL-01")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: summer.name })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: spring.name })).toBeTruthy();
+    const harvest = within(screen.getByRole("row", { name: /THUA-CAL-01/ }));
+    expect(harvest.getByText("2026-04-24")).toBeTruthy();
+    expect(harvest.getByText("2026-04-26")).toBeTruthy();
+    expect(overview).toHaveBeenCalledWith(expect.objectContaining({ bySeason: true, from: undefined, to: undefined }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Trang sau" }));
+    expect(await screen.findByText("THUA-CAL-03")).toBeTruthy();
+    const season = await screen.findByRole("combobox", { name: "Vụ mùa" });
+    await within(season).findByRole("option", { name: /Đông Xuân 2026/ });
+    fireEvent.change(season, { target: { value: spring.id } });
+    expect(await screen.findByText("THUA-CAL-01")).toBeTruthy();
+    expect(screen.queryByText("THUA-CAL-02")).toBeNull();
+    expect(overview).toHaveBeenLastCalledWith(expect.objectContaining({ seasonId: spring.id, page: 1 }));
     await reloadPageData();
-    await waitFor(() => expect(overview).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(overview).toHaveBeenCalledTimes(4));
   });
 
   it("renders readable, filterable, and actionable status labels on CropCalendarPage", async () => {
+    vi.spyOn(procurementEndpoints, "getCropSeasons").mockResolvedValue({
+      items: [], page: 1, pageSize: 100, totalCount: 0, hasMore: false,
+    });
     vi.spyOn(cropCalendarEndpoints, "getOverview").mockResolvedValue({
       items: [
         {
@@ -916,12 +954,52 @@ describe("New Farmer Portal & Field Capture Screens", () => {
     expect(screen.getByText("THUA-02")).toBeTruthy();
     expect(screen.getByText("THUA-04")).toBeTruthy();
 
-    // Adjusting appointment opens calendar with localized status badge
+    // Opening a plot or adjusting its appointment uses the same dialog.
+    fireEvent.click(screen.getByRole("button", { name: "THUA-02" }));
+    const calendarDialog = within(await screen.findByRole("dialog", { name: "Lịch tháng của thửa" }));
+    expect(await calendarDialog.findByRole("heading", { name: "THUA-02 · Đông Xuân 2027" })).toBeTruthy();
+    expect(calendarDialog.getAllByRole("button", { name: /^Ngày \d{4}-\d{2}-\d{2}$/ }).length).toBeGreaterThan(0);
+    fireEvent.click(calendarDialog.getByRole("button", { name: "Đóng" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
     fireEvent.click(screen.getByRole("button", { name: "Đổi lịch hẹn" }));
-    expect(
-      await screen.findByRole("heading", { name: "THUA-02 · Đông Xuân 2027" }),
-    ).toBeTruthy();
+    const appointmentDialog = within(await screen.findByRole("dialog", { name: "Ghi nhận mốc canh tác" }));
+    expect(await appointmentDialog.findByDisplayValue("2027-03-25")).toBeTruthy();
+    expect(appointmentDialog.getByLabelText<HTMLSelectElement>("Loại mốc").value).toBe("PLANNED_PROCUREMENT");
+    expect(appointmentDialog.getAllByRole("option")).toHaveLength(1);
+    expect(appointmentDialog.getByText("THUA-02", { exact: true })).toBeTruthy();
     expect(screen.queryByText(/THUA-02 · Đông Xuân 2027 · HARVESTED_REPORTED/)).toBeNull();
+  });
+
+  it("shows daily overflow and all plots across months in the season timeline", async () => {
+    const overview = vi.spyOn(cropCalendarEndpoints, "getSeasonMonth").mockImplementation(async (_season, _month, _signal, wholeSeason) => ({
+      seasonId: "spring", seasonName: "Đông Xuân", monthStart: "2026-03-01", canPlanProcurement: false,
+      plots: Array.from({ length: 4 }, (_, index) => ({
+        plotSeasonId: `ps-${index}`, plotCode: `THUA-${index}`, farmerCode: "ND-01", farmerName: "Trần Văn B",
+      })),
+      events: [
+        ...Array.from({ length: 4 }, (_, index) => ({
+          plotSeasonId: `ps-${index}`, kind: "SOWN", date: "2026-03-04", sourceId: `sow-${index}`,
+        })),
+        ...(wholeSeason ? [{ plotSeasonId: "ps-3", kind: "PHI_END", date: "2026-04-02",
+          sourceId: "spray-item", productName: "Thuốc A" }] : []),
+      ],
+    }));
+    wrap(<SeasonMonthCalendar seasonId="spring" seasonName="Đông Xuân" initialMonth="2026-03" userKey="staff" />);
+    expect(await screen.findByRole("button", { name: "Gieo sạ · THUA-0" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Gieo sạ · THUA-3" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "+ 1 mốc" }));
+    const day = within(await screen.findByRole("dialog", { name: "Ngày 2026-03-04" }));
+    expect(day.getByRole("button", { name: "Gieo sạ · THUA-3" })).toBeTruthy();
+    expect(day.getByRole<HTMLButtonElement>("button", { name: "Ghi nhận mốc canh tác" }).disabled).toBe(true);
+    expect(overview).toHaveBeenCalledWith("spring", "2026-03-01", expect.anything());
+    fireEvent.click(day.getByRole("button", { name: "Đóng" }));
+    fireEvent.click(screen.getByRole("button", { name: "Dòng thời gian" }));
+    const timeline = within(await screen.findByRole("region", { name: "Dòng thời gian cả vụ" }));
+    expect(timeline.getByRole("button", { name: "Gieo sạ · THUA-3" })).toBeTruthy();
+    expect(timeline.getByRole("button", { name: "2026-04-02" })).toBeTruthy();
+    expect(timeline.getByRole("button", { name: "Hết PHI tham khảo · THUA-3 · Thuốc A" })).toBeTruthy();
+    expect(overview).toHaveBeenLastCalledWith("spring", "2026-03-01", expect.anything(), true);
   });
 
   it("renders ProcurementCostsPanel with summary totals and cost row", async () => {
@@ -1151,7 +1229,8 @@ describe("New Farmer Portal & Field Capture Screens", () => {
   });
 
   it("renders monthly calendar grid with PHI end and spray product details on FarmerCropCalendarPage", async () => {
-    vi.spyOn(farmerPortalEndpoints, "getAssignments").mockResolvedValue({
+    vi.spyOn(calendarDates, "vietnamToday").mockReturnValue("2027-02-20");
+    const assignmentsSpy = vi.spyOn(farmerPortalEndpoints, "getAssignments").mockResolvedValue({
       items: [
         {
           id: "asg-1",
@@ -1167,7 +1246,7 @@ describe("New Farmer Portal & Field Capture Screens", () => {
         },
       ],
     });
-    vi.spyOn(cropCalendarEndpoints, "getPlotSeasonCalendar").mockResolvedValue({
+    const plotCalendarSpy = vi.spyOn(cropCalendarEndpoints, "getPlotSeasonCalendar").mockResolvedValue({
       plotSeasonId: "ps-1",
       plotCode: "PLT-01",
       seasonName: "Đông Xuân 2027",
@@ -1215,6 +1294,38 @@ describe("New Farmer Portal & Field Capture Screens", () => {
     expect(await screen.findByText(/Amistar Top/)).toBeTruthy();
     expect(screen.getByText(/0\.75 L/)).toBeTruthy();
     expect(screen.getByText(/1\.5 ha/)).toBeTruthy();
+    const save = vi.spyOn(cropCalendarEndpoints, "recordMilestone").mockResolvedValue({
+      kind: "SOWN", date: "2027-02-20", revision: 1, recordedBy: "farmer", recordedAt: "2027-02-20T00:00:00Z",
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ngày 2027-02-24" }));
+    const day = within(await screen.findByRole("dialog", { name: "Ngày 2027-02-24" }));
+    fireEvent.click(day.getByRole("button", { name: "Ghi nhận mốc canh tác" }));
+    const form = within(await screen.findByRole("dialog", { name: "Ghi nhận mốc canh tác" }));
+    expect(form.getByText("PLT-01", { exact: true })).toBeTruthy();
+    const date = form.getByLabelText<HTMLInputElement>("Ngày", { exact: true });
+    expect(date.value).toBe("2027-02-24");
+    const kind = form.getByLabelText<HTMLSelectElement>("Loại mốc");
+    expect(kind.value).toBe("PLANNED_HARVEST");
+    expect(form.getByRole<HTMLOptionElement>("option", { name: "Gieo sạ" }).disabled).toBe(false);
+    fireEvent.change(kind, { target: { value: "SOWN" } });
+    expect(kind.value).toBe("SOWN");
+    const submit = form.getByRole<HTMLButtonElement>("button", { name: "Lưu mốc" });
+    expect(submit.disabled).toBe(true);
+    expect(form.getByRole("alert").textContent).toContain("Mốc thực tế cần ngày hôm nay hoặc trước đó.");
+    fireEvent.change(date, { target: { value: "2027-02-20" } });
+    await waitFor(() => expect(submit.disabled).toBe(false));
+    fireEvent.click(submit);
+    await waitFor(() => expect(save).toHaveBeenCalledWith("ps-1", {
+      kind: "SOWN", date: "2027-02-20", expectedRevision: 0, evidenceRef: null,
+    }));
+
+    const prevAssignmentsCalls = assignmentsSpy.mock.calls.length;
+    const prevCalendarCalls = plotCalendarSpy.mock.calls.length;
+    await reloadPageData();
+    await waitFor(() => {
+      expect(assignmentsSpy.mock.calls.length).toBe(prevAssignmentsCalls + 1);
+      expect(plotCalendarSpy.mock.calls.length).toBe(prevCalendarCalls + 1);
+    });
   });
 
   it("scopes FarmerAccessPage directly when opened with ?farmerId=", async () => {

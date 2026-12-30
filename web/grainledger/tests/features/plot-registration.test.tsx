@@ -2,7 +2,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import i18n from "@/app/i18n";
-import { procurementEndpoints, type PlotGeometry } from "@/api/procurement";
+import { procurementEndpoints, type CropSeasonReference, type PlotGeometry, type PlotSeasonReference } from "@/api/procurement";
+import { catalogEndpoints } from "@/api/catalogs";
+import { plotSeasonContextEndpoints } from "@/api/captureExtended";
 import { useAuthStore } from "@/app/store/authStore";
 import { PlotRegistrationPage } from "@/features/field/pages/PlotRegistrationPage";
 
@@ -144,4 +146,50 @@ it("opens redesigned GIS preview modal with read-only map, copy, Google Maps lin
 
   fireEvent.click(dialog.getByRole("button", { name: "Edit plot" }));
   expect(await screen.findByRole("dialog", { name: "Update plot" })).toBeTruthy();
+});
+
+it("links an unassigned season to the plot in its location dialog and refreshes the links", async () => {
+  const first: CropSeasonReference = {
+    id: "s-1", name: "Winter-Spring 2027", companyId: "company", startsOn: "2026-12-01",
+    endsOn: "2027-03-30", createdBy: null, version: 1, canEdit: false, canDelete: false,
+  };
+  const second = { ...first, id: "s-2", name: "Summer-Autumn 2027", startsOn: "2027-04-01", endsOn: "2027-08-01" };
+  const linked: PlotSeasonReference[] = [{
+    id: "ps-1", plotId: plot.id, plotCode: plot.code, seasonId: first.id, seasonName: first.name,
+    riceVariety: "ST25", version: 1, createdBy: null, canEdit: false, canDelete: false,
+  }];
+  vi.spyOn(procurementEndpoints, "getPlot").mockResolvedValue({ ...plot, geometry });
+  vi.spyOn(procurementEndpoints, "getPlotSeasons").mockImplementation(async () => ({
+    items: [...linked], page: 1, pageSize: 100, totalCount: linked.length, hasMore: false,
+  }));
+  vi.spyOn(procurementEndpoints, "getCropSeasons").mockResolvedValue({
+    items: [first, second], page: 1, pageSize: 100, totalCount: 2, hasMore: false,
+  });
+  vi.spyOn(catalogEndpoints, "getRiceVarieties").mockResolvedValue({
+    items: [{ id: "rice-1", name: "ST25", code: "ST25" }], page: 1, pageSize: 50, totalCount: 1, hasMore: false,
+  });
+  vi.spyOn(plotSeasonContextEndpoints, "getMarketOptions").mockResolvedValue({ items: [] });
+  const link = vi.spyOn(procurementEndpoints, "createPlotSeason").mockImplementation(async () => {
+    const saved = { ...linked[0], id: "ps-2", seasonId: second.id, seasonName: second.name };
+    linked.push(saved);
+    return saved;
+  });
+
+  mount();
+  fireEvent.click((await screen.findAllByRole("button", { name: "View on map" }))[0]);
+  const location = within(await screen.findByRole("dialog", { name: "View plot location" }));
+  fireEvent.click(location.getByRole("button", { name: "Link crop season" }));
+  const seasonSelect = await location.findByRole("combobox", { name: "Select crop season" });
+  expect(within(seasonSelect).queryByRole("option", { name: /Winter-Spring/ })).toBeNull();
+  fireEvent.change(seasonSelect, { target: { value: second.id } });
+  fireEvent.click(location.getByRole("button", { name: "Choose rice variety" }));
+  const editor = within(await screen.findByRole("dialog", { name: "Link plot" }));
+  expect(editor.getByText(plot.code)).toBeTruthy();
+  const variety = await editor.findByRole("combobox", { name: /rice variety/i });
+  fireEvent.change(variety, { target: { value: "rice-1" } });
+  fireEvent.click(editor.getByRole("button", { name: "Save changes" }));
+  expect(await location.findByText(second.name, { exact: true })).toBeTruthy();
+  expect(link).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    payload: expect.objectContaining({ plotId: plot.id, seasonId: second.id, riceVarietyId: "rice-1" }),
+  }));
 });

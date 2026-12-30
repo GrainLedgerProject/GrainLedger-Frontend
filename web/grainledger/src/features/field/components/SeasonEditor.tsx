@@ -35,12 +35,14 @@ export function SeasonEditor({
   action,
   userId,
   queryScope,
+  fixedPlot,
   onSaved,
   onClose,
 }: {
   action: SeasonAction;
   userId: string;
   queryScope: string[];
+  fixedPlot?: { id: string; code: string };
   onSaved: (id?: string) => void;
   onClose: () => void;
 }) {
@@ -172,7 +174,9 @@ export function SeasonEditor({
               ? String(form.get("seasonId") ?? "").trim() || action.season.id
               : action.season.id;
           const plotId =
-            assignOnly && action.type === "editLink"
+            action.type === "createLink" && fixedPlot
+              ? fixedPlot.id
+              : assignOnly && action.type === "editLink"
               ? action.link.plotId
               : String(form.get("plotId") ?? "");
           const trimmedMarketId = targetMarketId.trim();
@@ -360,13 +364,15 @@ export function SeasonEditor({
                 )}
                 <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3.5">
                   <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-ink-tertiary">
-                    {text("1. Chọn thửa ruộng", "1. Select plot")}
+                    {fixedPlot ? text("Thửa ruộng", "Plot") : text("1. Chọn thửa ruộng", "1. Select plot")}
                   </p>
-                  <PlotPicker
+                  {fixedPlot && action.type === "createLink" ? (
+                    <p className="font-mono text-sm font-semibold">{fixedPlot.code}</p>
+                  ) : <PlotPicker
                     userId={userId}
                     initial={link && { id: link.plotId, code: link.plotCode }}
                     disabled={assignOnly}
-                  />
+                  />}
                 </div>
                 <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3.5">
                   <p className="mb-2.5 text-xs font-semibold uppercase tracking-wide text-ink-tertiary">
