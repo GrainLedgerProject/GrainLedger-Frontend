@@ -4,7 +4,7 @@ import { STORES, withStore } from "@/pwa/db";
 import { currentOfflineOwnerKey } from "@/app/store/sessionOwner";
 import { preharvestEndpoints } from "@/api/captureExtended";
 import { ApiError } from "@/api/client";
-import { isProcurementHarvestRejection, loadReportedHarvestDates, procurementHarvestIssue } from "../model/procurementHarvest";
+import { isProcurementHarvestRejection, loadReportedHarvestDates, procurementHarvestIssue, procurementScreeningRetryMessage } from "../model/procurementHarvest";
 
 const STORE_NAME = STORES.PROCUREMENT_QUEUE;
 const QUEUE_CHANGED = "grainledger:procurement-queue-changed";
@@ -26,6 +26,7 @@ export interface QueuedProcurement {
   capturedAt: string;
   attempts: number;
   lastError?: string;
+  lastErrorCode?: string;
   screeningState?: "unchecked" | "needs-completion";
 }
 
@@ -134,6 +135,7 @@ export async function completeQueuedProcurementScreening(
     },
     attempts: 0,
     lastError: undefined,
+    lastErrorCode: undefined,
     screeningState: "unchecked",
   };
   if (!await updateRecord(record, replacement)) {
@@ -197,7 +199,7 @@ async function runSync(shouldContinue: () => boolean): Promise<{ synced: number;
           continue;
         }
         // Persist eligibility before dispatch, so a lost response can be replayed unchanged.
-        const ready = { ...record, screeningState: undefined, lastError: undefined };
+        const ready = { ...record, screeningState: undefined, lastError: undefined, lastErrorCode: undefined };
         if (!await updateRecord(record, ready)) continue;
         record = ready;
         if (!canContinue()) break;
@@ -209,11 +211,13 @@ async function runSync(shouldContinue: () => boolean): Promise<{ synced: number;
       await updateRecord(record, null);
       synced += 1;
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Không thể đồng bộ bản ghi.";
+      const detail = error instanceof Error ? error.message : "Không thể đồng bộ bản ghi.";
+      const retryMessage = procurementScreeningRetryMessage(error);
       await updateRecord(record, {
         ...record,
         attempts: record.attempts + 1,
-        lastError: message,
+        lastErrorCode: error instanceof ApiError ? error.problem?.code : undefined,
+        lastError: retryMessage ? `${retryMessage} ${detail}` : detail,
         screeningState: sent && isProcurementHarvestRejection(error) ? "needs-completion" : record.screeningState,
       });
       failed += 1;

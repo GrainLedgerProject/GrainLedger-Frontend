@@ -2,14 +2,12 @@ import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Users } from "@phosphor-icons/react";
 import { Link, useSearchParams } from "react-router-dom";
-import {
-  createFarmerCommand,
-  farmerAccessEndpoints,
-} from "@/api/farmerAccess";
+import { createFarmerCommand, farmerAccessEndpoints } from "@/api/farmerAccess";
 import { procurementEndpoints } from "@/api/procurement";
 import { pageItems } from "@/api/query";
 import { useAuthStore } from "@/app/store/authStore";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
+import { RecordQueryRefresh } from "@/shared/ui/RecordWorkspace";
 import { StatusBadge, type StatusType } from "@/shared/ui/StatusBadge";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
@@ -46,7 +44,9 @@ export function FarmerAccessPage() {
   const userKey = `${user?.id ?? "anon"}:${user?.organizationId ?? "none"}`;
   const [selectedFarmerId, setSelectedFarmerId] = useState("");
   const activeFarmerId = scopedFarmerId || selectedFarmerId;
-  const [inviteEmailOverride, setInviteEmailOverride] = useState<string | null>(null);
+  const [inviteEmailOverride, setInviteEmailOverride] = useState<string | null>(
+    null,
+  );
   const [selectedLinkId, setSelectedLinkId] = useState("");
   const [plotSeasonId, setPlotSeasonId] = useState("");
   const [startsOn, setStartsOn] = useState(() =>
@@ -123,7 +123,8 @@ export function FarmerAccessPage() {
   });
 
   const effectiveInviteEmail =
-    inviteEmailOverride ?? (scopedFarmerId ? scopedFarmer.data?.email ?? "" : "");
+    inviteEmailOverride ??
+    (scopedFarmerId ? (scopedFarmer.data?.email ?? "") : "");
 
   const scopedPlotIds = scopedFarmerId
     ? new Set((scopedPlots.data ?? []).map((p) => p.id))
@@ -263,9 +264,14 @@ export function FarmerAccessPage() {
       <header className="space-y-2 border-b border-ink-tertiary/15 pb-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-accent-primary">
-            <Users size={18} weight="bold" aria-hidden="true" />
-            <span className="text-xs font-semibold uppercase tracking-wider">
-              {text("QUẢN LÝ QUYỀN TRUY CẬP NÔNG HỘ", "FARMER ACCESS MANAGEMENT")}
+            <span
+              data-ui-detail="secondary"
+              className="text-xs font-semibold uppercase tracking-wider"
+            >
+              {text(
+                "QUẢN LÝ QUYỀN TRUY CẬP NÔNG HỘ",
+                "FARMER ACCESS MANAGEMENT",
+              )}
             </span>
           </div>
           {scopedFarmerId && (
@@ -293,17 +299,22 @@ export function FarmerAccessPage() {
             </div>
           )}
         </div>
-        <h1 className="font-display text-2xl font-bold text-ink-primary">
-          {scopedFarmerId
-            ? text(
-                `Quyền truy cập: ${farmerHeading}`,
-                `Access for ${farmerHeading}`,
-              )
-            : text(
-                "Mời & Phân công tài khoản nông hộ",
-                "Farmer invitations & access links",
-              )}
-        </h1>
+        <div className="flex items-start justify-between gap-3">
+          <h1 className="min-w-0 break-words font-display text-2xl font-bold text-ink-primary">
+            {scopedFarmerId
+              ? text(
+                  `Quyền truy cập: ${farmerHeading}`,
+                  `Access for ${farmerHeading}`,
+                )
+              : text(
+                  "Mời & Phân công tài khoản nông hộ",
+                  "Farmer invitations & access links",
+                )}
+          </h1>
+          <RecordQueryRefresh
+            queries={[scopedFarmer, farmers, links, invitations, scopedPlots, plotSeasons, linkAssignments]}
+          />
+        </div>
       </header>
 
       <Feedback
@@ -607,7 +618,9 @@ export function FarmerAccessPage() {
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => void handleRevokeAssignment(a.id, a.version)}
+                      onClick={() =>
+                        void handleRevokeAssignment(a.id, a.version)
+                      }
                       className="rounded-lg border border-accent-danger/30 px-2 py-0.5 font-semibold text-accent-danger disabled:opacity-50"
                     >
                       {text("Thu hồi", "Revoke")}

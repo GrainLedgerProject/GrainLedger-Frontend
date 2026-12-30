@@ -9,6 +9,7 @@ import { useUiStore } from "@/app/store/uiStore";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { authApi } from "@/features/auth/api/authApi";
 import { localizeAuthError } from "../utils/localizeAuthError";
+import { verifyBrowserSession } from "../api/verifyBrowserSession";
 import { isPendingUserAccess } from "@/features/auth/api/sessionUser";
 import { authEndpoints } from "@/api/auth";
 import {
@@ -44,6 +45,7 @@ export const SignInPage: React.FC = () => {
   const { t } = useTranslation();
   const text = useWorkflowText();
   const { isAuthenticated, isLoading: restoringSession, user, loginSuccess } = useAuthStore();
+  const sessionVerificationUnavailable = useAuthStore((state) => state.sessionVerificationUnavailable);
   const { theme, toggleTheme, language, setLanguage } = useUiStore();
   const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -276,6 +278,27 @@ export const SignInPage: React.FC = () => {
               )}
             </p>
           </div>
+
+          {sessionVerificationUnavailable && (
+            <div role="status" className="mb-5 space-y-2 rounded-md border border-functional-stale-border bg-functional-stale-bg p-3 text-xs text-ink-primary">
+              <p className="font-semibold">
+                {text("Chưa thể xác minh phiên đăng nhập.", "Your session could not be verified.")}
+              </p>
+              <p>
+                {text(
+                  "Các bản ghi đã lưu trong hàng đợi vẫn được giữ trên thiết bị. Khi có kết nối, hãy thử xác minh lại hoặc đăng nhập bằng đúng tài khoản đã lưu bản ghi.",
+                  "Records already queued are kept on this device. Once connected, retry verification or sign in with the account that queued them.",
+                )}
+              </p>
+              <button
+                type="button"
+                onClick={() => void verifyBrowserSession()}
+                className="font-semibold text-accent-primary underline underline-offset-2"
+              >
+                {text("Thử xác minh lại", "Retry session verification")}
+              </button>
+            </div>
+          )}
 
           {/* Form Level Error Message */}
           {(authError || googleFailed) && (

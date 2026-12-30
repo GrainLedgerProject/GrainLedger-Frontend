@@ -628,7 +628,7 @@ textarea:focus {
   }
 
   .record-table-region {
-    @apply max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-primary;
+    @apply relative max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-primary;
   }
 
   .record-table-region :where(table) {

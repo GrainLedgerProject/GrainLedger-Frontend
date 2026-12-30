@@ -95,7 +95,7 @@ describe("new Capture API wrappers (46 endpoints)", () => {
     expectCall(8, "POST", "/api/farmer-access/assignments/asgn-1/revoke", reasonCmd);
   });
 
-  it("calls all 14 farmerPortalEndpoints with expected methods, paths, and payloads", async () => {
+  it("calls all 15 farmerPortalEndpoints with expected methods, paths, and payloads", async () => {
     const sprayCmd = createFarmerCommand(
       {
         assignmentId: "a-1",
@@ -126,8 +126,10 @@ describe("new Capture API wrappers (46 endpoints)", () => {
     await farmerPortalEndpoints.withdrawSubmission("sub-1", emptyCmd);
     await farmerPortalEndpoints.getCorrectionRequests();
     await farmerPortalEndpoints.createCorrectionRequest(corrCmd);
+    const amountCmd = createFarmerCommand({ itemIndex: 1, appliedAmount: "0.5", appliedUnit: "L" as const }, 3, "op-13");
+    await farmerPortalEndpoints.correctSprayAmount("sub-1", amountCmd);
 
-    expect(fetchMock).toHaveBeenCalledTimes(14);
+    expect(fetchMock).toHaveBeenCalledTimes(15);
     expectCall(0, "GET", "/api/farmer/me/assignments");
     expectCall(1, "GET", "/api/farmer/me/overview?page=2&pageSize=10");
     expectCall(2, "GET", "/api/farmer/me/substances");
@@ -142,6 +144,7 @@ describe("new Capture API wrappers (46 endpoints)", () => {
     expectCall(11, "POST", "/api/farmer/me/spray-submissions/sub-1/withdraw", emptyCmd);
     expectCall(12, "GET", "/api/farmer/me/spray-correction-requests");
     expectCall(13, "POST", "/api/farmer/me/spray-correction-requests", corrCmd);
+    expectCall(14, "POST", "/api/farmer/me/spray-records/sub-1/amount-correction", amountCmd);
   });
 
   it("calls all 3 farmerReviewEndpoints", async () => {
@@ -209,7 +212,8 @@ describe("new Capture API wrappers (46 endpoints)", () => {
     await preharvestEndpoints.updatePolicy(policy);
     await preharvestEndpoints.getReviews("ps-1");
     await preharvestEndpoints.createReview(review);
-    await preharvestEndpoints.quickCheck({ plotSeasonId: "ps-1" });
+    const quickCheck = { plotSeasonId: "ps-1", harvestOn: "2026-04-02", reason: "Actual harvest confirmed" };
+    await preharvestEndpoints.quickCheck(quickCheck);
     await preharvestEndpoints.getUseRules({ marketId: "m-1" });
     await preharvestEndpoints.addUseRule(rule);
 
@@ -218,7 +222,7 @@ describe("new Capture API wrappers (46 endpoints)", () => {
     expectCall(1, "PUT", "/api/preharvest/policy", policy);
     expectCall(2, "GET", "/api/preharvest/reviews?plotSeasonId=ps-1");
     expectCall(3, "POST", "/api/preharvest/reviews", review);
-    expectCall(4, "POST", "/api/preharvest/quick-check", { plotSeasonId: "ps-1" });
+    expectCall(4, "POST", "/api/preharvest/quick-check", quickCheck);
     expectCall(5, "GET", "/api/preharvest/use-rules?marketId=m-1");
     expectCall(6, "POST", "/api/preharvest/use-rules", rule);
   });

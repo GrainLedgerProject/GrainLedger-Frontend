@@ -70,7 +70,9 @@ export function useCommand<T>(
     let cancelled = false;
     void loadPendingCommand<T>(storageKey).then((asyncRecord) => {
       if (!cancelled) {
-        setLiveRecord({ key: storageKey, record: asyncRecord });
+        setLiveRecord((current) =>
+          current?.key === storageKey ? current : { key: storageKey, record: asyncRecord },
+        );
       }
     });
     return () => {

@@ -12,11 +12,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import i18n from "@/app/i18n";
 import { useAuthStore } from "@/app/store/authStore";
+import { ApiError } from "@/api/client";
 import { catalogsEndpoints } from "@/api/catalogs";
 import {
   farmerAccessEndpoints,
   farmerPortalEndpoints,
   farmerReviewEndpoints,
+  type FarmerSprayItemInput,
 } from "@/api/farmerAccess";
 import {
   cropCalendarEndpoints,
@@ -45,6 +47,12 @@ function wrap(ui: ReactNode, initialEntry = "/") {
       <QueryClientProvider client={client}>{ui}</QueryClientProvider>
     </MemoryRouter>,
   );
+}
+
+async function reloadPageData() {
+  const button = screen.getByRole<HTMLButtonElement>("button", { name: "Tải lại dữ liệu", exact: true });
+  await waitFor(() => expect(button.disabled).toBe(false));
+  fireEvent.click(button);
 }
 
 beforeEach(async () => {
@@ -129,6 +137,86 @@ describe("New Farmer Portal & Field Capture Screens", () => {
     })).toBeTruthy();
   });
 
+  it.each(["single", "mixed", "choose", "stale", "already"] as const)(
+    "only fills missing amounts in recorded Farmer declarations (%s)",
+    async (scenario) => {
+      const first = { productName: "Thuốc Đã Ghi", appliedAmount: "1", appliedUnit: "KG" };
+      const missing = {
+        productName: "Thuốc Thiếu Lượng", appliedAmount: null, appliedUnit: null,
+        ingredients: [{ substanceId: "sub-1", labelConcentration: "200", labelConcentrationUnit: "G/KG" }],
+      };
+      const items: FarmerSprayItemInput[] = scenario === "single" ? [missing]
+        : scenario === "choose" ? [first, { ...missing, productName: "Thuốc Thiếu Khác" }, missing]
+        : [first, missing];
+      const index = items.length - 1;
+      const base = {
+        id: "sub-recorded", companyId: "c-1", assignmentId: "asg-1", farmerUserId: "u-1",
+        plotCode: "PLOT-1", status: "RECORDED", revisionNo: 1, version: 3, officialDeclarationId: "decl-1",
+        createdAt: "2026-12-01T08:00:00Z", updatedAt: "2026-12-01T08:00:00Z",
+      };
+      const submission = (currentItems: FarmerSprayItemInput[], noSpraysConfirmed = false) => ({
+        ...base,
+        payload: JSON.stringify({ assignmentId: "asg-1", appliedOn: "2026-12-01",
+          treatedAreaHa: "1.5", items: currentItems, noSpraysConfirmed }),
+      });
+      const rows = (currentItems: FarmerSprayItemInput[]) => ({
+        items: [
+          submission(currentItems),
+          { ...submission([first]), id: "sub-complete", plotCode: "PLOT-COMPLETE" },
+          { ...submission([], true), id: "sub-no-spray", plotCode: "PLOT-NONE" },
+          { ...submission([missing]), id: "sub-draft", plotCode: "PLOT-DRAFT", status: "DRAFT" },
+        ],
+        page: 1, pageSize: 20, hasMore: false,
+      });
+      vi.spyOn(farmerPortalEndpoints, "getAssignments").mockResolvedValue({ items: [] });
+      vi.spyOn(farmerPortalEndpoints, "getSubstances").mockResolvedValue({ items: [] });
+      vi.spyOn(farmerPortalEndpoints, "getCorrectionRequests").mockResolvedValue({ items: [] });
+      const history = vi.spyOn(farmerPortalEndpoints, "getSubmissions").mockResolvedValue(rows(items));
+      const corrected = items.map((item, i) => i === index ? { ...item, appliedAmount: "0.5", appliedUnit: "L" } : item);
+      const write = vi.spyOn(farmerPortalEndpoints, "correctSprayAmount").mockImplementation(async () => {
+        history.mockResolvedValue(rows(corrected));
+        if (scenario === "stale") throw new ApiError(412, "Stale", { code: "FARMER_RECORD_STALE" });
+        if (scenario === "already") throw new ApiError(409, "Already recorded", { code: "SPRAY_AMOUNT_ALREADY_RECORDED" });
+        return { ...submission(corrected), version: 4 };
+      });
+      const invalidate = vi.spyOn(QueryClient.prototype, "invalidateQueries");
+      wrap(<FarmerSpraySubmissionsPage />);
+      const action = await screen.findByRole("button", { name: "Bổ sung lượng phun" }) as HTMLButtonElement;
+      await waitFor(() => expect(action.disabled).toBe(false));
+      fireEvent.click(action);
+      const dialog = within(await screen.findByRole("dialog", { name: "Bổ sung lượng phun" }));
+      if (scenario === "choose") {
+        const products = dialog.getByLabelText("Sản phẩm cần bổ sung");
+        expect(within(products).getAllByRole("option")).toHaveLength(2);
+        expect(within(products).queryByRole("option", { name: /Thuốc Đã Ghi/ })).toBeNull();
+        fireEvent.change(products, { target: { value: index.toString() } });
+      } else {
+        expect(dialog.queryByLabelText("Sản phẩm cần bổ sung")).toBeNull();
+        expect(dialog.getByText("Thuốc Thiếu Lượng")).toBeTruthy();
+      }
+      const amount = dialog.getByLabelText("Lượng sản phẩm đã phun");
+      const save = dialog.getByRole("button", { name: "Lưu lượng phun" });
+      fireEvent.change(dialog.getByLabelText("Đơn vị"), { target: { value: "L" } });
+      fireEvent.change(amount, { target: { value: "0" } });
+      fireEvent.click(save);
+      expect(write).not.toHaveBeenCalled();
+      fireEvent.change(amount, { target: { value: "0,5" } });
+      fireEvent.click(save);
+      await screen.findByText(/Thuốc Thiếu Lượng \(0\.5 L\)/);
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Bổ sung lượng phun" })).toBeNull());
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(write).toHaveBeenCalledWith("sub-recorded", expect.objectContaining({
+        deviceId: "web-portal", clientOperationId: expect.any(String), capturedAt: expect.any(String),
+        expectedVersion: 3, payload: { itemIndex: index, appliedAmount: "0.5", appliedUnit: "L" },
+      }));
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ["crop-calendar-detail", "u-1"] });
+      expect(screen.getAllByRole("row", { name: /PLOT-1/ })).toHaveLength(1);
+      expect(screen.queryAllByRole("button", { name: "Bổ sung lượng phun" })).toHaveLength(scenario === "choose" ? 1 : 0);
+      if (scenario === "stale") expect(screen.getByText(/Khai báo đã thay đổi/)).toBeTruthy();
+      if (scenario === "already") expect(screen.getByText(/Lượng phun đã được bổ sung/)).toBeTruthy();
+    },
+  );
+
   it("renders FarmerCropCalendarPage", async () => {
     vi.spyOn(farmerPortalEndpoints, "getAssignments").mockResolvedValue({
       items: [],
@@ -138,7 +226,7 @@ describe("New Farmer Portal & Field Capture Screens", () => {
   });
 
   it("renders FarmerAccessPage", async () => {
-    vi.spyOn(farmerAccessEndpoints, "getLinks").mockResolvedValue({
+    const links = vi.spyOn(farmerAccessEndpoints, "getLinks").mockResolvedValue({
       items: [
         {
           id: "link-1",
@@ -153,7 +241,7 @@ describe("New Farmer Portal & Field Capture Screens", () => {
         },
       ],
     });
-    vi.spyOn(farmerAccessEndpoints, "getInvitations").mockResolvedValue({
+    const invitations = vi.spyOn(farmerAccessEndpoints, "getInvitations").mockResolvedValue({
       items: [],
     });
     vi.spyOn(procurementEndpoints, "getFarmers").mockResolvedValue({
@@ -169,17 +257,33 @@ describe("New Farmer Portal & Field Capture Screens", () => {
     });
     wrap(<FarmerAccessPage />);
     expect(await screen.findByText(/Nguyễn Văn A/)).toBeTruthy();
+    await reloadPageData();
+    await waitFor(() => {
+      expect(links).toHaveBeenCalledTimes(2);
+      expect(invitations).toHaveBeenCalledTimes(2);
+    });
   });
 
   it("renders FarmerSprayReviewsPage", async () => {
-    vi.spyOn(farmerReviewEndpoints, "getReviews").mockResolvedValue({
+    const reviews = vi.spyOn(farmerReviewEndpoints, "getReviews").mockResolvedValue({
       items: [],
       page: 1,
       pageSize: 20,
       hasMore: false,
     });
+    vi.spyOn(catalogsEndpoints, "getActiveSubstances").mockResolvedValue({
+      items: [], page: 1, pageSize: 50, totalCount: 0, hasMore: false,
+    });
+    vi.spyOn(farmerAccessEndpoints, "getLinks").mockResolvedValue({ items: [] });
+    vi.spyOn(procurementEndpoints, "getPlotSeasons").mockResolvedValue({
+      items: [], page: 1, pageSize: 50, totalCount: 0, hasMore: false,
+    });
+    const detail = vi.spyOn(farmerReviewEndpoints, "getReviewDetail");
     wrap(<FarmerSprayReviewsPage />);
     expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
+    await reloadPageData();
+    await waitFor(() => expect(reviews).toHaveBeenCalledTimes(2));
+    expect(detail).not.toHaveBeenCalled();
   });
 
   it("renders FarmerSprayReviewsPage with readable context, ingredients, candidates, and localized decisions", async () => {
@@ -445,7 +549,7 @@ describe("New Farmer Portal & Field Capture Screens", () => {
   });
 
   it("renders PesticideProductsPage", async () => {
-    vi.spyOn(pesticideProductEndpoints, "list").mockResolvedValue({
+    const products = vi.spyOn(pesticideProductEndpoints, "list").mockResolvedValue({
       items: [
         {
           id: "p-1",
@@ -475,6 +579,13 @@ describe("New Farmer Portal & Field Capture Screens", () => {
     });
     wrap(<PesticideProductsPage />);
     expect(await screen.findByText("Thuốc trừ đạo ôn X")).toBeTruthy();
+    const search = screen.getByRole<HTMLInputElement>("searchbox", { name: "Tìm tên sản phẩm" });
+    fireEvent.change(search, { target: { value: "đạo ôn" } });
+    await waitFor(() => expect(products).toHaveBeenCalledTimes(2));
+    await reloadPageData();
+    await waitFor(() => expect(products).toHaveBeenCalledTimes(3));
+    expect(products).toHaveBeenLastCalledWith(expect.objectContaining({ q: "đạo ôn" }));
+    expect(search.value).toBe("đạo ôn");
   });
 
   it("opens create/update modals and paginates PesticideProductsPage", async () => {
@@ -627,11 +738,11 @@ describe("New Farmer Portal & Field Capture Screens", () => {
   });
 
   it("renders PreharvestScreeningPage", async () => {
-    vi.spyOn(preharvestEndpoints, "getPolicy").mockResolvedValue({
+    const policy = vi.spyOn(preharvestEndpoints, "getPolicy").mockResolvedValue({
       requireReviewForProcurement: true,
       version: 1,
     });
-    vi.spyOn(preharvestEndpoints, "getUseRules").mockResolvedValue({
+    const rules = vi.spyOn(preharvestEndpoints, "getUseRules").mockResolvedValue({
       items: [],
     });
     vi.spyOn(plotSeasonContextEndpoints, "getMarketOptions").mockResolvedValue({
@@ -653,10 +764,17 @@ describe("New Farmer Portal & Field Capture Screens", () => {
     });
     wrap(<PreharvestScreeningPage />);
     expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
+    await reloadPageData();
+    await waitFor(() => expect(policy).toHaveBeenCalledTimes(2));
+    expect(rules).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Quy tắc/ }));
+    await waitFor(() => expect(rules).toHaveBeenCalledTimes(1));
+    await reloadPageData();
+    await waitFor(() => expect(rules).toHaveBeenCalledTimes(2));
   });
 
   it("renders CropCalendarPage", async () => {
-    vi.spyOn(cropCalendarEndpoints, "getOverview").mockResolvedValue({
+    const overview = vi.spyOn(cropCalendarEndpoints, "getOverview").mockResolvedValue({
       items: [
         {
           plotSeasonId: "ps-1",
@@ -680,6 +798,8 @@ describe("New Farmer Portal & Field Capture Screens", () => {
     });
     wrap(<CropCalendarPage />);
     expect(await screen.findByText("THUA-CAL-01")).toBeTruthy();
+    await reloadPageData();
+    await waitFor(() => expect(overview).toHaveBeenCalledTimes(2));
   });
 
   it("renders readable, filterable, and actionable status labels on CropCalendarPage", async () => {
@@ -890,7 +1010,22 @@ describe("New Farmer Portal & Field Capture Screens", () => {
       ],
     });
     vi.spyOn(pesticideProductEndpoints, "list").mockResolvedValue({
-      items: [],
+      items: [{
+        id: "product-template",
+        companyId: "c-1",
+        marketId: "m-1",
+        name: "Combo mẫu",
+        category: "Fungicide",
+        sourceReference: "Test",
+        status: "DEMO_REFERENCE",
+        isArchived: false,
+        version: 1,
+        ingredients: [
+          { substanceId: "sub-1", concentration: 200, concentrationUnit: "G/KG" },
+          { substanceId: "sub-2", concentration: 125, concentrationUnit: "MG/KG" },
+        ],
+        uses: [{ targetPest: "Test", maxAmountPerHa: 1, productUnit: "KG", phiSimulated: true }],
+      }],
       hasMore: false,
     });
     vi.spyOn(farmerPortalEndpoints, "getSubmissions").mockResolvedValue({
@@ -952,6 +1087,32 @@ describe("New Farmer Portal & Field Capture Screens", () => {
     fireEvent.change(screen.getByLabelText(/Thửa - vụ được phân công/), {
       target: { value: "asg-1" },
     });
+    const referenceProduct = await screen.findByLabelText("Chọn nhanh từ danh mục sản phẩm");
+    fireEvent.change(referenceProduct, { target: { value: "product-template" } });
+    expect((referenceProduct as HTMLSelectElement).value).toBe("product-template");
+    expect((screen.getByLabelText("Đơn vị lượng") as HTMLSelectElement).value).toBe("KG");
+    expect(screen.getAllByLabelText<HTMLSelectElement>("Hoạt chất").map((field) => field.value))
+      .toEqual(["sub-1", "sub-2"]);
+    expect(screen.getAllByLabelText<HTMLSelectElement>("Đơn vị nồng độ").map((field) => field.value))
+      .toEqual(["G/KG", "MG/KG"]);
+    for (const field of [
+      screen.getByLabelText("Tên sản phẩm"),
+      screen.getByLabelText("Đơn vị lượng"),
+      ...screen.getAllByLabelText("Hoạt chất"),
+      ...screen.getAllByLabelText("Nồng độ trên nhãn"),
+      ...screen.getAllByLabelText("Đơn vị nồng độ"),
+      screen.getByRole("button", { name: "Xóa hoạt chất 2" }),
+      screen.getByRole("button", { name: "+ Thêm hoạt chất" }),
+    ]) {
+      expect(field.hasAttribute("disabled")).toBe(true);
+    }
+    expect(screen.getByLabelText("Lượng sản phẩm đã phun").hasAttribute("disabled")).toBe(false);
+
+    fireEvent.change(referenceProduct, { target: { value: "" } });
+    expect(screen.getByLabelText("Tên sản phẩm").hasAttribute("disabled")).toBe(false);
+    expect(screen.getByLabelText("Đơn vị lượng").hasAttribute("disabled")).toBe(false);
+    expect(screen.getByLabelText("Hoạt chất").hasAttribute("disabled")).toBe(false);
+    expect(screen.getByLabelText("Đơn vị nồng độ").hasAttribute("disabled")).toBe(false);
     fireEvent.change(screen.getByLabelText("Diện tích đã phun (ha)"), {
       target: { value: "1.2" },
     });

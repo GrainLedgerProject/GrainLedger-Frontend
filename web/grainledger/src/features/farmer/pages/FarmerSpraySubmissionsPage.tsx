@@ -22,6 +22,7 @@ import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { StatusBadge, type StatusType } from "@/shared/ui/StatusBadge";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
+import { FarmerSprayAmountDialog } from "../components/FarmerSprayAmountDialog";
 
 function vietnamToday() {
   return new Intl.DateTimeFormat("sv-SE", {
@@ -78,6 +79,10 @@ export function FarmerSpraySubmissionsPage() {
   const [noSpraysConfirmed, setNoSpraysConfirmed] = useState(false);
   const [items, setItems] = useState<ProductDraft[]>(() => [blankProduct()]);
   const [selectedId, setSelectedId] = useState("");
+  const [amountCorrection, setAmountCorrection] = useState<{
+    submission: FarmerSpraySubmissionDto;
+    products: { itemIndex: number; name: string }[];
+  } | null>(null);
   const [editing, setEditing] = useState<FarmerSpraySubmissionDto | null>(null);
   const [correctionReason, setCorrectionReason] = useState("");
   const [validationError, setValidationError] = useState("");
@@ -647,6 +652,13 @@ export function FarmerSpraySubmissionsPage() {
                     "SUBMITTED",
                     "NEEDS_INFORMATION",
                   ].includes(sub.status.toUpperCase());
+                  const missingAmounts = sub.status.toUpperCase() === "RECORDED" && !payload?.noSpraysConfirmed
+                    ? (payload?.items ?? []).flatMap((item, itemIndex) =>
+                        item.appliedAmount == null && !item.appliedUnit?.trim()
+                          ? [{ itemIndex, name: item.productName?.trim() || text("Sản phẩm chưa rõ tên", "Unnamed product") }]
+                          : [],
+                      )
+                    : [];
                   const productsText = payload?.noSpraysConfirmed
                     ? text(
                         "Xác nhận không phun thuốc",
@@ -717,6 +729,16 @@ export function FarmerSpraySubmissionsPage() {
                           >
                             {text("Chi tiết", "Details")}
                           </button>
+                          {missingAmounts.length > 0 && (
+                            <button
+                              type="button"
+                              disabled={busy || submissions.isFetching || submissions.isError}
+                              onClick={() => setAmountCorrection({ submission: sub, products: missingAmounts })}
+                              className="rounded-lg border border-ink-tertiary/25 px-2.5 py-1 font-semibold text-accent-primary hover:bg-surface-raised disabled:opacity-50"
+                            >
+                              {text("Bổ sung lượng phun", "Add spray amount")}
+                            </button>
+                          )}
                           {isLegacyUnrecorded && (
                             <>
                               {sub.status.toUpperCase() !== "SUBMITTED" && (
@@ -915,6 +937,21 @@ export function FarmerSpraySubmissionsPage() {
           </div>
         )}
       </section>
+
+      {amountCorrection && (
+        <FarmerSprayAmountDialog
+          {...amountCorrection}
+          onClose={() => setAmountCorrection(null)}
+          onRefresh={async (message) => {
+            await Promise.all([
+              invalidateAll(),
+              cache.invalidateQueries({ queryKey: ["crop-calendar-detail", userId] }),
+            ]);
+            setNotice(message);
+            setAmountCorrection(null);
+          }}
+        />
+      )}
 
       {corrections.data && corrections.data.items.length > 0 && (
         <section className="space-y-2 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-5 text-xs shadow-xs dark:bg-surface-raised">

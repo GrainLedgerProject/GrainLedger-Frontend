@@ -21,6 +21,8 @@ import { useAuthStore } from "@/app/store/authStore";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 
+import { activeSubstanceNames, declaredIngredientIds } from "../model/traceSprayIngredients";
+
 const PAGE_SIZE = 10;
 
 export function TraceSprayHistoryPanel({
@@ -83,6 +85,7 @@ export function TraceSprayHistoryPanel({
     retry: false,
   });
 
+  const substanceNames = activeSubstanceNames(substances.data);
   const dateFormat = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: "medium",
     timeZone: "UTC",
@@ -96,6 +99,8 @@ export function TraceSprayHistoryPanel({
 
   const listForbidden =
     list.error instanceof ApiError && list.error.status === 403;
+  const informationSource = detail.data?.informationSource?.trim();
+  const sourceIsCode = Boolean(informationSource && /^[A-Z][A-Z0-9_]+$/.test(informationSource));
   const detailForbidden =
     detail.error instanceof ApiError && detail.error.status === 403;
 
@@ -205,7 +210,11 @@ export function TraceSprayHistoryPanel({
                     {text("Nguồn thông tin", "Information source")}
                   </dt>
                   <dd className="font-semibold text-ink-primary">
-                    {detail.data.informationSource || "—"}
+                    {informationSource === "FARMER_SELF_REPORTED"
+                      ? text("Nông dân tự khai báo", "Reported by farmer")
+                      : sourceIsCode
+                        ? text("Chưa rõ nguồn thông tin", "Unknown information source")
+                        : informationSource || "—"}
                   </dd>
                 </div>
                 <div>
@@ -227,19 +236,49 @@ export function TraceSprayHistoryPanel({
                   </dd>
                 </div>
               </dl>
+              {sourceIsCode && (
+                <details>
+                  <summary className="cursor-pointer font-semibold text-accent-primary">
+                    {text("Chi tiết kiểm toán khai báo", "Declaration audit details")}
+                  </summary>
+                  <p className="break-all font-mono">{informationSource}</p>
+                </details>
+              )}
 
               <div className="space-y-1.5 border-t border-ink-tertiary/10 pt-2.5">
                 <p className="font-semibold text-ink-primary">
                   {text("Sản phẩm và hoạt chất", "Products and active substances")}
                 </p>
+                {substances.isError && (
+                  <div role="alert" className="flex flex-wrap items-center gap-2 text-accent-danger">
+                    {text("Không thể tải danh mục hoạt chất", "Unable to load the active substance catalog")}
+                    <button type="button" onClick={() => void substances.refetch()} className="font-semibold underline">
+                      {text("Thử tải lại danh mục", "Retry substance catalog")}
+                    </button>
+                  </div>
+                )}
                 <ul className="divide-y divide-ink-tertiary/10 rounded-lg border border-ink-tertiary/15 bg-surface-raised/30">
                   {detail.data.items.map((item) => {
-                    const substance =
-                      substances.data?.find((row) => row.id === item.substanceId)
-                        ?.name ?? item.substanceId;
+                    const ids = declaredIngredientIds(item);
                     return (
-                      <li key={item.id} className="px-3 py-2 text-ink-primary">
-                        {[item.productName, substance].filter(Boolean).join(" · ") || "—"}
+                      <li key={item.id} className="space-y-1 px-3 py-2 text-ink-primary">
+                        {item.productName && <p className="break-words font-semibold">{item.productName}</p>}
+                        {ids.length > 0 ? (
+                          <ul className="list-disc space-y-0.5 ps-4">
+                            {ids.map((id) => (
+                              <li key={id}>
+                                {substanceNames.get(id) ||
+                                  (substances.isPending
+                                    ? text("Đang tải tên hoạt chất…", "Loading active substance name…")
+                                    : text("Chưa xác định tên hoạt chất", "Active substance name unavailable"))}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="text-ink-secondary">
+                            {text("Chưa khai báo hoạt chất", "No active substance declared")}
+                          </p>
+                        )}
                       </li>
                     );
                   })}

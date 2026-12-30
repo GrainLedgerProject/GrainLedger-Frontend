@@ -1,9 +1,7 @@
 import { StrictMode } from "react";
 import { configureApplicationApi } from "@/app/providers/configureApi";
-import { authEndpoints } from "@/api/auth";
-import { ApiError } from "@/api/client";
 import { useAuthStore } from "@/app/store/authStore";
-import { toUserProfile } from "@/features/auth/api/sessionUser";
+import { verifyBrowserSession } from "@/features/auth/api/verifyBrowserSession";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
@@ -12,14 +10,7 @@ import { confirmAction } from "@/app/store/feedbackStore";
 import i18n from "@/app/i18n";
 
 configureApplicationApi();
-if (useAuthStore.getState().isLoading) {
-  void authEndpoints.getSession(true).then(user => {
-    useAuthStore.getState().restoreBrowserSession(toUserProfile(user));
-  }).catch((error: unknown) => {
-    if (error instanceof ApiError && error.status === 401) useAuthStore.getState().logout();
-    else useAuthStore.setState({ isLoading: false });
-  });
-}
+if (useAuthStore.getState().isLoading) void verifyBrowserSession();
 registerServiceWorker(() => confirmAction({
       title: i18n.t("common.pwaUpdateTitle", "Có phiên bản mới"),
       description: i18n.t(

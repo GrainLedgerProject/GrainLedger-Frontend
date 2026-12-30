@@ -58,6 +58,14 @@ export interface FarmerSprayItemInput {
   ingredients?: FarmerSprayIngredientInput[] | null;
 }
 
+export type FarmerSprayAmountUnit = "L" | "ML" | "KG" | "G";
+
+export interface FarmerSprayAmountCorrectionInput {
+  itemIndex: number;
+  appliedAmount: string;
+  appliedUnit: FarmerSprayAmountUnit;
+}
+
 export interface FarmerSubmissionInput {
   assignmentId: string;
   appliedOn: string;
@@ -352,6 +360,11 @@ export const farmerPortalEndpoints = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  correctSprayAmount: (id: string, body: FarmerCommand<FarmerSprayAmountCorrectionInput>) =>
+    apiFetch<FarmerSpraySubmissionDto>(
+      `/api/farmer/me/spray-records/${encodeURIComponent(id)}/amount-correction`,
+      { method: "POST", body: JSON.stringify(body) },
+    ),
   recordExistingSubmission: (
     id: string,
     body: FarmerCommand<Record<string, never>>,

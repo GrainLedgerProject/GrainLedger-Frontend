@@ -19,6 +19,7 @@ interface AuthState {
   cookieSession: boolean;
   isAuthenticated: boolean;
   isLoading: boolean;
+  sessionVerificationUnavailable: boolean;
   hasUnsavedDrafts: boolean;
 
   // Actions
@@ -93,6 +94,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   cookieSession: false,
   isAuthenticated: isSessionAuthenticated,
   isLoading: restoreOnLoad,
+  sessionVerificationUnavailable: false,
   hasUnsavedDrafts: false,
 
   setUser: (user) => {
@@ -153,6 +155,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       refreshToken: refresh,
       cookieSession: false,
       isLoading: false,
+      sessionVerificationUnavailable: false,
     }));
   },
 
@@ -167,6 +170,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       cookieSession: true,
       isAuthenticated: true,
       isLoading: false,
+      sessionVerificationUnavailable: false,
     }));
   },
 
@@ -198,6 +202,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       cookieSession: false,
       isAuthenticated: false,
       isLoading: false,
+      sessionVerificationUnavailable: false,
       hasUnsavedDrafts: false,
     }));
   },

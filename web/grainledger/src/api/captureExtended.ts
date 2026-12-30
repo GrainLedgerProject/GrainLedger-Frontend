@@ -98,6 +98,13 @@ export interface PreharvestReviewRequest {
   harvestDateSource?: string | null;
 }
 
+export interface PreharvestQuickCheckRequest {
+  plotSeasonId: string;
+  harvestOn?: string;
+  reason?: string;
+  evidenceRef?: string;
+}
+
 export interface PreharvestReviewDto {
   id: string;
   plotSeasonId: string;
@@ -153,10 +160,11 @@ export const preharvestEndpoints = {
       method: "POST",
       body: JSON.stringify(body),
     }),
-  quickCheck: (body: { plotSeasonId: string }) =>
+  quickCheck: (body: PreharvestQuickCheckRequest, signal?: AbortSignal) =>
     apiFetch<PreharvestReviewDto | { status: string; findings: string[] }>(
       "/api/preharvest/quick-check",
       {
+        signal,
         method: "POST",
         body: JSON.stringify(body),
       },

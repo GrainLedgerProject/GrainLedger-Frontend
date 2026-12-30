@@ -7,7 +7,7 @@ import { Modal } from "@/shared/ui/Modal";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { useProcurementHarvestDates } from "../hooks/useProcurementHarvestDates";
-import { procurementHarvestIssue } from "../model/procurementHarvest";
+import { procurementHarvestIssue, procurementReceiptDate } from "../model/procurementHarvest";
 import { completeQueuedProcurementScreening, type QueuedProcurement } from "../offline/procurementQueue";
 import { ProcurementLineScreening } from "./ProcurementLineScreening";
 
@@ -24,7 +24,8 @@ export function QueuedProcurementScreeningDialog({ record, onClose, onSaved }: {
   const [lines, setLines] = useState(() => (payload?.items ?? []).map((line) => ({
     ...line,
     harvestedOn: line.harvestedOn ?? "",
-    preharvestReviewId: line.preharvestReviewId ?? "",
+    preharvestReviewId: "",
+    harvestConfirmation: "",
   })));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -39,7 +40,7 @@ export function QueuedProcurementScreeningDialog({ record, onClose, onSaved }: {
   const lookupFailed = policy.isError || dates.isError;
   const pending = policy.isFetching || dates.isFetching;
 
-  function updateLine(itemId: string, patch: { harvestedOn?: string; preharvestReviewId?: string }) {
+  function updateLine(itemId: string, patch: Partial<Pick<(typeof lines)[number], "harvestedOn" | "preharvestReviewId" | "harvestConfirmation">>) {
     setLines((current) => current.map((line) => line.itemId === itemId ? { ...line, ...patch } : line));
   }
 
@@ -99,9 +100,17 @@ export function QueuedProcurementScreeningDialog({ record, onClose, onSaved }: {
               harvestedOn={line.harvestedOn}
               reportedHarvest={dates.data?.[line.plotSeasonId]}
               selectedReviewId={line.preharvestReviewId}
+              confirmation={line.harvestConfirmation}
+              maxHarvestDate={payload ? procurementReceiptDate(payload.receivedAt) : undefined}
+              allowSavedReview={false}
               required={required}
               disabled={saving || pending || lookupFailed}
-              onChangeHarvestedOn={(date) => updateLine(line.itemId, { harvestedOn: date })}
+              onChangeHarvestedOn={(date) => updateLine(line.itemId, {
+                harvestedOn: date, harvestConfirmation: "", preharvestReviewId: "",
+              })}
+              onChangeConfirmation={(value) => updateLine(line.itemId, {
+                harvestConfirmation: value, preharvestReviewId: "",
+              })}
               onSelectReview={(review) => updateLine(line.itemId, { preharvestReviewId: review?.id ?? "" })}
             />
           </section>

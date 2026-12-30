@@ -39,7 +39,12 @@ import { RecordPagination } from "@/shared/ui/RecordWorkspace";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { ProcurementLineScreening } from "../components/ProcurementLineScreening";
 import { useProcurementHarvestDates } from "../hooks/useProcurementHarvestDates";
-import { isProcurementHarvestRejection, procurementHarvestIssue } from "../model/procurementHarvest";
+import {
+  isProcurementHarvestRejection,
+  procurementHarvestIssue,
+  procurementReceiptDate,
+  procurementScreeningRetryMessage,
+} from "../model/procurementHarvest";
 import {
   Receipt,
   Plus,
@@ -85,6 +90,7 @@ interface ReceiptLineDraft {
   measuredUnit: string;
   moisturePercent: string;
   harvestedOn: string;
+  harvestConfirmation: string;
   preharvestReviewId: string;
 }
 
@@ -295,6 +301,7 @@ export const ProcurementReceiptPage: React.FC = () => {
     items: [],
   });
   const [submitting, setSubmitting] = useState(false);
+  const [screeningReset, setScreeningReset] = useState(0);
   const [discardOpen, setDiscardOpen] = useState(false);
   const [validation, setValidation] = useState<{ field: string; message: string } | null>(null);
   const [unconfirmed, setUnconfirmed] = useState(false);
@@ -441,6 +448,7 @@ export const ProcurementReceiptPage: React.FC = () => {
   const refData: CachedReferenceData | null = referenceQuery.data ?? localQuery.data?.reference ?? null;
   const allPlotSeasons = refData?.plotSeasons;
   const allPlots = refData?.plots;
+  const maxHarvestDate = procurementReceiptDate(formData.receivedAt);
   const preharvestRequired = policyQuery.data?.requireReviewForProcurement ?? false;
 
   const list = isOnline ? receiptQuery.data : undefined;
@@ -498,11 +506,13 @@ export const ProcurementReceiptPage: React.FC = () => {
           measuredUnit: "",
           moisturePercent: "",
           harvestedOn: "",
+          harvestConfirmation: "",
           preharvestReviewId: "",
         },
       ],
     };
     setInitialDraft(JSON.stringify(draft));
+    setScreeningReset(0);
     pendingRequest.current = null;
     setUnconfirmed(false);
     setFormError(null);
@@ -523,6 +533,7 @@ export const ProcurementReceiptPage: React.FC = () => {
           ? line.plotSeasonId
           : "",
         harvestedOn: allowedIds.has(line.plotSeasonId) ? line.harvestedOn : "",
+        harvestConfirmation: allowedIds.has(line.plotSeasonId) ? line.harvestConfirmation : "",
         preharvestReviewId: allowedIds.has(line.plotSeasonId)
           ? line.preharvestReviewId
           : "",
@@ -543,6 +554,7 @@ export const ProcurementReceiptPage: React.FC = () => {
           measuredUnit: "",
           moisturePercent: "",
           harvestedOn: "",
+          harvestConfirmation: "",
           preharvestReviewId: "",
         },
       ],
@@ -621,14 +633,15 @@ export const ProcurementReceiptPage: React.FC = () => {
         if (!/^[0-9]+(?:\.[0-9]+)?$/.test(line.moisturePercent) || Number(line.moisturePercent) > 100) {
           return rejectField(`${line.key}-moisture`, "Vui lòng nhập độ ẩm từ 0 đến 100%.");
         }
-        if (isOnline) {
-          if (!policyQuery.data || !harvestDates.data) {
-            setFormError("Đang xác minh lịch mùa vụ và chính sách sàng lọc. Vui lòng chờ.");
-            return;
-          }
-          const issue = procurementHarvestIssue(line, harvestDates.data[line.plotSeasonId], preharvestRequired, parsedReceivedAt.toISOString());
-          if (issue) return rejectField(`${line.key}-screening`, issue);
+        if (isOnline && (!policyQuery.data || !harvestDates.data)) {
+          setFormError("Đang xác minh lịch mùa vụ và chính sách sàng lọc. Vui lòng chờ.");
+          return;
         }
+        const issue = procurementHarvestIssue(
+          line, isOnline ? harvestDates.data?.[line.plotSeasonId] : undefined,
+          isOnline && preharvestRequired, parsedReceivedAt.toISOString(),
+        );
+        if (issue) return rejectField(`${line.key}-screening`, issue);
       }
     }
 
@@ -708,6 +721,16 @@ export const ProcurementReceiptPage: React.FC = () => {
       if (isProcurementHarvestRejection(error)) {
         void harvestDates.refetch();
         void policyQuery.refetch();
+        const retryMessage = procurementScreeningRetryMessage(error);
+        if (retryMessage) {
+          setFormData((current) => ({
+            ...current,
+            items: current.items.map((line) => ({ ...line, preharvestReviewId: "" })),
+          }));
+          setScreeningReset((revision) => revision + 1);
+          setFormError(`${retryMessage} ${error.message}`);
+          return;
+        }
       }
       if (!uncertain && error instanceof ApiError && error.problem?.errors) {
         const receiptFields: Record<string, string> = {
@@ -1466,6 +1489,7 @@ export const ProcurementReceiptPage: React.FC = () => {
                             handleUpdateLine(line.key, {
                               plotSeasonId: e.target.value,
                               harvestedOn: "",
+                              harvestConfirmation: "",
                               preharvestReviewId: "",
                             })
                           }
@@ -1567,35 +1591,47 @@ export const ProcurementReceiptPage: React.FC = () => {
                       {isOnline && line.plotSeasonId && (
                         <div {...validationAttrs(`${line.key}-screening`)} tabIndex={-1}>
                           <ProcurementLineScreening
-                            key={line.plotSeasonId}
+                            key={`${line.plotSeasonId}:${screeningReset}`}
                             plotSeasonId={line.plotSeasonId}
                             harvestedOn={line.harvestedOn}
                             reportedHarvest={harvestDates.data?.[line.plotSeasonId]}
                             selectedReviewId={line.preharvestReviewId}
+                            confirmation={line.harvestConfirmation}
+                            maxHarvestDate={maxHarvestDate}
+                            allowSavedReview={screeningReset === 0}
                             required={preharvestRequired}
-                            disabled={submitting || unconfirmed}
+                            disabled={submitting || unconfirmed || checkingHarvest || harvestDates.isError}
+                            onChangeConfirmation={(value) =>
+                              handleUpdateLine(line.key, { harvestConfirmation: value, preharvestReviewId: "" })
+                            }
                             onSelectReview={(review) =>
                               handleUpdateLine(line.key, {
                                 preharvestReviewId: review?.id ?? "",
                               })
                             }
                             onChangeHarvestedOn={(date) =>
-                              handleUpdateLine(line.key, { harvestedOn: date })
+                              handleUpdateLine(line.key, { harvestedOn: date, harvestConfirmation: "", preharvestReviewId: "" })
                             }
                           />
                           {fieldError(`${line.key}-screening`)}
                         </div>
                       )}
                       {!isOnline && line.plotSeasonId && (
-                        <label className="block space-y-1 text-xs">
-                          <span className="font-semibold text-ink-secondary">Ngày thu hoạch thực tế (nếu đã biết)</span>
-                          <input
-                            type="date"
-                            value={line.harvestedOn}
-                            onChange={(e) => handleUpdateLine(line.key, { harvestedOn: e.target.value })}
-                            className="block h-9 rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5"
-                          />
-                        </label>
+                        <div {...validationAttrs(`${line.key}-screening`)} tabIndex={-1}>
+                          <label className="block space-y-1 text-xs">
+                            <span className="font-semibold text-ink-secondary">Ngày thu hoạch thực tế (nếu đã biết)</span>
+                            <input
+                              type="date"
+                              max={maxHarvestDate}
+                              value={line.harvestedOn}
+                              onChange={(e) => handleUpdateLine(line.key, {
+                                harvestedOn: e.target.value, harvestConfirmation: "", preharvestReviewId: "",
+                              })}
+                              className="block h-9 rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5"
+                            />
+                          </label>
+                          {fieldError(`${line.key}-screening`)}
+                        </div>
                       )}
                     </div>
                   ))}

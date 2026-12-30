@@ -13,7 +13,7 @@ import { collectPages } from "@/api/query";
 import { useAuthStore } from "@/app/store/authStore";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
 import { Modal } from "@/shared/ui/Modal";
-import { RecordPagination } from "@/shared/ui/RecordWorkspace";
+import { RecordPagination, RecordQueryRefresh } from "@/shared/ui/RecordWorkspace";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { MarketFlag } from "@/shared/ui/MarketFlag";
 import { MarketSelect } from "@/shared/ui/MarketSelect";
@@ -209,18 +209,21 @@ export function PesticideProductsPage() {
             {text("Danh mục sản phẩm thuốc BVTV", "Pesticide products")}
           </h1>
         </div>
-        {canManage && (
-          <button
-            type="button"
-            onClick={startCreate}
-            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-accent-primary px-5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-accent-primary-dim dark:text-ink-inverse"
-          >
-            <Plus size={16} weight="bold" aria-hidden="true" />
-            <span>
-              {text("Thêm sản phẩm thuốc BVTV", "Add pesticide product")}
-            </span>
-          </button>
-        )}
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <RecordQueryRefresh queries={[products, markets, substances]} />
+          {canManage && (
+            <button
+              type="button"
+              onClick={startCreate}
+              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-accent-primary px-5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-accent-primary-dim dark:text-ink-inverse"
+            >
+              <Plus size={16} weight="bold" aria-hidden="true" />
+              <span>
+                {text("Thêm sản phẩm thuốc BVTV", "Add pesticide product")}
+              </span>
+            </button>
+          )}
+        </div>
       </header>
 
       <Feedback error={products.error} />

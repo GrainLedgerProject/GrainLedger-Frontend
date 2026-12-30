@@ -18,6 +18,7 @@ const DB_NAME = "grainledger-pending-commands";
 const DB_VERSION = 1;
 const STORE_NAME = "commands";
 const SESSION_PREFIX = "grainledger.pendingCommand.";
+const pendingReads = new Map<string, Promise<PendingCommandRecord | null>>();
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 let ownerKeyReader: () => string | null = () => apiSession.read().ownerKey;
@@ -186,25 +187,34 @@ export async function loadPendingCommand<T>(
 ): Promise<PendingCommandRecord<T> | null> {
   const cached = readPendingCommandSync<T>(storageKey);
   if (cached) return cached;
-  try {
-    const row = (await withPendingStore("readonly", (store) =>
-      store.get(storageKey),
-    )) as PendingCommandRecord<T> | undefined;
-    if (!row || typeof row.operationId !== "string") return null;
-    if (isExpired(row)) {
-      void clearPendingCommand(storageKey);
-      return null;
-    }
-    writeSessionPendingCommand(row);
-    return row;
-  } catch {
-    return null;
-  }
+  const pendingRead = pendingReads.get(storageKey);
+  if (pendingRead) return pendingRead as Promise<PendingCommandRecord<T> | null>;
+
+  const read = withPendingStore("readonly", (store) => store.get(storageKey))
+    .then((value) => {
+      // A later save or clear owns the slot as soon as it starts.
+      if (pendingReads.get(storageKey) !== read) return readPendingCommandSync<T>(storageKey);
+      const row = value as PendingCommandRecord<T> | undefined;
+      if (!row || typeof row.operationId !== "string") return null;
+      if (isExpired(row)) {
+        void clearPendingCommand(storageKey);
+        return null;
+      }
+      writeSessionPendingCommand(row);
+      return row;
+    })
+    .catch(() => null)
+    .finally(() => {
+      if (pendingReads.get(storageKey) === read) pendingReads.delete(storageKey);
+    });
+  pendingReads.set(storageKey, read);
+  return read;
 }
 
 export function savePendingCommandSync<T>(
   record: PendingCommandRecord<T>,
 ): void {
+  pendingReads.delete(record.storageKey);
   writeSessionPendingCommand(record);
   void withPendingStore("readwrite", (store) => store.put(record)).catch(
     () => undefined,
@@ -212,6 +222,7 @@ export function savePendingCommandSync<T>(
 }
 
 export async function clearPendingCommand(storageKey: string): Promise<void> {
+  pendingReads.delete(storageKey);
   removeSessionPendingCommand(storageKey);
   try {
     await withPendingStore("readwrite", (store) => store.delete(storageKey));

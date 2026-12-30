@@ -14,6 +14,7 @@ import { procurementEndpoints } from "@/api/procurement";
 import { collectPages } from "@/api/query";
 import { useAuthStore } from "@/app/store/authStore";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
+import { RecordQueryRefresh } from "@/shared/ui/RecordWorkspace";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { MarketFlag } from "@/shared/ui/MarketFlag";
 import { MarketSelect } from "@/shared/ui/MarketSelect";
@@ -245,12 +246,17 @@ export function PreharvestScreeningPage() {
             {text("SÀNG LỌC TRƯỚC THU HOẠCH", "PREHARVEST SCREENING")}
           </span>
         </div>
-        <h1 className="mt-1 font-display text-2xl font-bold text-ink-primary">
-          {text(
-            "Sàng lọc trước thu hoạch & Quy tắc dùng thuốc",
-            "Preharvest screening & use rules",
-          )}
-        </h1>
+        <div className="mt-1 flex items-start justify-between gap-3">
+          <h1 className="min-w-0 font-display text-2xl font-bold text-ink-primary">
+            {text(
+              "Sàng lọc trước thu hoạch & Quy tắc dùng thuốc",
+              "Preharvest screening & use rules",
+            )}
+          </h1>
+          <RecordQueryRefresh
+            queries={[policy, plotSeasons, markets, substances, reviews, selectedCalendar, rules]}
+          />
+        </div>
       </header>
 
       <Feedback error={policy.error ?? reviews.error ?? rules.error ?? error} />

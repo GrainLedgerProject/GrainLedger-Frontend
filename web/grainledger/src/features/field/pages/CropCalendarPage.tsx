@@ -11,6 +11,7 @@ import { Link, useInRouterContext, useSearchParams } from "react-router-dom";
 import { cropCalendarEndpoints } from "@/api/captureExtended";
 import { useAuthStore } from "@/app/store/authStore";
 import { GrainLoader } from "@/shared/ui/GrainLoader";
+import { RecordQueryRefresh } from "@/shared/ui/RecordWorkspace";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { Feedback } from "@/shared/ui/Workflow";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
@@ -219,9 +220,12 @@ export function CropCalendarPage() {
             {text("LỊCH MÙA VỤ & THU HOẠCH", "CROP CALENDAR & HARVEST")}
           </span>
         </div>
-        <h1 className="mt-1 font-display text-2xl font-bold text-ink-primary">
-          {text("Tổng quan lịch mùa vụ", "Crop calendar overview")}
-        </h1>
+        <div className="mt-1 flex items-start justify-between gap-3">
+          <h1 className="min-w-0 font-display text-2xl font-bold text-ink-primary">
+            {text("Tổng quan lịch mùa vụ", "Crop calendar overview")}
+          </h1>
+          <RecordQueryRefresh queries={[overview, detail]} />
+        </div>
       </header>
 
       <Feedback error={overview.error ?? detail.error ?? error} />

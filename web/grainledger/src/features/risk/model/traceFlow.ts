@@ -1,3 +1,5 @@
+import { formatCompactKg } from "./traceSourceSummary";
+import { traceContainerStatus } from "./tracePresentation";
 import type { LoadingEdge } from "@/api/containerExecution";
 import { Decimal } from "@/shared/utils/decimalMass";
 
@@ -171,21 +173,6 @@ export function traceStageLabel(
   return stage || (locale === "vi" ? "Lô hàng" : "Lot");
 }
 
-function traceContainerStatusLabel(
-  status: string | undefined,
-  locale: "vi" | "en" = "vi",
-): string {
-  const key = (status ?? "").toUpperCase();
-  const map: Record<string, [string, string]> = {
-    PLANNED: ["Đã lập kế hoạch", "Planned"],
-    LOADING: ["Đang xếp hàng", "Loading"],
-    CLOSED: ["Đã đóng container", "Closed"],
-  };
-  const found = map[key];
-  if (found) return locale === "vi" ? found[0] : found[1];
-  return status || "Container";
-}
-
 function traceRestrictionLabel(
   restriction: string,
   locale: "vi" | "en" = "vi",
@@ -200,15 +187,6 @@ function traceRestrictionLabel(
   const found = map[key];
   if (found) return locale === "vi" ? found[0] : found[1];
   return restriction;
-}
-
-function formatKg(value: string | undefined): string {
-  if (!value) return "0";
-  try {
-    return new Decimal(value).toDecimalPlaces(3).toFixed();
-  } catch {
-    return value;
-  }
 }
 
 function buildContainerFlowNode({
@@ -241,10 +219,10 @@ function buildContainerFlowNode({
     meta.push(`${locale === "vi" ? "Dòng loading" : "Loading lines"}: ${lineCount}`);
   }
   if (info?.linkedLoadedKg != null) {
-    meta.push(`${locale === "vi" ? "Thực xếp liên kết" : "Linked loaded"}: ${formatKg(info.linkedLoadedKg)} kg`);
+    meta.push(`${locale === "vi" ? "Thực xếp liên kết" : "Linked loaded"}: ${formatCompactKg(info.linkedLoadedKg, locale)} kg`);
   }
   if (info?.sourceLoadedKg != null) {
-    meta.push(`${locale === "vi" ? "Quy thuộc nguồn gốc" : "Source attributed"}: ${formatKg(info.sourceLoadedKg)} kg`);
+    meta.push(`${locale === "vi" ? "Quy thuộc nguồn gốc" : "Source attributed"}: ${formatCompactKg(info.sourceLoadedKg, locale)} kg`);
   }
   if (info?.restricted && !info?.held) {
     meta.push(locale === "vi" ? "Lô đã nạp đang bị hạn chế" : "Loaded lot restricted");
@@ -256,7 +234,7 @@ function buildContainerFlowNode({
     id: `container:${containerId}`,
     kind: "container",
     label: info?.code || (containerId === focusContainerId ? containerLabel : undefined) || containerId.slice(0, 12),
-    sublabel: traceContainerStatusLabel(info?.status, locale),
+    sublabel: traceContainerStatus(info?.status, (vi, en) => locale === "vi" ? vi : en).label,
     badge: info?.held ? "HOLD container" : info?.restricted ? (locale === "vi" ? "Lô hạn chế" : "Restricted lot") : undefined,
     meta,
     containerId,
@@ -372,9 +350,9 @@ export function buildTraceFlowGraph({
     const physicalKg = lot.quantityKg ?? positionQuantity;
     const availKg = lot.availableKg ?? positionAvailable;
     const meta: string[] = [];
-    if (lot.producedKg) meta.push(`${locale === "vi" ? "Sản lượng" : "Produced"}: ${formatKg(lot.producedKg)} kg`);
-    if (physicalKg) meta.push(`${locale === "vi" ? "Tồn vật lý" : "Physical"}: ${formatKg(physicalKg)} kg`);
-    if (availKg) meta.push(`${locale === "vi" ? "Khả dụng" : "Available"}: ${formatKg(availKg)} kg`);
+    if (lot.producedKg) meta.push(`${locale === "vi" ? "Sản lượng" : "Produced"}: ${formatCompactKg(lot.producedKg, locale)} kg`);
+    if (physicalKg) meta.push(`${locale === "vi" ? "Tồn vật lý" : "Physical"}: ${formatCompactKg(physicalKg, locale)} kg`);
+    if (availKg) meta.push(`${locale === "vi" ? "Khả dụng" : "Available"}: ${formatCompactKg(availKg, locale)} kg`);
     if (lot.restrictions?.length) {
       meta.push(
         `${locale === "vi" ? "Hạn chế" : "Restrictions"}: ${lot.restrictions
@@ -445,7 +423,7 @@ export function buildTraceFlowGraph({
         id: inEdgeId,
         from: fromLotKey,
         to: opNodeId,
-        label: `${formatKg(e.inputConsumedKg)} kg`,
+        label: `${formatCompactKg(e.inputConsumedKg, locale)} kg`,
       });
     }
     const outEdgeId = `${opNodeId}->${toLotKey}`;
@@ -454,7 +432,7 @@ export function buildTraceFlowGraph({
         id: outEdgeId,
         from: opNodeId,
         to: toLotKey,
-        label: e.outputProducedKg ? `${formatKg(e.outputProducedKg)} kg` : "",
+        label: e.outputProducedKg ? `${formatCompactKg(e.outputProducedKg, locale)} kg` : "",
       });
     }
   }
@@ -475,7 +453,7 @@ export function buildTraceFlowGraph({
       id: custodyKey,
       kind: "custody",
       label: traceRelationLabel(kindLabel, locale),
-      sublabel: evt.quantityKg ? `${formatKg(evt.quantityKg)} kg` : (evt.revision ? `rev ${evt.revision}` : kindLabel),
+      sublabel: evt.quantityKg ? `${formatCompactKg(evt.quantityKg, locale)} kg` : (evt.revision ? `rev ${evt.revision}` : kindLabel),
       meta: [
         locLine,
         ...(evt.occurredAt ? [new Date(evt.occurredAt).toLocaleString(locale === "vi" ? "vi-VN" : "en-GB")] : []),
@@ -486,7 +464,7 @@ export function buildTraceFlowGraph({
       id: `${lotKey}->${custodyKey}`,
       from: lotKey,
       to: custodyKey,
-      label: evt.quantityKg ? `${formatKg(evt.quantityKg)} kg` : "",
+      label: evt.quantityKg ? `${formatCompactKg(evt.quantityKg, locale)} kg` : "",
     });
   }
 
@@ -523,7 +501,7 @@ export function buildTraceFlowGraph({
       id: `${fromLotKey}->${containerKey}`,
       from: fromLotKey,
       to: containerKey,
-      label: `${formatKg(edge.quantityKg)} kg`,
+      label: `${formatCompactKg(edge.quantityKg, locale)} kg`,
     });
   }
 

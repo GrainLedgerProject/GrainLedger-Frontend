@@ -60,11 +60,13 @@ import {
   formatCompactKg,
 } from "../model/traceSourceSummary";
 import { riskPaths } from "../paths";
+import { traceContainerStatus, tracePlanStatus } from "../model/tracePresentation";
 
 const pageSize = 25;
 const uuidRegex = /^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$/;
-const filterField =
-  "w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
+const fieldStyle =
+  "rounded-lg border border-ink-tertiary/25 bg-surface-base px-3 py-2 text-xs text-ink-primary dark:bg-surface-raised";
+const filterField = `w-full ${fieldStyle}`;
 const tableClass =
   "overflow-x-auto rounded-2xl border border-ink-tertiary/20 bg-surface-base shadow-xs dark:bg-surface-raised";
 const tableHeader =
@@ -88,6 +90,7 @@ interface TraceResult {
   asOf: string;
   sourceContributionsVisible?: boolean;
   positivePathCoverage?: string;
+  containerCoverage?: string;
   findings?: string[];
   root?: { id: string };
   labOrigin?: { reportId: string; resultId: string; lotId: string };
@@ -252,7 +255,8 @@ export function TraceabilityPage() {
     user?.role === "CUSTOMER_MANAGER" &&
     Boolean(user?.permissions.includes("holds.manage"));
   const canOpenContainerTrace = canAccessContainerTrace(user);
-  const canOpenPlan = Boolean(user?.permissions.includes("export-orders.read"));
+  const canOpenPlan = user?.role !== "CUSTOMER_EXPORT_OFFICER" &&
+    Boolean(user?.permissions.includes("export-orders.read"));
   const canEvaluateResidue = Boolean(
     user?.permissions.includes("residue.evaluate"),
   );
@@ -286,6 +290,7 @@ export function TraceabilityPage() {
   const [page, setPage] = useState(1);
   const [runLabKey, setRunLabKey] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [secondaryControlsOpen, setSecondaryControlsOpen] = useState(false);
   const [journeyOpen, setJourneyOpen] = useState(false);
   const [holdModalOpen, setHoldModalOpen] = useState(false);
   const [refreshNonce, setRefreshNonce] = useState(0);
@@ -405,7 +410,22 @@ export function TraceabilityPage() {
     },
   });
 
-  const r = trace.error ? undefined : trace.data;
+  const r = useMemo(() => {
+    if (trace.error || !trace.data) return undefined;
+    if (canSources && trace.data.sourceContributionsVisible !== false) return trace.data;
+    return {
+      ...trace.data,
+      sourceContributionsVisible: false,
+      actualContainers: trace.data.actualContainers?.map((container) => ({
+        ...container,
+        sourceLoadedKg: undefined,
+      })),
+      loadingEdges: trace.data.loadingEdges?.map((edge) => ({
+        ...edge,
+        lines: edge.lines.map((line) => ({ ...line, sourceContributions: undefined })),
+      })),
+    };
+  }, [canSources, trace.data, trace.error]);
   const focusRootLotId = r?.root?.id || lot;
   const orderedLots = useMemo(
     () =>
@@ -712,45 +732,59 @@ export function TraceabilityPage() {
         />
       )}
 
-      {/* Compact Control Bar when trace result is loaded */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-ink-tertiary/20 bg-surface-base px-4 py-2.5 shadow-xs dark:bg-surface-raised">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          {r && (
-            <button
-              type="button"
-              aria-expanded={pickerOpen}
-              onClick={() => setPickerOpen((open) => !open)}
-              className="inline-flex items-center gap-1.5 rounded-full border border-accent-primary/30 bg-accent-primary/10 px-3 py-1.5 font-semibold text-accent-primary hover:bg-accent-primary/15"
-            >
-              {pickerOpen ? (
-                <CaretUp size={13} aria-hidden="true" />
-              ) : (
-                <CaretDown size={13} aria-hidden="true" />
-              )}
-              <span>
-                {pickerOpen
-                  ? text("Thu gọn chọn lô", "Hide lot selector")
-                  : text("Đổi lô", "Change lot")}
-              </span>
-            </button>
-          )}
-
-          <select
-            aria-label={text("Hướng truy vết", "Trace direction")}
-            className={`${filterField} w-auto py-1.5`}
-            disabled={Boolean(report && labResult)}
-            value={direction}
-            onChange={(e) => updateFilter("direction", e.target.value)}
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-ink-tertiary/20 bg-surface-base px-3 py-2 text-xs shadow-xs dark:bg-surface-raised">
+        {r && (
+          <button
+            type="button"
+            aria-expanded={pickerOpen}
+            onClick={() => setPickerOpen((open) => !open)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-accent-primary/30 bg-accent-primary/10 px-3 py-1.5 font-semibold text-accent-primary hover:bg-accent-primary/15"
           >
-            <option value="forward">{text("Xuôi dòng", "Forward")}</option>
-            {canSources && (
-              <option value="backward">{text("Ngược dòng", "Backward")}</option>
+            {pickerOpen ? (
+              <CaretUp size={13} aria-hidden="true" />
+            ) : (
+              <CaretDown size={13} aria-hidden="true" />
             )}
-          </select>
+            <span>
+              {pickerOpen
+                ? text("Thu gọn chọn lô", "Hide lot selector")
+                : text("Đổi lô", "Change lot")}
+            </span>
+          </button>
+        )}
 
+        <select
+          aria-label={text("Hướng truy vết", "Trace direction")}
+          className={`${fieldStyle} max-w-full py-1.5`}
+          disabled={Boolean(report && labResult)}
+          value={direction}
+          onChange={(e) => updateFilter("direction", e.target.value)}
+        >
+          <option value="forward">{text("Xuôi dòng", "Forward")}</option>
+          {canSources && (
+            <option value="backward">{text("Ngược dòng", "Backward")}</option>
+          )}
+        </select>
+
+        {r && (
+          <button
+            type="button"
+            aria-expanded={secondaryControlsOpen}
+            aria-controls="trace-secondary-controls"
+            onClick={() => setSecondaryControlsOpen((open) => !open)}
+            className="inline-flex items-center gap-1 rounded-full border border-ink-tertiary/25 bg-surface-raised px-3 py-1.5 font-semibold text-ink-primary sm:hidden"
+          >
+            <CaretDown size={13} aria-hidden="true" />
+            {text("Tùy chọn", "Options")}
+          </button>
+        )}
+        <div
+          id="trace-secondary-controls"
+          className={`${r && !secondaryControlsOpen ? "hidden sm:flex" : "flex"} w-full flex-wrap items-center gap-2 sm:w-auto`}
+        >
           <select
             aria-label={text("Phạm vi thời gian", "View")}
-            className={`${filterField} w-auto py-1.5`}
+            className={`${fieldStyle} max-w-full py-1.5`}
             value={view}
             onChange={(e) => updateFilter("view", e.target.value)}
           >
@@ -772,18 +806,17 @@ export function TraceabilityPage() {
               </span>
             </button>
           )}
+          {canIssueHold && r && orderedLots.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setHoldModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-full bg-accent-danger px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-accent-danger/90"
+            >
+              <ShieldWarning size={14} weight="fill" aria-hidden="true" />
+              <span>{text("Đặt HOLD kèm chứng cứ", "Place HOLD with evidence")}</span>
+            </button>
+          )}
         </div>
-
-        {canIssueHold && r && orderedLots.length > 0 && (
-          <button
-            type="button"
-            onClick={() => setHoldModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full bg-accent-danger px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-accent-danger/90"
-          >
-            <ShieldWarning size={14} weight="fill" aria-hidden="true" />
-            <span>{text("Đặt HOLD kèm chứng cứ", "Place HOLD with evidence")}</span>
-          </button>
-        )}
       </div>
 
       {canReadLab && choosingLab && (
@@ -825,8 +858,10 @@ export function TraceabilityPage() {
                     : ""}
                 </p>
               ) : (
-                <p className="font-mono text-[11px] text-ink-secondary break-all">
-                  Report: {report} · Result: {labResult}
+                <p className="text-ink-secondary">
+                  {labReportDetail.isError
+                    ? text("Không thể tải thông tin kết quả Lab", "Unable to load lab result information")
+                    : text("Đang tải thông tin kết quả Lab…", "Loading lab result information…")}
                 </p>
               )}
             </div>
@@ -1161,21 +1196,6 @@ export function TraceabilityPage() {
                   </div>
                 )}
 
-                {r.labOrigin && (
-                  <p className="text-xs">
-                    <Link
-                      className="font-semibold text-accent-primary underline"
-                      to={labResultPath(r.labOrigin.reportId)}
-                    >
-                      {text("Kết quả lab khởi đầu", "Starting lab report")}
-                    </Link>
-                    {" · "}
-                    <span className="font-mono text-ink-secondary">
-                      {r.labOrigin.resultId}
-                    </span>
-                  </p>
-                )}
-
                 {r.positivePathCoverage === "PARTIAL_LEGACY" && (
                   <p
                     role="status"
@@ -1194,13 +1214,10 @@ export function TraceabilityPage() {
                     "Tóm tắt Truy xuất nhanh",
                     "Quick Trace Summary",
                   )}
-                  className="rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 shadow-xs dark:bg-surface-raised space-y-3"
+                  className="space-y-2.5 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-3 shadow-xs dark:bg-surface-raised sm:p-4"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="space-y-1">
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
-                        {text("Tóm tắt Truy xuất nhanh", "Quick Trace Summary")}
-                      </span>
                       <div className="flex flex-wrap items-center gap-2">
                         <h2 className="font-mono text-lg font-bold text-ink-primary">
                           {focusLot?.code ?? lot}
@@ -1265,6 +1282,170 @@ export function TraceabilityPage() {
                       ))}
                     </div>
                   </div>
+
+                  {r.labOrigin && (
+                    <p className="text-xs">
+                      <Link
+                        className="font-semibold text-accent-primary underline"
+                        to={labResultPath(r.labOrigin.reportId)}
+                      >
+                        {text("Kết quả lab khởi đầu", "Starting lab report")}
+                      </Link>
+                        {(selectedLabSummary?.sampleCode || selectedLabSummary?.testLabel) && (
+                          <span className="text-ink-secondary">
+                            {" · "}{selectedLabSummary.sampleCode || selectedLabSummary.testLabel}
+                          </span>
+                        )}
+                    </p>
+                  )}
+
+                  {direction === "forward" && (
+                    <div className="grid gap-2">
+                      {!!r.actualContainers?.length && (
+                        <section className="space-y-2 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 shadow-xs dark:bg-surface-raised">
+                          <h3 className="text-xs font-semibold text-ink-primary">
+                            {text(
+                              "Container đã thực xếp bị ảnh hưởng",
+                              "Affected actual containers",
+                            )}
+                          </h3>
+                          <ul className="space-y-1.5 text-xs">
+                            {r.actualContainers.map((container) => {
+                              const state = traceContainerStatus(container.status, text);
+                              return (
+                                <li
+                                  key={container.containerId}
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-tertiary/15 bg-surface-raised/40 px-3 py-2"
+                                >
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <Link
+                                      className="font-mono font-bold text-accent-primary underline"
+                                      to={containerLink(
+                                        container.containerId,
+                                        container.status,
+                                      )}
+                                    >
+                                      {container.code}
+                                    </Link>
+                                    <StatusBadge
+                                      status={container.held ? "HOLD" : state.badge}
+                                      label={state.label}
+                                      size="sm"
+                                    />
+                                    {container.held && (
+                                      <StatusBadge
+                                        status="HOLD"
+                                        label={text("Container bị HOLD", "Container on HOLD")}
+                                        size="sm"
+                                      />
+                                    )}
+                                    {container.restricted && (
+                                      <StatusBadge
+                                        status="STALE"
+                                        label={text(
+                                          "Lô đã nạp hạn chế",
+                                          "Loaded lot restricted",
+                                        )}
+                                        size="sm"
+                                      />
+                                    )}
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-3 font-mono text-ink-secondary">
+                                    <span>
+                                      {text("Khối lượng thực xếp liên quan", "Linked loaded mass")}:{" "}
+                                      <strong className="text-ink-primary">
+                                        {formatCompactKg(container.linkedLoadedKg, locale)} kg
+                                      </strong>
+                                    </span>
+                                    {container.sourceLoadedKg != null && (
+                                      <span className="font-semibold text-accent-primary">
+                                        {text(
+                                          "Từ nguồn đang truy",
+                                          "Attributed from traced source",
+                                        )}
+                                        : <strong>{formatCompactKg(container.sourceLoadedKg, locale)} kg</strong>
+                                      </span>
+                                    )}
+                                  </div>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        </section>
+                      )}
+
+                      {!r.actualContainers?.length && (
+                        <p className="text-xs text-ink-secondary">
+                          {r.complete && r.containerCoverage !== "NOT_INSTALLED" && r.actualContainers
+                            ? text("Chưa có thực xếp được xác nhận", "No confirmed container loading")
+                            : text("Chưa đủ dữ liệu thực xếp", "Actual loading coverage incomplete")}
+                        </p>
+                      )}
+
+                      {!!r.affectedPlans?.length && (
+                        <details className="rounded-xl border border-ink-tertiary/20 bg-surface-raised/30 p-3" open={!r.actualContainers?.length}>
+                          <summary className="cursor-pointer text-xs font-semibold text-ink-primary">
+                              {text(
+                                "Phương án dự kiến liên quan",
+                                "Related planned allocations",
+                              )}
+                            {" · "}{r.affectedPlans.length}
+                          </summary>
+                          <ul className="mt-2 space-y-1.5 text-xs">
+                            {r.affectedPlans.map((plan) => (
+                              <li
+                                key={`${plan.proposalId}:${plan.planId}`}
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-tertiary/15 bg-surface-raised/40 px-3 py-2"
+                              >
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <Link
+                                    className="font-mono font-bold text-accent-primary underline"
+                                    to={containerLink(plan.containerId, r.actualContainers?.find((item) => item.containerId === plan.containerId)?.status)}
+                                  >
+                                    {plan.containerCode}
+                                  </Link>
+                                  <span className="font-mono text-ink-secondary">
+                                    v{plan.version}
+                                  </span>
+                                  <StatusBadge {...tracePlanStatus(plan.status, text)} size="sm" />
+                                  {r.actualContainers?.some((item) => item.containerId === plan.containerId) && (
+                                    <span className="text-ink-secondary">
+                                      {text("Container đã có thực xếp", "Container has actual loading")}
+                                    </span>
+                                  )}
+                                </div>
+                                {canOpenPlan && (
+                                  <Link
+                                    to={planReviewPath(plan.planId)}
+                                    className="text-[11px] font-semibold text-accent-primary hover:underline"
+                                  >
+                                    {text("Mở phương án →", "Open plan →")}
+                                  </Link>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                    </div>
+                  )}
+
+                  <TraceSourceTable
+                    key={traceScopeKey}
+                    summary={sourceSummary}
+                    complete={r.complete}
+                    positivePathCoverage={r.positivePathCoverage}
+                    onTraceFromLab={(rId, resId) => {
+                      setRunLabKey(null);
+                      pendingLotIdRef.current = null;
+                      setParams(
+                        { reportId: rId, resultId: resId, view },
+                        { preventScrollReset: true },
+                      );
+                    }}
+                  />
+
+                  <TraceSafetySummaryCard safety={safetySummary} />
 
                   <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs">
                     <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 px-3 py-2">
@@ -1384,29 +1565,9 @@ export function TraceabilityPage() {
                     </div>
                   </dl>
 
-                  {/* Cultivation & Safety Summary directly after identification */}
-                  <TraceSafetySummaryCard safety={safetySummary} />
-
-                  {/* Unified Source Table kept inside the top Quick Summary area */}
-                  <TraceSourceTable
-                    key={traceScopeKey}
-                    summary={sourceSummary}
-                    complete={r.complete}
-                    positivePathCoverage={r.positivePathCoverage}
-                    onTraceFromLab={(rId, resId) => {
-                      setRunLabKey(null);
-                      pendingLotIdRef.current = null;
-                      setParams(
-                        { reportId: rId, resultId: resId, view },
-                        { preventScrollReset: true },
-                      );
-                    }}
-                  />
-
                   <TraceMilestoneStrip
                     summary={sourceSummary}
                     sprayDeclarationCount={safetySummary.spray.declarationCount}
-                    lots={r.lots}
                     edges={edgesList}
                     operations={operationsList}
                     loadingEdges={r.loadingEdges ?? []}
@@ -1421,153 +1582,6 @@ export function TraceabilityPage() {
                   />
                 </section>
 
-                {/* Forward trace impact summary (visible directly when direction is forward) */}
-                {direction === "forward" &&
-                  (Boolean(r.affectedPlans?.length) ||
-                    Boolean(r.actualContainers?.length)) && (
-                    <div className="grid gap-3 md:grid-cols-2">
-                      {!!r.affectedPlans?.length && (
-                        <section className="space-y-2 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 shadow-xs dark:bg-surface-raised">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <h3 className="text-xs font-semibold text-ink-primary">
-                              {text(
-                                "Phương án bị ảnh hưởng trước khi nạp container",
-                                "Affected blend plans (pre-loading)",
-                              )}
-                            </h3>
-                            <StatusBadge
-                              status="PENDING"
-                              size="sm"
-                              label={`${r.affectedPlans.length}`}
-                            />
-                          </div>
-                          <ul className="space-y-1.5 text-xs">
-                            {r.affectedPlans.map((plan) => (
-                              <li
-                                key={`${plan.proposalId}:${plan.planId}`}
-                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-tertiary/15 bg-surface-raised/40 px-3 py-2"
-                              >
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <Link
-                                    className="font-mono font-bold text-accent-primary underline"
-                                    to={containerLink(plan.containerId)}
-                                  >
-                                    {plan.containerCode}
-                                  </Link>
-                                  <span className="font-mono text-ink-secondary">
-                                    v{plan.version}
-                                  </span>
-                                  <StatusBadge
-                                    status={
-                                      plan.activeApproval
-                                        ? "COMPLIANT"
-                                        : plan.status === "REJECTED" ||
-                                            plan.status === "REVOKED" ||
-                                            plan.status === "HOLD"
-                                          ? "HOLD"
-                                          : "PENDING"
-                                    }
-                                    label={
-                                      plan.activeApproval
-                                        ? `${plan.status} · ${text("Đang bảo lưu", "Reserved")}`
-                                        : plan.status
-                                    }
-                                    size="sm"
-                                  />
-                                </div>
-                                {canOpenPlan && (
-                                  <Link
-                                    to={planReviewPath(plan.planId)}
-                                    className="text-[11px] font-semibold text-accent-primary hover:underline"
-                                  >
-                                    {text("Mở phương án →", "Open plan →")}
-                                  </Link>
-                                )}
-                              </li>
-                            ))}
-                          </ul>
-                        </section>
-                      )}
-
-                      {!!r.actualContainers?.length && (
-                        <section className="space-y-2 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 shadow-xs dark:bg-surface-raised">
-                          <h3 className="text-xs font-semibold text-ink-primary">
-                            {text(
-                              "Container đã thực xếp bị ảnh hưởng",
-                              "Affected actual containers",
-                            )}
-                          </h3>
-                          <ul className="space-y-1.5 text-xs">
-                            {r.actualContainers.map((container) => (
-                              <li
-                                key={container.containerId}
-                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-tertiary/15 bg-surface-raised/40 px-3 py-2"
-                              >
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <Link
-                                    className="font-mono font-bold text-accent-primary underline"
-                                    to={containerLink(
-                                      container.containerId,
-                                      container.status,
-                                    )}
-                                  >
-                                    {container.code}
-                                  </Link>
-                                  <StatusBadge
-                                    status={
-                                      container.held
-                                        ? "HOLD"
-                                        : container.status === "CLOSED"
-                                          ? "COMPLIANT"
-                                          : "PENDING"
-                                    }
-                                    label={container.status}
-                                    size="sm"
-                                  />
-                                  {container.held && (
-                                    <StatusBadge
-                                      status="HOLD"
-                                      label="Container HOLD"
-                                      size="sm"
-                                    />
-                                  )}
-                                  {container.restricted && (
-                                    <StatusBadge
-                                      status="STALE"
-                                      label={text(
-                                        "Lô đã nạp hạn chế",
-                                        "Loaded lot restricted",
-                                      )}
-                                      size="sm"
-                                    />
-                                  )}
-                                </div>
-                                <div className="flex flex-wrap items-center gap-3 font-mono text-ink-secondary">
-                                  <span>
-                                    {text("Liên kết từ lô nguồn", "Linked loaded")}:{" "}
-                                    <strong className="text-ink-primary">
-                                      {container.linkedLoadedKg} kg
-                                    </strong>
-                                  </span>
-                                  {container.sourceLoadedKg != null && (
-                                    <span className="font-semibold text-accent-primary">
-                                      {text(
-                                        "Quy thuộc từ nguồn đang truy",
-                                        "Attributed from traced source",
-                                      )}
-                                      : <strong>{container.sourceLoadedKg} kg</strong>
-                                    </span>
-                                  )}
-                                </div>
-                              </li>
-                            ))}
-                          </ul>
-                        </section>
-                      )}
-                    </div>
-                  )}
-
-                {/* Lot Journey (Table / Flowchart + Loading Details) */}
                 <TraceJourneySection
                   sectionId="lot-trace-journey"
                   open={journeyOpen}
@@ -1634,6 +1648,26 @@ export function TraceabilityPage() {
                   traceId={r.traceId}
                   subjectLabel={text("UUID lô đích", "Target lot UUID")}
                   subjectUuid={focusRootLotId || lot}
+                  additionalFields={[
+                    ...(r.labOrigin ? [
+                      { label: text("UUID phiếu Lab", "Lab report UUID"), value: r.labOrigin.reportId },
+                      { label: text("UUID kết quả Lab", "Lab result UUID"), value: r.labOrigin.resultId },
+                    ] : []),
+                    ...(r.actualContainers ?? []).map((item) => ({
+                      label: item.code,
+                      value: [
+                        item.status,
+                        `${item.linkedLoadedKg} kg`,
+                        ...(item.sourceLoadedKg != null
+                          ? [`${item.sourceLoadedKg} kg`]
+                          : []),
+                      ].join(" · "),
+                    })),
+                    ...(r.affectedPlans ?? []).map((plan) => ({
+                      label: `${plan.containerCode} · v${plan.version}`,
+                      value: plan.status,
+                    })),
+                  ]}
                   exactTargetMassKg={focusLot?.producedKg}
                   asOf={r.asOf}
                   schemaVersion={r.schemaVersion}

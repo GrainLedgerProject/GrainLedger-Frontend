@@ -246,7 +246,7 @@ describe("workflow routes", () => {
     const runBtn = await screen.findByRole("button", { name: /Chạy truy vết|Run trace/ });
     expect(trace).not.toHaveBeenCalled();
     fireEvent.click(runBtn);
-    await screen.findByText("Tóm tắt Truy xuất nhanh");
+    await screen.findByRole("region", { name: "Tóm tắt Truy xuất nhanh" });
     expect(trace).toHaveBeenCalledWith({ reportId: "report", resultId: "result", view: "history" });
   });
   it("renders persisted contribution percentages and current source labels", async () => {

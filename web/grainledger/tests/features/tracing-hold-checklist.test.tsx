@@ -520,7 +520,7 @@ describe("Tracing & Container HOLD checklist", () => {
 
     mount(<TraceabilityPage />, "/?lotId=11111111-1111-4111-8111-111111111111&direction=forward");
 
-    await screen.findByText("Tóm tắt Truy xuất nhanh");
+    await screen.findByRole("region", { name: "Tóm tắt Truy xuất nhanh" });
     expect(screen.getByText(/ST25/)).toBeTruthy();
 
     // Open Lot Journey and switch to Flowchart — unified source table stays visible
@@ -603,7 +603,7 @@ describe("Tracing & Container HOLD checklist", () => {
       `/?container=${contId}`,
     );
 
-    await screen.findByText("Tóm tắt Truy xuất nhanh");
+    await screen.findByRole("region", { name: "Tóm tắt Truy xuất nhanh" });
     expect(screen.getByText("Bảng nguồn đóng góp")).toBeTruthy();
     expect(screen.getByText("THUA-A")).toBeTruthy();
     expect(screen.getByText("60%")).toBeTruthy();
@@ -953,12 +953,12 @@ describe("Tracing & Container HOLD checklist", () => {
     });
 
     const cmMount = mount(<TraceabilityPage />, "/?lotId=22222222-2222-4222-8222-222222222222&direction=forward");
-    await screen.findByText("Phương án bị ảnh hưởng trước khi nạp container");
+    fireEvent.click(await screen.findByText(/Phương án dự kiến liên quan/));
     expect(screen.getByText("CT-PRE-01")).toBeTruthy();
-    expect(screen.getByText(/Quy thuộc từ nguồn đang truy/)).toBeTruthy();
-    expect(screen.getByText("250.000000 kg")).toBeTruthy();
+    expect(screen.getByText(/Từ nguồn đang truy/)).toBeTruthy();
+    expect(screen.getByText("250 kg")).toBeTruthy();
     expect(screen.getByText("Lô đã nạp hạn chế")).toBeTruthy();
-    expect(screen.queryByText("Container HOLD")).toBeNull();
+    expect(screen.queryByText("Container bị HOLD")).toBeNull();
     expect(screen.getByRole("link", { name: "CT-ACT-01" }).getAttribute("href")).toBe(
       "/risk/container-trace?container=cont-act-1",
     );
@@ -968,6 +968,8 @@ describe("Tracing & Container HOLD checklist", () => {
     signIn("CUSTOMER_EXPORT_OFFICER", ["trace.read.tenant", "export-orders.read", "containers.write"]);
     mount(<TraceabilityPage />, "/?lotId=22222222-2222-4222-8222-222222222222&direction=forward");
     const eoLink = await screen.findByRole("link", { name: "CT-ACT-01" });
+    expect(screen.queryByText(/Từ nguồn đang truy/)).toBeNull();
+    expect(screen.queryByRole("link", { name: /Mở phương án/ })).toBeNull();
     expect(eoLink.getAttribute("href")).toBe("/export/containers/cont-act-1/loading");
   });
 

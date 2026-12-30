@@ -14,6 +14,8 @@ import { canAccessContainerTrace } from "@/features/export/model/containerTraceL
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import { Decimal } from "@/shared/utils/decimalMass";
+import { formatCompactKg } from "../model/traceSourceSummary";
+import { traceContainerStatus } from "../model/tracePresentation";
 import { riskPaths } from "../paths";
 
 export interface ActualContainerTargetSummary {
@@ -40,6 +42,7 @@ export function ActualLoading({
   tracedLotId?: string;
 }) {
   const text = useWorkflowText();
+  const locale = text("vi", "en") === "en" ? "en" : "vi";
   const user = useAuthStore((s) => s.user);
   const canOpenContainerTrace = canAccessContainerTrace(user);
   const containerMap = new Map(containers.map((c) => [c.containerId, c]));
@@ -121,11 +124,9 @@ export function ActualLoading({
                         status={
                           target.held
                             ? "HOLD"
-                            : target.status === "CLOSED"
-                              ? "COMPLIANT"
-                              : "PENDING"
+                            : traceContainerStatus(target.status, text).badge
                         }
-                        label={target.status}
+                        label={traceContainerStatus(target.status, text).label}
                         size="sm"
                       />
                     )}
@@ -150,13 +151,13 @@ export function ActualLoading({
                   <div className="flex flex-wrap items-center gap-3 font-mono text-[11px]">
                     <span>
                       {text("Thực xếp từ nhánh lô", "Edge loaded")}:{" "}
-                      <strong>{edge.quantityKg} kg</strong>
+                      <strong>{formatCompactKg(edge.quantityKg, locale)} kg</strong>
                     </span>
                     {target?.linkedLoadedKg && (
                       <span className="text-ink-secondary">
                         {text("Liên kết từ lô gốc", "Linked from traced lot")}:{" "}
                         <strong className="text-ink-primary">
-                          {target.linkedLoadedKg} kg
+                          {formatCompactKg(target.linkedLoadedKg, locale)} kg
                         </strong>
                       </span>
                     )}
@@ -166,14 +167,14 @@ export function ActualLoading({
                           "Quy thuộc nguồn gốc (container)",
                           "Source attributed (container)",
                         )}
-                        : {target.sourceLoadedKg} kg
+                        : {formatCompactKg(target.sourceLoadedKg, locale)} kg
                       </span>
                     )}
                     {tracedContributionKg &&
                       new Decimal(tracedContributionKg).gt(0) && (
                         <span className="text-accent-primary font-semibold">
                           {text("Phân bổ theo dòng xếp", "Line source share")}:{" "}
-                          {tracedContributionKg} kg
+                          {formatCompactKg(tracedContributionKg, locale)} kg
                         </span>
                       )}
                   </div>
@@ -189,7 +190,7 @@ export function ActualLoading({
                       {proposals.join(", ")}
                     </span>{" "}
                     · {text("Tổng các dòng xếp", "Line sum")}:{" "}
-                    <span className="font-mono">{totalLineLoadedKg} kg</span>
+                    <span className="font-mono">{formatCompactKg(totalLineLoadedKg, locale)} kg</span>
                   </p>
                 )}
               </summary>
@@ -210,7 +211,7 @@ export function ActualLoading({
                         <span className="font-medium text-ink-primary">
                           {new Date(line.loadedAt).toLocaleString()} ·{" "}
                           <strong className="font-mono text-ink-primary">
-                            {line.quantityKg} kg
+                            {formatCompactKg(line.quantityKg, locale)} kg
                           </strong>{" "}
                           <span className="text-ink-secondary">
                             ({text("thực xếp trên dòng", "line loaded mass")})
@@ -219,7 +220,7 @@ export function ActualLoading({
                         {lotShare && (
                           <span className="rounded-full bg-accent-primary/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-accent-primary">
                             {text("Từ lô đang truy vết", "From traced lot")}:{" "}
-                            {lotShare} kg
+                            {formatCompactKg(lotShare, locale)} kg
                           </span>
                         )}
                       </div>
@@ -245,7 +246,7 @@ export function ActualLoading({
                               >
                                 {names.get(source.sourceLotId) ??
                                   source.sourceLotId}
-                                : {source.quantityKg} kg
+                                : {formatCompactKg(source.quantityKg, locale)} kg
                               </li>
                             ))}
                           </ul>
@@ -273,6 +274,7 @@ export function ContainerLotFlow({
   loading: LoadingEdge[];
 }) {
   const text = useWorkflowText();
+  const locale = text("vi", "en") === "en" ? "en" : "vi";
   const [picked, setPicked] = useState(loading[0]?.lotId ?? "");
   const active = picked || names.keys().next().value || "";
   const activeCode = names.get(active) ?? active;
@@ -354,7 +356,7 @@ export function ContainerLotFlow({
                   >
                     <span className="min-w-0 truncate font-mono font-semibold text-ink-primary">
                       {names.get(edge.inputLotId) ?? edge.inputLotId} →{" "}
-                      {edge.inputConsumedKg} kg
+                      {formatCompactKg(edge.inputConsumedKg, locale)} kg
                     </span>
                     <ArrowRight
                       size={14}
@@ -424,7 +426,7 @@ export function ContainerLotFlow({
                   >
                     <span className="min-w-0 truncate font-mono font-semibold text-ink-primary">
                       → {names.get(edge.outputLotId) ?? edge.outputLotId} ·{" "}
-                      {edge.inputConsumedKg} kg
+                      {formatCompactKg(edge.inputConsumedKg, locale)} kg
                     </span>
                     <ArrowRight
                       size={14}
@@ -445,7 +447,7 @@ export function ContainerLotFlow({
                       className="shrink-0 text-accent-primary"
                     />
                     <span>
-                      → {text("Container", "Container")} · {edge.quantityKg} kg
+                      → {text("Container", "Container")} · {formatCompactKg(edge.quantityKg, locale)} kg
                     </span>
                   </div>
                 ))}

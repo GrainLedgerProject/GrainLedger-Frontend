@@ -89,6 +89,7 @@ export function TraceAuditDetails({
   subjectLabel,
   subjectUuid,
   exactTargetMassKg,
+  additionalFields,
   asOf,
   schemaVersion,
   positivePathCoverage,
@@ -112,6 +113,7 @@ export function TraceAuditDetails({
   subjectLabel: string;
   subjectUuid: string;
   exactTargetMassKg?: string;
+  additionalFields?: { label: string; value: string }[];
   asOf?: string;
   schemaVersion?: number;
   positivePathCoverage?: string;
@@ -243,6 +245,12 @@ export function TraceAuditDetails({
               </dd>
             </div>
           )}
+          {additionalFields?.map(({ label, value }, index) => (
+            <div key={`${label}:${index}`}>
+              <dt className="text-[11px] text-ink-secondary">{label}</dt>
+              <dd className="break-all font-mono text-[11px] text-ink-primary">{value}</dd>
+            </div>
+          ))}
         </dl>
 
         {Boolean(findings?.length) && (

@@ -390,7 +390,8 @@ describe("WF04 Spray History, Safety Summary, and Page Integration", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Chi tiết" }));
     expect(await screen.findByText("Sổ nhật ký đồng ruộng")).toBeTruthy();
-    expect(screen.getByText(/Beam 75WP · Tricyclazole/)).toBeTruthy();
+    expect(screen.getByText("Beam 75WP")).toBeTruthy();
+    expect(await screen.findByText("Tricyclazole")).toBeTruthy();
     expect(screen.getByText("EV-SPRAY-02")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Quay lại danh sách" }));
@@ -619,7 +620,7 @@ describe("WF04 Spray History, Safety Summary, and Page Integration", () => {
 
     const firstMount = mount(<ContainerTracePage />, `/risk/container-trace?container=${cid}`);
 
-    expect(await screen.findByText("Tóm tắt Truy xuất nhanh")).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Tóm tắt Truy xuất nhanh" })).toBeTruthy();
     expect(screen.getByText("Lê Văn B")).toBeTruthy();
     expect(screen.getByText("THUA-10")).toBeTruthy();
     expect(screen.getAllByText("10 kg").length).toBeGreaterThanOrEqual(1);
@@ -628,7 +629,7 @@ describe("WF04 Spray History, Safety Summary, and Page Integration", () => {
     expect(screen.getByText("Không ghi nhận HOLD")).toBeTruthy();
     // Complete safety summary shows "Tổng số: 1" (counted once across both 5 kg lots)
     expect(await screen.findByText("Tổng số: 1")).toBeTruthy();
-    expect(screen.getByText(/Azoxystrobin \(1\)/)).toBeTruthy();
+    expect(await screen.findByText(/Azoxystrobin \(1\)/)).toBeTruthy();
     expect(
       vi.mocked(procurementEndpoints.getSprayDeclarations).mock.calls[0]?.[1],
     ).toEqual({ signal: expect.any(AbortSignal) });
@@ -647,10 +648,11 @@ describe("WF04 Spray History, Safety Summary, and Page Integration", () => {
     expect(screen.getAllByText(/5 kg/).length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/50%/).length).toBeGreaterThanOrEqual(2);
 
-    // Open Journey, check actor label & missing step copy & switch to flowchart without hiding source table
+    // Open Journey, check actor label and absence of unsupported processing & switch to flowchart without hiding source table
     fireEvent.click(screen.getByRole("button", { name: /Mở Hành trình lô/ }));
     expect(screen.getAllByText(/Trần Vận Hành/).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("Chưa có dữ liệu bước này").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Gộp lô")).toBeNull();
+    expect(screen.queryByText("Đóng bao")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: /Sơ đồ dòng/ }));
     await screen.findByRole("img", { name: /Sơ đồ dòng truy vết/ });
     expect(screen.getByText("Lê Văn B")).toBeTruthy();
@@ -1178,7 +1180,7 @@ describe("WF04 Spray History, Safety Summary, and Page Integration", () => {
       graph: { lots: [], edges: [] },
     });
     mount(<ContainerTracePage />, `/risk/container-trace?container=${closedCid}`);
-    expect(await screen.findByText("Tóm tắt Truy xuất nhanh")).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Tóm tắt Truy xuất nhanh" })).toBeTruthy();
     expect(dossierSpy).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("Chi tiết kiểm toán"));
     expect(screen.queryByText(/Quản lý HOLD →/)).toBeNull();

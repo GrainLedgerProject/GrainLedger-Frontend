@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import {
   ArrowRight,
   CaretDown,
@@ -27,8 +27,9 @@ import {
   type WorkflowMilestoneId,
 } from "@/shared/utils/workflowRoleLabels";
 import type { FlowLayout } from "../model/traceFlow";
-import { traceRelationLabel, traceStageLabel } from "../model/traceFlow";
-import type { UnifiedSourceSummary } from "../model/traceSourceSummary";
+import { traceRelationLabel } from "../model/traceFlow";
+import { formatCompactKg, type UnifiedSourceSummary } from "../model/traceSourceSummary";
+import { traceContainerStatus, tracePlanStatus } from "../model/tracePresentation";
 import { riskPaths } from "../paths";
 import {
   ActualLoading,
@@ -105,7 +106,6 @@ function computeMilestones({
   text,
   summary,
   sprayDeclarationCount,
-  lots,
   edges,
   operations,
   loadingEdges,
@@ -116,7 +116,6 @@ function computeMilestones({
   text: (vi: string, en: string) => string;
   summary: UnifiedSourceSummary;
   sprayDeclarationCount: number;
-  lots: TraceJourneyLot[];
   edges: TraceJourneyEdge[];
   operations: TraceJourneyOperation[];
   loadingEdges: LoadingEdge[];
@@ -130,37 +129,10 @@ function computeMilestones({
       ...edges.map((e) => (e.relationType ?? e.kind ?? "").toUpperCase()),
     ].filter(Boolean),
   );
-  const stages = new Set(lots.map((l) => (l.stage ?? "").toUpperCase()));
-
   const hasProcurement =
     summary.groups.length > 0 ||
     summary.unquantifiedSources.length > 0 ||
-    summary.missingProvenanceSources.length > 0 ||
-    stages.has("RAW_PADDY");
-
-  const dryingOps = operations.filter((o) => o.kind.toUpperCase() === "DRYING");
-  const hasDrying =
-    opKinds.has("DRYING") || stages.has("DRIED_PADDY") || dryingOps.length > 0;
-
-  const millingOps = operations.filter((o) => o.kind.toUpperCase() === "MILLING");
-  const hasMilling =
-    opKinds.has("MILLING") ||
-    stages.has("HEAD_RICE") ||
-    stages.has("BROKEN_RICE") ||
-    stages.has("BRAN") ||
-    stages.has("HUSK") ||
-    millingOps.length > 0;
-
-  const blendingOps = operations.filter((o) =>
-    ["BLENDING", "MERGE", "BAGGING"].includes(o.kind.toUpperCase()),
-  );
-  const hasBlending =
-    opKinds.has("BLENDING") ||
-    opKinds.has("MERGE") ||
-    opKinds.has("BAGGING") ||
-    stages.has("BLENDED_RICE") ||
-    stages.has("BAGGED_RICE") ||
-    blendingOps.length > 0;
+    summary.missingProvenanceSources.length > 0;
 
   const totalLoadLines = loadingEdges.reduce((n, e) => n + e.lines.length, 0);
   const hasContainerLoading =
@@ -172,10 +144,12 @@ function computeMilestones({
     ),
   );
 
-  return [
+  const milestones: MilestonePresence[] = [
     {
       id: "cultivation",
-      label: text("Canh tác & Phun thuốc", "Cultivation & Spray"),
+      label: sprayDeclarationCount > 0
+        ? text("Canh tác & Phun thuốc", "Cultivation & Spray")
+        : text("Canh tác", "Cultivation"),
       hasData: sprayDeclarationCount > 0 || summary.uniquePlotSeasonIds.length > 0,
       count: sprayDeclarationCount > 0 ? sprayDeclarationCount : undefined,
     },
@@ -188,12 +162,12 @@ function computeMilestones({
     {
       id: "drying",
       label: text("Sấy", "Drying"),
-      hasData: hasDrying,
+      hasData: opKinds.has("DRYING"),
     },
     {
       id: "milling",
       label: text("Xay xát", "Milling"),
-      hasData: hasMilling,
+      hasData: opKinds.has("MILLING"),
     },
     ...(hasExplicitApproval
       ? [
@@ -205,9 +179,19 @@ function computeMilestones({
         ]
       : []),
     {
+      id: "merge",
+      label: text("Gộp lô", "Merge"),
+      hasData: opKinds.has("MERGE"),
+    },
+    {
       id: "blending",
       label: text("Phối trộn", "Blending"),
-      hasData: hasBlending,
+      hasData: opKinds.has("BLENDING"),
+    },
+    {
+      id: "bagging",
+      label: text("Đóng bao", "Bagging"),
+      hasData: opKinds.has("BAGGING"),
     },
     {
       id: "container",
@@ -225,12 +209,12 @@ function computeMilestones({
         ]
       : []),
   ];
+  return milestones.filter((milestone) => milestone.hasData);
 }
 
 export function TraceMilestoneStrip({
   summary,
   sprayDeclarationCount,
-  lots,
   edges,
   operations,
   loadingEdges,
@@ -241,7 +225,6 @@ export function TraceMilestoneStrip({
 }: {
   summary: UnifiedSourceSummary;
   sprayDeclarationCount: number;
-  lots: TraceJourneyLot[];
   edges: TraceJourneyEdge[];
   operations: TraceJourneyOperation[];
   loadingEdges: LoadingEdge[];
@@ -258,7 +241,6 @@ export function TraceMilestoneStrip({
         text,
         summary,
         sprayDeclarationCount,
-        lots,
         edges,
         operations,
         loadingEdges,
@@ -270,7 +252,6 @@ export function TraceMilestoneStrip({
       text,
       summary,
       sprayDeclarationCount,
-      lots,
       edges,
       operations,
       loadingEdges,
@@ -287,7 +268,7 @@ export function TraceMilestoneStrip({
           {text("Hành trình:", "Journey:")}
         </span>
         {milestones.map((m, idx) => {
-          const roleLabel = m.hasData ? getMilestoneRoleLabel(m.id, locale) : null;
+          const roleLabel = getMilestoneRoleLabel(m.id, locale);
           return (
             <span key={m.id} className="inline-flex items-center gap-1">
               {idx > 0 && (
@@ -298,11 +279,7 @@ export function TraceMilestoneStrip({
                 />
               )}
               <span
-                className={`inline-flex flex-col items-start rounded-xl border px-2.5 py-0.5 text-[11px] font-medium leading-tight ${
-                  m.hasData
-                    ? "border-functional-balanced-border bg-functional-balanced-bg/60 text-accent-primary"
-                    : "border-ink-tertiary/20 bg-surface-raised text-ink-tertiary"
-                }`}
+                className="inline-flex flex-col items-start rounded-xl border border-functional-balanced-border bg-functional-balanced-bg/60 px-2.5 py-0.5 text-[11px] font-medium leading-tight text-accent-primary"
               >
                 <span className="inline-flex items-center gap-1">
                   <span>{m.label}</span>
@@ -389,7 +366,8 @@ export function TraceJourneySection({
   const locale: "vi" | "en" = text("vi", "en") === "en" ? "en" : "vi";
   const user = useAuthStore((s) => s.user);
   const canOpenReceipt = user?.role === "CUSTOMER_MANAGER";
-  const canOpenPlan = Boolean(user?.permissions.includes("export-orders.read"));
+  const canOpenPlan = user?.role !== "CUSTOMER_EXPORT_OFFICER" &&
+    Boolean(user?.permissions.includes("export-orders.read"));
   const canOpenContainerTrace = canAccessContainerTrace(user);
   const [journeyMode, setJourneyMode] = useState<"timeline" | "flowchart">(
     "timeline",
@@ -409,7 +387,8 @@ export function TraceJourneySection({
     actorName?: string | null;
     actorId?: string | null;
   }): ReactNode => {
-    if (item.fromParty?.trim() && item.toParty?.trim()) {
+    if (item.fromParty?.trim() && item.toParty?.trim() &&
+        !isUuidLike(item.fromParty) && !isUuidLike(item.toParty)) {
       return (
         <span>
           {text("Bên giao → Bên nhận:", "From → To:")}{" "}
@@ -446,142 +425,111 @@ export function TraceJourneySection({
     });
   };
 
-  const renderOperationStage = (
-    title: string,
-    kinds: string[],
-    stageFallbacks: string[],
-  ) => {
-    const stageOps = opByKind(kinds);
-    const stageEdges = edgesByKind(kinds);
-    const stageLots = lots.filter((l) =>
-      stageFallbacks.includes((l.stage ?? "").toUpperCase()),
-    );
-    const hasData =
-      stageOps.length > 0 || stageEdges.length > 0 || stageLots.length > 0;
+  const renderOperationStage = (kind: string) => {
+    const stageOps = opByKind([kind]);
+    const stageEdges = edgesByKind([kind]);
+    if (stageOps.length === 0 && stageEdges.length === 0) return null;
 
     return (
       <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/35 p-3 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="font-semibold text-ink-primary">{title}</h4>
-          <span className="text-[11px] font-mono text-ink-secondary">
-            {hasData
-              ? `${stageEdges.length || stageOps.length || stageLots.length} ${text("mục", "items")}`
-              : text("Trống", "Empty")}
+          <h4 className="font-semibold text-ink-primary">{traceRelationLabel(kind, locale)}</h4>
+          <span className="font-mono text-[11px] text-ink-secondary">
+            {stageEdges.length || stageOps.length} {text("mục", "items")}
           </span>
         </div>
-
-        {!hasData ? (
-          <p className="text-ink-tertiary">
-            {text("Chưa có dữ liệu bước này", "No data for this step")}
-          </p>
-        ) : (
-          <ul className="space-y-1.5">
-            {stageEdges.length > 0
-              ? stageEdges.map((edge, idx) => {
-                  const op = edge.operationId
-                    ? operations.find((o) => o.id === edge.operationId)
-                    : undefined;
-                  return (
-                    <li
-                      key={`${edge.inputLotId}:${edge.outputLotId}:${idx}`}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-tertiary/15 bg-surface-base px-2.5 py-2"
-                    >
-                      <div className="space-y-0.5">
-                        <div className="font-mono font-semibold text-ink-primary">
-                          {names.get(edge.inputLotId) ?? edge.inputLotId} →{" "}
-                          {names.get(edge.outputLotId) ?? edge.outputLotId}
-                        </div>
-                        <div className="flex flex-wrap gap-2 text-[11px] text-ink-secondary">
-                          <span>
-                            {traceRelationLabel(
+        <ul className="space-y-1.5">
+          {stageEdges.length > 0
+            ? stageEdges.map((edge, idx) => {
+                const op = edge.operationId
+                  ? operations.find((o) => o.id === edge.operationId)
+                  : undefined;
+                return (
+                  <li
+                    key={`${edge.inputLotId}:${edge.outputLotId}:${idx}`}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-tertiary/15 bg-surface-base px-2.5 py-2"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="font-mono font-semibold text-ink-primary">
+                        {names.get(edge.inputLotId) ?? edge.inputLotId} →{" "}
+                        {names.get(edge.outputLotId) ?? edge.outputLotId}
+                      </div>
+                      <div className="flex flex-wrap gap-2 text-[11px] text-ink-secondary">
+                        <span>
+                          {traceRelationLabel(
+                            op?.kind ?? edge.relationType ?? edge.kind,
+                            locale,
+                          )}
+                        </span>
+                        {getLedgerEventRoleLabel(
+                          op?.kind ?? edge.relationType ?? edge.kind,
+                          locale,
+                        ) && (
+                          <span className="rounded-full border border-ink-tertiary/20 bg-surface-raised px-2 py-0 text-[10px] font-medium text-ink-secondary">
+                            {text("Vai trò phụ trách:", "Responsible:")}{" "}
+                            {getLedgerEventRoleLabel(
                               op?.kind ?? edge.relationType ?? edge.kind,
                               locale,
                             )}
                           </span>
-                          {getLedgerEventRoleLabel(
-                            op?.kind ?? edge.relationType ?? edge.kind,
-                            locale,
-                          ) && (
-                            <span className="rounded-full border border-ink-tertiary/20 bg-surface-raised px-2 py-0 text-[10px] font-medium text-ink-secondary">
-                              {text("Vai trò phụ trách:", "Responsible:")}{" "}
-                              {getLedgerEventRoleLabel(
-                                op?.kind ?? edge.relationType ?? edge.kind,
-                                locale,
-                              )}
-                            </span>
-                          )}
-                          {op?.facilityId && (
-                            <span>
-                              · {facilityNames.get(op.facilityId) ?? op.facilityId}
-                            </span>
-                          )}
-                          {op && renderActorOrHandover(op)}
-                        </div>
-                      </div>
-                      <div className="text-right font-mono text-[11px] text-ink-secondary">
-                        <div>
-                          {edge.inputConsumedKg} → {edge.outputProducedKg ?? "—"} kg
-                        </div>
-                        {op?.occurredAt && (
-                          <time dateTime={op.occurredAt}>
-                            {new Date(op.occurredAt).toLocaleString()}
-                          </time>
                         )}
+                        {op?.facilityId && (
+                          <span>
+                            · {facilityNames.get(op.facilityId) ?? op.facilityId}
+                          </span>
+                        )}
+                        {op && renderActorOrHandover(op)}
                       </div>
-                    </li>
-                  );
-                })
-              : stageOps.length > 0
-                ? stageOps.map((op) => (
-                    <li
-                      key={op.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-tertiary/15 bg-surface-base px-2.5 py-2"
-                    >
-                      <div className="space-y-0.5">
-                        <span className="font-semibold text-ink-primary">
-                          {traceRelationLabel(op.kind, locale)}
-                        </span>
-                        <div className="flex flex-wrap gap-2 text-[11px] text-ink-secondary">
-                          {getLedgerEventRoleLabel(op.kind, locale) && (
-                            <span className="rounded-full border border-ink-tertiary/20 bg-surface-raised px-2 py-0 text-[10px] font-medium text-ink-secondary">
-                              {text("Vai trò phụ trách:", "Responsible:")}{" "}
-                              {getLedgerEventRoleLabel(op.kind, locale)}
-                            </span>
-                          )}
-                          {op.facilityId && (
-                            <span>
-                              {facilityNames.get(op.facilityId) ?? op.facilityId}
-                            </span>
-                          )}
-                          {renderActorOrHandover(op)}
-                        </div>
+                    </div>
+                    <div className="text-right font-mono text-[11px] text-ink-secondary">
+                      <div>
+                        {formatCompactKg(edge.inputConsumedKg, locale)} →{" "}
+                        {edge.outputProducedKg != null ? formatCompactKg(edge.outputProducedKg, locale) : "—"} kg
                       </div>
-                      {op.occurredAt && (
-                        <time
-                          dateTime={op.occurredAt}
-                          className="font-mono text-[11px] text-ink-secondary"
-                        >
+                      {op?.occurredAt && (
+                        <time dateTime={op.occurredAt}>
                           {new Date(op.occurredAt).toLocaleString()}
                         </time>
                       )}
-                    </li>
-                  ))
-                : stageLots.map((lot) => (
-                    <li
-                      key={lot.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-tertiary/15 bg-surface-base px-2.5 py-2"
-                    >
-                      <span className="font-mono font-semibold text-ink-primary">
-                        {lot.code}
+                    </div>
+                  </li>
+                );
+              })
+            : stageOps.map((op) => (
+                  <li
+                    key={op.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink-tertiary/15 bg-surface-base px-2.5 py-2"
+                  >
+                    <div className="space-y-0.5">
+                      <span className="font-semibold text-ink-primary">
+                        {traceRelationLabel(op.kind, locale)}
                       </span>
-                      <span className="text-[11px] text-ink-secondary">
-                        {traceStageLabel(lot.stage, locale)} ·{" "}
-                        {lot.producedKg ?? "0"} kg
-                      </span>
-                    </li>
-                  ))}
-          </ul>
-        )}
+                      <div className="flex flex-wrap gap-2 text-[11px] text-ink-secondary">
+                        {getLedgerEventRoleLabel(op.kind, locale) && (
+                          <span className="rounded-full border border-ink-tertiary/20 bg-surface-raised px-2 py-0 text-[10px] font-medium text-ink-secondary">
+                            {text("Vai trò phụ trách:", "Responsible:")}{" "}
+                            {getLedgerEventRoleLabel(op.kind, locale)}
+                          </span>
+                        )}
+                        {op.facilityId && (
+                          <span>
+                            {facilityNames.get(op.facilityId) ?? op.facilityId}
+                          </span>
+                        )}
+                        {renderActorOrHandover(op)}
+                      </div>
+                    </div>
+                    {op.occurredAt && (
+                      <time
+                        dateTime={op.occurredAt}
+                        className="font-mono text-[11px] text-ink-secondary"
+                      >
+                        {new Date(op.occurredAt).toLocaleString()}
+                      </time>
+                    )}
+                  </li>
+                ))}
+        </ul>
       </div>
     );
   };
@@ -666,38 +614,43 @@ export function TraceJourneySection({
             />
           ) : (
             <div className="space-y-3">
-              {/* 1. Cultivation & Spray */}
-              <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/35 p-3 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h4 className="font-semibold text-ink-primary">
-                    {text("Canh tác & Phun thuốc", "Cultivation & Spray")}
-                  </h4>
-                  <span className="rounded-full border border-ink-tertiary/20 bg-surface-base px-2 py-0.5 text-[10px] font-medium text-ink-secondary">
-                    {getMilestoneRoleLabel("cultivation", locale)}
-                  </span>
+              {(summary.uniquePlotSeasonIds.length > 0 || sprayDeclarationCount > 0) && (
+                <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/35 p-3 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h4 className="font-semibold text-ink-primary">
+                      {sprayDeclarationCount > 0
+                        ? text("Canh tác & Phun thuốc", "Cultivation & Spray")
+                        : text("Canh tác", "Cultivation")}
+                    </h4>
+                    <span className="rounded-full border border-ink-tertiary/20 bg-surface-base px-2 py-0.5 text-[10px] font-medium text-ink-secondary">
+                      {getMilestoneRoleLabel("cultivation", locale)}
+                    </span>
+                  </div>
+                  {sprayDeclarationCount > 0 && (
+                    <p className="text-ink-secondary">
+                      {text(`${sprayDeclarationCount} khai báo phun đã đọc`, `${sprayDeclarationCount} spray declarations read`)}
+                    </p>
+                  )}
+                  {summary.groups.length === 0 &&
+                  summary.unquantifiedSources.length === 0 ? (
+                    <p className="text-ink-tertiary">
+                      {text("Chưa có dữ liệu bước này", "No data for this step")}
+                    </p>
+                  ) : (
+                    <ul className="space-y-1 text-ink-secondary">
+                      {summary.groups.map((g) => (
+                        <li key={g.groupKey}>
+                          <strong className="text-ink-primary">
+                            {g.farmerLabel}
+                          </strong>{" "}
+                          · <span className="font-mono">{g.plotLabel}</span>
+                          {g.seasonLabel ? ` (${g.seasonLabel})` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
-                {summary.groups.length === 0 &&
-                summary.unquantifiedSources.length === 0 ? (
-                  <p className="text-ink-tertiary">
-                    {text("Chưa có dữ liệu bước này", "No data for this step")}
-                  </p>
-                ) : (
-                  <ul className="space-y-1 text-ink-secondary">
-                    {summary.groups.map((g) => (
-                      <li key={g.groupKey}>
-                        <strong className="text-ink-primary">
-                          {g.farmerLabel}
-                        </strong>{" "}
-                        · <span className="font-mono">{g.plotLabel}</span>
-                        {g.seasonLabel ? ` (${g.seasonLabel})` : ""}
-                        {sprayDeclarationCount > 0
-                          ? ` · ${text("Xem khai báo phun ở bảng nguồn", "See spray history in source table")}`
-                          : ""}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
+              )}
 
               {/* 2. Procurement */}
               <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/35 p-3 space-y-1.5">
@@ -762,22 +715,9 @@ export function TraceJourneySection({
                 )}
               </div>
 
-              {/* 3. Drying, 4. Milling, 5. Blending/Bagging */}
-              {renderOperationStage(
-                text("Sấy lúa", "Drying"),
-                ["DRYING"],
-                ["DRIED_PADDY"],
-              )}
-              {renderOperationStage(
-                text("Xay xát", "Milling"),
-                ["MILLING"],
-                ["HEAD_RICE", "BROKEN_RICE", "BRAN", "HUSK"],
-              )}
-              {renderOperationStage(
-                text("Phối trộn & Đóng bao", "Blending & Bagging"),
-                ["BLENDING", "MERGE", "BAGGING"],
-                ["BLENDED_RICE", "BAGGED_RICE"],
-              )}
+              {["DRYING", "MILLING", "MERGE", "BLENDING", "BAGGING"].map((kind) => (
+                <Fragment key={kind}>{renderOperationStage(kind)}</Fragment>
+              ))}
 
               {/* Custody / Handover timeline if present */}
               {custodyEvents.length > 0 && (
@@ -827,7 +767,7 @@ export function TraceJourneySection({
                           <div className="text-right font-mono text-[11px] text-ink-secondary">
                             {evt.quantityKg && (
                               <div className="font-semibold text-ink-primary">
-                                {evt.quantityKg} kg
+                                {formatCompactKg(evt.quantityKg, locale)} kg
                               </div>
                             )}
                             {evt.occurredAt && (
@@ -868,20 +808,14 @@ export function TraceJourneySection({
                           </Link>
                           {c.status && (
                             <StatusBadge
-                              status={
-                                c.held
-                                  ? "HOLD"
-                                  : c.status === "CLOSED"
-                                    ? "COMPLIANT"
-                                    : "PENDING"
-                              }
-                              label={c.status}
+                              status={c.held ? "HOLD" : traceContainerStatus(c.status, text).badge}
+                              label={traceContainerStatus(c.status, text).label}
                               size="sm"
                             />
                           )}
                         </div>
                         <span className="font-mono font-semibold text-ink-primary">
-                          {c.linkedLoadedKg ?? "0"} kg
+                          {c.linkedLoadedKg != null ? `${formatCompactKg(c.linkedLoadedKg, locale)} kg` : "—"}
                         </span>
                       </li>
                     ))}
@@ -914,7 +848,7 @@ export function TraceJourneySection({
                           {dossier.sealNumber}
                         </strong>
                       </span>
-                      {dossier.closedBy && (
+                      {dossier.closedBy && !isUuidLike(dossier.closedBy) && (
                         <span>
                           {text("Người thực hiện:", "Actor:")}{" "}
                           <strong className="text-ink-primary">
@@ -988,31 +922,25 @@ export function TraceJourneySection({
                         <div className="flex flex-wrap items-center gap-2">
                           <Link
                             className="font-mono font-bold text-accent-primary underline"
-                            to={containerLink(plan.containerId)}
+                            to={containerLink(plan.containerId, actualContainers.find((item) => item.containerId === plan.containerId)?.status)}
                           >
                             {plan.containerCode}
                           </Link>
                           <span className="font-mono text-ink-secondary">
                             v{plan.version}
                           </span>
-                          <StatusBadge
-                            status={
-                              plan.activeApproval
-                                ? "COMPLIANT"
-                                : plan.status === "REJECTED" ||
-                                    plan.status === "REVOKED" ||
-                                    plan.status === "HOLD"
-                                  ? "HOLD"
-                                  : "PENDING"
-                            }
-                            label={
-                              plan.activeApproval
-                                ? `${plan.status} · ${text("Đang bảo lưu", "Reserved")}`
-                                : plan.status
-                            }
-                            size="sm"
-                          />
+                          <StatusBadge {...tracePlanStatus(plan.status, text)} size="sm" />
+                          {actualContainers.some((item) => item.containerId === plan.containerId) && (
+                            <span className="text-ink-secondary">
+                              {text("Container đã có thực xếp", "Container has actual loading")}
+                            </span>
+                          )}
                         </div>
+                        {(plan.activeApproval || plan.status === "APPROVED") && (
+                          <span className="text-[11px] text-ink-secondary">
+                            {getMilestoneRoleLabel("approval", locale)}
+                          </span>
+                        )}
                         {canOpenPlan && (
                           <Link
                             to={planReviewPath(plan.planId)}

@@ -9,6 +9,7 @@ export interface IngredientDraft {
 
 export interface ProductDraft extends IngredientDraft {
   key: string;
+  catalogProductId?: string;
   productName: string;
   appliedAmount: string;
   appliedUnit: string;
@@ -29,9 +30,9 @@ export function ingredientDraft(unit = "G/L"): IngredientDraft {
   };
 }
 
-export function blankProduct(): ProductDraft {
+export function blankProduct(key: string = crypto.randomUUID()): ProductDraft {
   return {
-    key: crypto.randomUUID(),
+    key,
     productName: "",
     substanceId: "",
     appliedAmount: "",
@@ -51,6 +52,7 @@ export function productFromCatalog(
   const defaultUnit = defaultConcentrationUnit(amountUnit);
   return {
     key: existingKey ?? crypto.randomUUID(),
+    catalogProductId: product.id,
     productName: product.name,
     appliedAmount: "",
     appliedUnit: amountUnit,

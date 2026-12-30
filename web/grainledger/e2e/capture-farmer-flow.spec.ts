@@ -98,6 +98,8 @@ interface SharedState {
   lastProcurementPayload: Record<string, unknown> | null;
   lastSprayPayload: Record<string, unknown> | null;
   quickCheckCount: number;
+  lastQuickCheck?: Record<string, unknown>;
+  lastAmountCorrection?: Record<string, unknown>;
 }
 
 async function installApi(context: BrowserContext, state: SharedState) {
@@ -191,6 +193,22 @@ async function installApi(context: BrowserContext, state: SharedState) {
         };
         state.submissions.unshift(created);
         return json(created, 201);
+      }
+      if (path === "/api/farmer/me/spray-records/subm-new-001/amount-correction" && method === "POST") {
+        const body = bodyJson();
+        state.lastAmountCorrection = body;
+        const current = state.submissions[0];
+        const payload = JSON.parse(String(current.payload));
+        const change = body.payload as { itemIndex: number; appliedAmount: string; appliedUnit: string };
+        if (current.version !== body.expectedVersion) return json({ code: "FARMER_RECORD_STALE" }, 412);
+        payload.items[change.itemIndex] = {
+          ...payload.items[change.itemIndex],
+          appliedAmount: change.appliedAmount,
+          appliedUnit: change.appliedUnit,
+        };
+        const updated = { ...current, payload: JSON.stringify(payload), version: Number(current.version) + 1 };
+        state.submissions[0] = updated;
+        return json(updated);
       }
       if (path === "/api/farmer/me/spray-correction-requests") {
         return json({ items: [] });
@@ -374,11 +392,12 @@ async function installApi(context: BrowserContext, state: SharedState) {
       }
       if (path === "/api/preharvest/quick-check" && method === "POST") {
         state.quickCheckCount++;
+        state.lastQuickCheck = bodyJson();
         const review = {
           id: IDS.review1,
           plotSeasonId: IDS.plotSeason1,
           marketId: IDS.mktEu,
-          harvestOn: "2026-12-20",
+          harvestOn: state.lastQuickCheck.harvestOn ?? "2026-12-20",
           status: "ELIGIBLE_FOR_SAMPLING",
           recordedStatus: "ELIGIBLE_FOR_SAMPLING",
           sprayCount: 1,
@@ -427,6 +446,8 @@ async function installApi(context: BrowserContext, state: SharedState) {
         });
       }
       if (path === `/api/crop-calendar/plot-seasons/${IDS.plotSeason1}`) {
+        const recorded = state.submissions[0];
+        const appliedItem = recorded && JSON.parse(String(recorded.payload)).items[0];
         return json({
           plotSeasonId: IDS.plotSeason1,
           plotCode: "PLT-0007-01",
@@ -462,8 +483,8 @@ async function installApi(context: BrowserContext, state: SharedState) {
               sprayProducts: [
                 {
                   name: "Amistar Top Duo",
-                  appliedAmount: 0.75,
-                  appliedUnit: "L",
+                  appliedAmount: appliedItem?.appliedAmount ? Number(appliedItem.appliedAmount) : null,
+                  appliedUnit: appliedItem?.appliedUnit ?? null,
                   activeSubstances: ["Azoxystrobin", "Difenoconazole"],
                   phiDays: 14,
                   phiSimulated: false,
@@ -522,9 +543,10 @@ async function installApi(context: BrowserContext, state: SharedState) {
       }
       if (path === "/api/procurements" && method === "POST") {
         const body = bodyJson();
-        const payload = body.payload as { items?: Array<{ harvestedOn?: string }> } | undefined;
-        if (payload?.items?.some((line) => line.harvestedOn !== "2026-12-20")) {
-          return json({ code: "FARMER_HARVEST_DATE_DIFFERS", title: "The PRC harvest date must match the Farmer-reported date." }, 409);
+        const payload = body.payload as { items?: Array<{ harvestedOn?: string; preharvestReviewId?: string }> } | undefined;
+        if (payload?.items?.some((line) => !state.reviews.some((review) =>
+          review.id === line.preharvestReviewId && review.harvestOn === line.harvestedOn))) {
+          return json({ code: "PREHARVEST_REVIEW_REQUIRED", title: "Review the actual harvest date." }, 409);
         }
         state.lastProcurementPayload = (body.payload || {}) as Record<string, unknown>;
         const rec = {
@@ -610,7 +632,6 @@ test("Capture & Farmer portal end-to-end flow: multi-ingredient spray -> one-cli
   await farmerPage.getByLabel(/Thửa - vụ được phân công/).selectOption(IDS.assignment1);
   await farmerPage.getByLabel("Diện tích đã phun (ha)").fill("1.5");
   await farmerPage.getByLabel("Tên sản phẩm").fill("Amistar Top Duo");
-  await farmerPage.getByLabel("Lượng sản phẩm đã phun").fill("0.75");
   await farmerPage.getByRole("button", { name: "+ Thêm hoạt chất" }).click();
   const subSelects = farmerPage.getByLabel("Hoạt chất");
   const concInputs = farmerPage.getByLabel("Nồng độ trên nhãn");
@@ -620,21 +641,34 @@ test("Capture & Farmer portal end-to-end flow: multi-ingredient spray -> one-cli
   await concInputs.nth(1).fill("125");
   await farmerPage.getByRole("button", { name: "Ghi nhận khai báo" }).click();
 
-  await expect(farmerPage.getByText(/Amistar Top Duo \(0\.75 L\)/)).toBeVisible();
+  await expect(farmerPage.getByText(/Amistar Top Duo \(chưa ghi lượng\)/)).toBeVisible();
   await expect(farmerPage.getByText("Đã ghi nhận", { exact: true })).toBeVisible();
   expect(state.lastSprayPayload).toMatchObject({
     treatedAreaHa: "1.5",
     items: [
       {
         productName: "Amistar Top Duo",
-        appliedAmount: "0.75",
-        appliedUnit: "L",
+        appliedAmount: null,
+        appliedUnit: null,
         ingredients: [
           { substanceId: IDS.subAzo, labelConcentration: "200" },
           { substanceId: IDS.subDif, labelConcentration: "125" },
         ],
       },
     ],
+  });
+
+  await farmerPage.getByRole("button", { name: "Bổ sung lượng phun" }).click();
+  const amountDialog = farmerPage.getByRole("dialog", { name: "Bổ sung lượng phun" });
+  await amountDialog.getByLabel("Lượng sản phẩm đã phun").fill("0.75");
+  await amountDialog.getByLabel("Đơn vị").selectOption("L");
+  await amountDialog.getByRole("button", { name: "Lưu lượng phun" }).click();
+  await expect(amountDialog).toBeHidden();
+  await expect(farmerPage.getByText(/Amistar Top Duo \(0\.75 L\)/)).toBeVisible();
+  await expect(farmerPage.getByRole("button", { name: "Bổ sung lượng phun" })).toHaveCount(0);
+  expect(state.lastAmountCorrection).toMatchObject({
+    expectedVersion: 1, deviceId: "web-portal",
+    payload: { itemIndex: 0, appliedAmount: "0.75", appliedUnit: "L" },
   });
 
   // Check Farmer monthly calendar with PHI_END and clickable spray event
@@ -668,7 +702,7 @@ test("Capture & Farmer portal end-to-end flow: multi-ingredient spray -> one-cli
   expect(state.quickCheckCount).toBe(1);
   await checkDialog.getByRole("button", { name: "Đóng", exact: true }).last().click();
 
-  // Create PRC with auto-linked review & farmer harvest hint
+  // Confirm a different actual harvest in the PRC and screen it before saving.
   await poPage.goto("/field/receipts/new");
   await poPage.getByRole("button", { name: "Lập Phiếu Thu Mua mới" }).click();
   const prcDialog = poPage.getByRole("dialog", {
@@ -679,11 +713,20 @@ test("Capture & Farmer portal end-to-end flow: multi-ingredient spray -> one-cli
   await selects.nth(1).selectOption(`${IDS.site1}|${IDS.loc1}`);
   await selects.nth(2).selectOption(IDS.plotSeason1);
   await expect(
-    prcDialog.getByText(/Nông hộ đã khai ngày thu hoạch: 2026-12-20/),
+    prcDialog.getByText(/Ngày thu hoạch nông hộ đã khai.*2026-12-20/),
   ).toBeVisible();
   const harvestDate = prcDialog.getByLabel(/Ngày thu hoạch thực tế/);
   await expect(harvestDate).toHaveValue("2026-12-20");
-  await expect(harvestDate).toHaveAttribute("readonly", "");
+  await expect(harvestDate).toBeEditable();
+  await prcDialog.getByLabel(/Thời điểm cân/).fill("2026-12-21T15:00");
+  await harvestDate.fill("2026-12-21");
+  const receiptCheck = prcDialog.getByRole("button", { name: "Kiểm tra điều kiện thu mua" });
+  await expect(receiptCheck).toBeDisabled();
+  const reason = "Nông hộ xác nhận ngày thu hoạch thực tế khi giao lúa.";
+  await prcDialog.getByLabel(/Xác nhận ngày thu hoạch thực tế khác ngày Farmer khai/).fill(reason);
+  await receiptCheck.click();
+  await expect(prcDialog.getByText(/Đã tự động gắn mã sàng lọc/)).toBeVisible();
+  expect(state.lastQuickCheck).toEqual({ plotSeasonId: IDS.plotSeason1, harvestOn: "2026-12-21", reason });
   await prcDialog.getByPlaceholder("VD: 5000").fill("3000");
   await selects.nth(3).selectOption("KG");
   await prcDialog.getByPlaceholder("VD: 24.5").fill("22");
@@ -696,7 +739,7 @@ test("Capture & Farmer portal end-to-end flow: multi-ingredient spray -> one-cli
   expect(
     (state.lastProcurementPayload?.items as Array<Record<string, unknown>>)?.[0],
   ).toMatchObject({
-    harvestedOn: "2026-12-20",
+    harvestedOn: "2026-12-21",
     preharvestReviewId: IDS.review1,
   });
 

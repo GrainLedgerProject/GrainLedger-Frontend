@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ShieldCheck } from "@phosphor-icons/react";
 import { Link } from "react-router-dom";
 import {
@@ -19,32 +19,60 @@ export function ProcurementLineScreening({
   harvestedOn,
   reportedHarvest,
   selectedReviewId,
+  confirmation,
+  maxHarvestDate,
+  allowSavedReview = true,
   required = false,
   disabled = false,
   onSelectReview,
   onChangeHarvestedOn,
+  onChangeConfirmation,
 }: {
   plotSeasonId: string;
   harvestedOn: string;
   reportedHarvest?: string;
   selectedReviewId: string;
+  confirmation: string;
+  maxHarvestDate?: string;
+  allowSavedReview?: boolean;
   required?: boolean;
   disabled?: boolean;
   onSelectReview: (review: PreharvestReviewDto | null) => void;
   onChangeHarvestedOn: (date: string) => void;
+  onChangeConfirmation: (value: string) => void;
 }) {
   const text = useWorkflowText();
-  const [latest, setLatest] = useState<PreharvestReviewDto | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [saved, setSaved] = useState<PreharvestReviewDto | null>(null);
+  const [result, setResult] = useState<Awaited<ReturnType<typeof preharvestEndpoints.quickCheck>> | null>(null);
+  const [mayReuseSaved, setMayReuseSaved] = useState(true);
+  const [loading, setLoading] = useState(allowSavedReview);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState("");
+  const initializedDate = useRef(false);
+  const request = useRef<AbortController | null>(null);
+  const differs = Boolean(reportedHarvest && harvestedOn && harvestedOn !== reportedHarvest);
+  const dateAfterReceipt = Boolean(maxHarvestDate && harvestedOn > maxHarvestDate);
+  const latest: {
+    status: string;
+    findings: string[];
+    id?: string;
+    harvestOn?: string;
+  } | null = result ?? (allowSavedReview && mayReuseSaved ? saved : null);
+  const linkedReviewId = !dateAfterReceipt && latest?.status === "ELIGIBLE_FOR_SAMPLING" &&
+    latest.id === selectedReviewId && latest.harvestOn === harvestedOn ? selectedReviewId : "";
+  const promptForScreening = required || differs || !mayReuseSaved;
+  const dateRequired = required || Boolean(reportedHarvest || selectedReviewId);
+  const calendarHref = `${fieldPaths.cropCalendar}?plotSeasonId=${encodeURIComponent(plotSeasonId)}`;
+  const canCheck = Boolean(
+    plotSeasonId && harvestedOn && !dateAfterReceipt && (!differs || confirmation.trim()),
+  );
 
   useEffect(() => {
+    if (!allowSavedReview) return;
     let active = true;
-
     preharvestEndpoints.getReviews(plotSeasonId)
       .then((response) => {
-        if (active) setLatest(response?.items?.[0] ?? null);
+        if (active) setSaved(response?.items?.[0] ?? null);
       })
       .catch((cause: unknown) => {
         if (active) setError(cause instanceof Error ? cause.message : "Không thể tải kết quả sàng lọc.");
@@ -52,66 +80,69 @@ export function ProcurementLineScreening({
       .finally(() => {
         if (active) setLoading(false);
       });
-
-    return () => {
-      active = false;
-    };
-  }, [plotSeasonId]);
+    return () => { active = false; };
+  }, [allowSavedReview, plotSeasonId]);
 
   useEffect(() => {
-    if (loading || checking || !plotSeasonId) return;
-    const eligible =
-      latest?.status === "ELIGIBLE_FOR_SAMPLING" ? latest : null;
-    if ((eligible?.id ?? "") !== selectedReviewId) {
-      onSelectReview(eligible);
-    }
-  }, [latest, loading, checking, plotSeasonId, selectedReviewId, onSelectReview]);
+    if (initializedDate.current || reportedHarvest === undefined) return;
+    initializedDate.current = true;
+    if (reportedHarvest && !harvestedOn) onChangeHarvestedOn(reportedHarvest);
+  }, [reportedHarvest, harvestedOn, onChangeHarvestedOn]);
 
   useEffect(() => {
-    if (!reportedHarvest || harvestedOn || !plotSeasonId) return;
-    onChangeHarvestedOn(reportedHarvest);
-  }, [reportedHarvest, harvestedOn, plotSeasonId, onChangeHarvestedOn]);
+    if (!allowSavedReview || !mayReuseSaved || reportedHarvest === undefined || differs ||
+        dateAfterReceipt || !saved?.id || saved.status !== "ELIGIBLE_FOR_SAMPLING" ||
+        saved.harvestOn !== harvestedOn || saved.id === selectedReviewId) return;
+    onSelectReview(saved);
+  }, [allowSavedReview, mayReuseSaved, reportedHarvest, differs, dateAfterReceipt, saved, harvestedOn, selectedReviewId, onSelectReview]);
+
+  useEffect(() => () => request.current?.abort(), [plotSeasonId, harvestedOn, confirmation, reportedHarvest]);
+
+  function invalidateReview() {
+    initializedDate.current = true;
+    request.current?.abort();
+    setMayReuseSaved(false);
+    setResult(null);
+    setError("");
+    onSelectReview(null);
+  }
 
   async function runQuickCheck() {
-    if (!plotSeasonId || checking) return;
+    if (!canCheck || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
     setChecking(true);
-    setLatest(null);
+    setMayReuseSaved(false);
+    setResult(null);
     onSelectReview(null);
     setError("");
     try {
-      const result = await preharvestEndpoints.quickCheck({ plotSeasonId });
-      if ("id" in result) {
-        setLatest(result);
-        onSelectReview(
-          result.status === "ELIGIBLE_FOR_SAMPLING" ? result : null,
-        );
-      } else {
-        setLatest(null);
-        onSelectReview(null);
-        setError(
-          [result.status, ...(result.findings ?? [])]
-            .filter(Boolean)
-            .join(" · "),
-        );
+      const response = await preharvestEndpoints.quickCheck({
+        plotSeasonId,
+        harvestOn: harvestedOn,
+        ...(differs ? { reason: confirmation.trim() } : {}),
+      }, controller.signal);
+      if (controller.signal.aborted) return;
+      setResult(response);
+      if ("id" in response && response.id && response.status === "ELIGIBLE_FOR_SAMPLING" &&
+          response.harvestOn === harvestedOn) {
+        onSelectReview(response);
       }
     } catch (cause) {
-      setError(
-        cause instanceof Error
-          ? cause.message
-          : text(
-              "Không thể kiểm tra điều kiện thu mua.",
-              "Could not check purchase eligibility.",
-            ),
-      );
+      if (!controller.signal.aborted) {
+        setError(cause instanceof Error ? cause.message : text(
+          "Không thể kiểm tra điều kiện thu mua.", "Could not check purchase eligibility.",
+        ));
+      }
     } finally {
-      setChecking(false);
+      if (request.current === controller) {
+        request.current = null;
+        setChecking(false);
+      }
     }
   }
 
   if (!plotSeasonId) return null;
-
-  const calendarHref = `${fieldPaths.cropCalendar}?plotSeasonId=${encodeURIComponent(plotSeasonId)}`;
-  const dateRequired = required || Boolean(selectedReviewId);
 
   return (
     <div className="space-y-2.5 rounded-lg border border-ink-tertiary/20 bg-surface-base p-3 text-xs dark:bg-surface-raised">
@@ -128,7 +159,7 @@ export function ProcurementLineScreening({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            disabled={disabled || checking}
+            disabled={disabled || checking || !canCheck}
             onClick={() => void runQuickCheck()}
             className="rounded-full border border-accent-primary/35 bg-accent-primary/10 px-2.5 py-1 text-[11px] font-semibold text-accent-primary hover:bg-accent-primary/15 disabled:opacity-50"
           >
@@ -158,15 +189,15 @@ export function ProcurementLineScreening({
         </p>
       )}
 
-      {!loading && !latest && (
+      {!loading && !checking && !latest && (
         <p
           className={
-            required
+            promptForScreening
               ? "rounded-md border border-functional-stale-border bg-functional-stale-bg/60 px-2.5 py-1.5 text-[11px] text-accent-warning"
               : "text-[11px] text-ink-secondary"
           }
         >
-          {required
+          {promptForScreening
             ? text(
                 "Chưa có kết quả sàng lọc đạt điều kiện. Hãy bấm “Kiểm tra điều kiện thu mua” trước khi lập phiếu PRC.",
                 "No screening result yet. Run “Check purchase eligibility” before registering this receipt.",
@@ -178,7 +209,7 @@ export function ProcurementLineScreening({
         </p>
       )}
 
-      {!loading && latest && (
+      {latest && (
         <div className="space-y-1 text-[11px]">
           <div className="flex flex-wrap items-center gap-2">
             <StatusBadge
@@ -186,16 +217,14 @@ export function ProcurementLineScreening({
               label={preharvestStatusLabel(latest.status, text)}
               size="sm"
             />
-            <span className="font-mono text-ink-secondary">
-              {text("Ngày đã sàng lọc:", "Screened harvest:")} {latest.harvestOn}
-            </span>
-            {latest.status === "ELIGIBLE_FOR_SAMPLING" && (
-              <span className="font-mono text-accent-primary">
-                #{latest.id.slice(0, 8)}
+            {latest.harvestOn && (
+              <span className="font-mono text-ink-secondary">
+                {text("Ngày đã sàng lọc", "Screened harvest")} {latest.harvestOn}
               </span>
             )}
+            {linkedReviewId && <span className="font-mono text-accent-primary">#{linkedReviewId.slice(0, 8)}</span>}
           </div>
-          {latest.status === "ELIGIBLE_FOR_SAMPLING" ? (
+          {linkedReviewId ? (
             <p className="text-ink-secondary">
               {text(
                 "Đã tự động gắn mã sàng lọc vào dòng phiếu PRC. Khi lưu, máy chủ sẽ kiểm tra lại theo ngày thu hoạch thực tế và quy tắc hiện hành.",
@@ -210,44 +239,20 @@ export function ProcurementLineScreening({
               )}
             </p>
           )}
-          {latest.findings?.length > 0 &&
-            latest.status !== "ELIGIBLE_FOR_SAMPLING" && (
+          {latest.findings?.length > 0 && (
               <ul className="list-disc space-y-0.5 pl-4 text-ink-secondary">
                 {latest.findings.map((finding, idx) => (
                   <li key={idx}>{finding}</li>
                 ))}
               </ul>
             )}
-          {harvestedOn && harvestedOn !== latest.harvestOn && (
-            <p className="text-accent-warning">
-              {text(
-                `Ngày thu hoạch thực tế (${harvestedOn}) khác ngày đã sàng lọc (${latest.harvestOn}); máy chủ sẽ đánh giá lại khi lưu.`,
-                `Actual harvest date (${harvestedOn}) differs from screened date (${latest.harvestOn}); the server will reassess on save.`,
-              )}
-            </p>
-          )}
         </div>
       )}
 
       {reportedHarvest && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-ink-tertiary/15 bg-surface-raised/60 px-2.5 py-1.5 text-[11px] text-ink-secondary">
-          <span>
-            {text(
-              `Nông hộ đã khai ngày thu hoạch: ${reportedHarvest}. Phiếu phải dùng ngày này. Nếu ngày thực tế khác, hãy yêu cầu nông hộ cập nhật lịch mùa vụ.`,
-              `Farmer reported harvest on ${reportedHarvest}. The receipt must use this date. Ask the farmer to update the crop calendar if the actual date differs.`,
-            )}
-          </span>
-          {harvestedOn !== reportedHarvest && (
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onChangeHarvestedOn(reportedHarvest)}
-              className="font-semibold text-accent-primary hover:underline"
-            >
-              {text("Dùng ngày nông hộ đã khai", "Use reported date")}
-            </button>
-          )}
-        </div>
+        <p className="text-[11px] text-ink-secondary">
+          {text("Ngày thu hoạch nông hộ đã khai", "Farmer-reported harvest date")} · {reportedHarvest}
+        </p>
       )}
 
       <label className="block space-y-1">
@@ -258,19 +263,39 @@ export function ProcurementLineScreening({
         <input
           type="date"
           required={dateRequired}
-          readOnly={Boolean(reportedHarvest)}
-          disabled={disabled}
+          max={maxHarvestDate}
+          disabled={disabled || checking}
           value={harvestedOn}
-          onChange={(e) => onChangeHarvestedOn(e.target.value)}
+          onChange={(e) => {
+            invalidateReview();
+            onChangeHarvestedOn(e.target.value);
+          }}
           className="h-9 w-full max-w-xs rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 text-xs text-ink-primary dark:bg-surface-overlay"
         />
-        <span className="block text-[11px] text-ink-tertiary">
-          {text(
-            "Ghi nhận riêng ngày thu hoạch thực tế khi giao lúa để đối chiếu PHI.",
-            "Record the actual harvest date separately from the screened planned date.",
-          )}
-        </span>
       </label>
+      {dateAfterReceipt && (
+        <p role="alert" className="text-accent-danger">
+          {text("Ngày thu hoạch không thể sau ngày cân thu mua.", "Harvest cannot be after the receipt date.")}
+        </p>
+      )}
+      {differs && (
+        <label className="block space-y-1">
+          <span className="block font-semibold text-ink-secondary">
+            {text("Xác nhận ngày thu hoạch thực tế khác ngày Farmer khai", "Confirm the actual harvest date differs from the farmer's report")} *
+          </span>
+          <textarea
+            required
+            disabled={disabled || checking}
+            rows={2}
+            value={confirmation}
+            onChange={(event) => {
+              invalidateReview();
+              onChangeConfirmation(event.target.value);
+            }}
+            className="w-full rounded-lg border border-ink-tertiary/25 bg-surface-base p-2 dark:bg-surface-overlay"
+          />
+        </label>
+      )}
     </div>
   );
 }

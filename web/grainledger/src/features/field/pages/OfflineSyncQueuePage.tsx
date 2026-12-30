@@ -413,7 +413,13 @@ const OfflineSyncQueue: React.FC = () => {
                     {record.lastError && (
                       <p className="text-xs mt-2 text-accent-warning flex gap-1.5">
                         <WarningCircle size={14} className="shrink-0" />
-                        {record.lastError}
+                        {record.lastErrorCode === "OPERATION_CONFLICT" ||
+                        (!record.lastErrorCode && record.lastError === "The operation ID was used with different content.")
+                          ? text(
+                              "Mã thao tác đã được dùng cho phiếu có nội dung khác. Hãy kiểm tra phiếu gốc trước khi gửi lại.",
+                              "This operation ID was already used for a receipt with different content. Check the original receipt before retrying.",
+                            )
+                          : record.lastError}
                       </p>
                     )}
                     {record.screeningState === "needs-completion" && (

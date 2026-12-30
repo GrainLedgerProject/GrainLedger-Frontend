@@ -1,9 +1,10 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ApiError } from "@/api/client";
 import { useCommand } from "@/shared/hooks/useCommand";
+import * as pendingStore from "@/shared/hooks/pendingCommandStore";
 import {
   buildPendingStorageKey,
   clearPendingCommand,
@@ -91,6 +92,29 @@ describe("pendingCommandStore and useCommand", () => {
     expect(await loadPendingCommand(key)).toBeNull();
   });
 
+  it("does not restore a pending command from an IndexedDB read that started before clearing it", async () => {
+    const key = buildPendingStorageKey("unit-cmd");
+    savePendingCommandSync({
+      storageKey: key,
+      operationId: "old-op",
+      payload: {},
+      payloadJson: "{}",
+      status: "uncertain",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+
+    sessionStorage.clear();
+    expect((await loadPendingCommand(key))?.operationId).toBe("old-op");
+    sessionStorage.clear();
+    const reading = loadPendingCommand(key);
+    await clearPendingCommand(key);
+
+    expect(await reading).toBeNull();
+    expect(readPendingCommandSync(key)).toBeNull();
+    expect(await loadPendingCommand(key)).toBeNull();
+  });
+
   it("reuses the exact operationId across uncertain retries and clears pending state on success", async () => {
     const sentOps: string[] = [];
     const saved = vi.fn();
@@ -123,6 +147,36 @@ describe("pendingCommandStore and useCommand", () => {
     expect(sentOps).toHaveLength(2);
     expect(sentOps[1]).toBe(sentOps[0]);
     expect(screen.getByTestId("uncertain").textContent).toBe("false");
+    expect(screen.getByTestId("recovery").textContent).toBe("false");
+  });
+
+  it("keeps recovery when the initial IndexedDB read completes after a 504", async () => {
+    const read = vi.spyOn(pendingStore, "loadPendingCommand");
+    let settleRead!: (value: null) => void;
+    read.mockImplementationOnce(() => new Promise((resolve) => { settleRead = resolve; }));
+    const send = vi.fn<Parameters<typeof CommandHarness>[0]["send"]>()
+      .mockRejectedValueOnce(new ApiError(504, "Gateway timeout"))
+      .mockResolvedValueOnce({ ok: true });
+    const saved = vi.fn();
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <CommandHarness send={send} saved={saved} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor(() => expect(screen.getByTestId("recovery").textContent).toBe("true"));
+    await act(async () => settleRead(null));
+    expect(screen.getByTestId("uncertain").textContent).toBe("true");
+    expect(screen.getByTestId("recovery").textContent).toBe("true");
+    const key = buildPendingStorageKey("unit-cmd");
+    expect(readPendingCommandSync(key)?.operationId).toBe(send.mock.calls[0][0]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(send.mock.calls[1][0]).toBe(send.mock.calls[0][0]);
+    expect(readPendingCommandSync(key)).toBeNull();
     expect(screen.getByTestId("recovery").textContent).toBe("false");
   });
 

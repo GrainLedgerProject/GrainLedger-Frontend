@@ -10,6 +10,7 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { useTranslation } from "react-i18next";
+import { RecordQueryRefresh } from "@/shared/ui/RecordWorkspace";
 import { catalogsEndpoints, type ActiveSubstanceDto } from "@/api/catalogs";
 import {
   createFarmerCommand,
@@ -336,18 +337,28 @@ export function FarmerSprayReviewsPage() {
     <div className="space-y-6 pb-8">
       <header className="border-b border-ink-tertiary/15 pb-4">
         <div className="flex items-center gap-2 text-accent-primary">
-          <CheckSquare size={18} weight="bold" aria-hidden="true" />
-          <span className="text-xs font-semibold uppercase tracking-wider">
+          <span
+            data-ui-detail="secondary"
+            className="text-xs font-semibold uppercase tracking-wider"
+          >
             {text("DUYỆT KHAI BÁO NÔNG HỘ", "FARMER SPRAY REVIEWS")}
           </span>
         </div>
-        <h1 className="mt-1 font-display text-2xl font-bold text-ink-primary">
-          {text(
-            "Hàng đợi duyệt khai báo phun thuốc",
-            "Farmer spray review queue",
-          )}
-        </h1>
-        <p className="mt-1 text-xs text-ink-secondary">
+        <div className="mt-1 flex items-start justify-between gap-3">
+          <h1 className="min-w-0 font-display text-2xl font-bold text-ink-primary">
+            {text(
+              "Hàng đợi duyệt khai báo phun thuốc",
+              "Farmer spray review queue",
+            )}
+          </h1>
+          <RecordQueryRefresh
+            queries={[reviews, detail, substancesQuery, linksQuery, plotSeasonsQuery, assignmentsQuery]}
+          />
+        </div>
+        <p
+          data-ui-detail="secondary"
+          className="mt-1 text-xs text-ink-secondary"
+        >
           {text(
             "Xem thông tin nông hộ, thửa – vụ, thuốc và hoạt chất đã khai báo trước khi chấp nhận, liên kết hoặc yêu cầu bổ sung.",
             "Review farmer, plot-season, product, and active substance details before accepting, linking, or requesting more information.",
@@ -444,7 +455,12 @@ export function FarmerSprayReviewsPage() {
                     ? formatSprayDate(parsed.appliedOn, locale)
                     : null;
                   const summaryText = summarizeSprayPayload(parsed, text);
-                  const optionLabel = `${[title, plotPart, datePart, summaryText]
+                  const optionLabel = `${[
+                    title,
+                    plotPart,
+                    datePart,
+                    summaryText,
+                  ]
                     .filter(Boolean)
                     .join(" · ")} (${status.label})`;
                   return (
@@ -478,10 +494,7 @@ export function FarmerSprayReviewsPage() {
                 activeIndex < 0 || activeIndex >= visibleItems.length - 1
               }
               onClick={() => {
-                if (
-                  activeIndex >= 0 &&
-                  activeIndex < visibleItems.length - 1
-                ) {
+                if (activeIndex >= 0 && activeIndex < visibleItems.length - 1) {
                   selectSubmission(visibleItems[activeIndex + 1].id);
                 }
               }}
@@ -690,19 +703,12 @@ export function FarmerSprayReviewsPage() {
               </div>
               <div className="sm:col-span-2 xl:col-span-3">
                 <dt className="text-[11px] font-medium text-ink-tertiary">
-                  {text(
-                    "Liên kết khai báo chính thức",
-                    "Official declaration",
-                  )}
+                  {text("Liên kết khai báo chính thức", "Official declaration")}
                 </dt>
                 <dd className="mt-0.5 text-ink-primary">
                   {detail.data.submission.officialDeclarationId ? (
                     <span className="inline-flex items-center gap-1.5 font-medium text-accent-primary">
-                      <CheckCircle
-                        size={14}
-                        weight="fill"
-                        aria-hidden="true"
-                      />
+                      <CheckCircle size={14} weight="fill" aria-hidden="true" />
                       <span>
                         {text("Đã liên kết", "Linked")} (#
                         {detail.data.submission.officialDeclarationId.slice(
@@ -907,9 +913,7 @@ export function FarmerSprayReviewsPage() {
                       key={c.id}
                       className="rounded-lg bg-surface-base px-3 py-2 dark:bg-surface-overlay/40"
                     >
-                      <p className="font-medium text-ink-primary">
-                        {c.reason}
-                      </p>
+                      <p className="font-medium text-ink-primary">{c.reason}</p>
                       <p className="mt-0.5 text-ink-tertiary">
                         {formatDateTime(c.recordedAt, locale)}
                       </p>
@@ -935,19 +939,14 @@ export function FarmerSprayReviewsPage() {
                     <select
                       value={effectiveAction}
                       onChange={(e) =>
-                        setAction(
-                          e.target.value as FarmerReviewInput["action"],
-                        )
+                        setAction(e.target.value as FarmerReviewInput["action"])
                       }
                       className="h-9 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 dark:bg-surface-overlay"
                     >
                       <option value="ACCEPT_NEW">
                         {reviewActionLabel("ACCEPT_NEW", text)}
                       </option>
-                      <option
-                        value="LINK_EXISTING"
-                        disabled={!canLinkExisting}
-                      >
+                      <option value="LINK_EXISTING" disabled={!canLinkExisting}>
                         {reviewActionLabel("LINK_EXISTING", text)}
                       </option>
                       <option value="NEEDS_INFORMATION">
@@ -961,10 +960,7 @@ export function FarmerSprayReviewsPage() {
                   {effectiveAction === "LINK_EXISTING" && (
                     <label className="space-y-1">
                       <span className="block font-semibold text-ink-secondary">
-                        {text(
-                          "Chọn khai báo hiện có",
-                          "Existing declaration",
-                        )}
+                        {text("Chọn khai báo hiện có", "Existing declaration")}
                       </span>
                       <select
                         required
@@ -975,10 +971,7 @@ export function FarmerSprayReviewsPage() {
                         className="h-9 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 dark:bg-surface-overlay"
                       >
                         <option value="">
-                          {text(
-                            "— Chọn khai báo —",
-                            "— Select declaration —",
-                          )}
+                          {text("— Chọn khai báo —", "— Select declaration —")}
                         </option>
                         {detail.data.candidates.map((c) => (
                           <option key={c.id} value={c.id}>

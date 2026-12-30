@@ -152,6 +152,13 @@ export function TraceSourceTable({
               {text("ruộng–vụ", "plot-seasons")}
             </span>
           )}
+          {(hasMissing || summary.unallocated) && (
+            <span className="text-[11px] font-semibold text-accent-warning">
+              {hasMissing && text("Thiếu thông tin nguồn", "Missing source provenance")}
+              {hasMissing && summary.unallocated && " · "}
+              {summary.unallocated && text("Còn khối lượng chưa phân bổ", "Unallocated mass remains")}
+            </span>
+          )}
           {(!complete || positivePathCoverage === "PARTIAL_LEGACY") && (
             <span className="inline-flex items-center gap-1 rounded-full border border-accent-warning/40 bg-functional-stale-bg px-2.5 py-0.5 font-semibold text-accent-warning">
               <WarningCircle size={13} weight="fill" aria-hidden="true" />

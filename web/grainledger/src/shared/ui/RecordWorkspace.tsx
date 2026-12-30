@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import type { QueryObserverResult } from "@tanstack/react-query";
 import { ArrowsClockwise, CaretLeft, CaretRight, CheckCircle, X } from "@phosphor-icons/react";
 import { useTranslation } from "react-i18next";
 import { GrainLoader } from "./GrainLoader";
@@ -35,6 +36,18 @@ export function RecordRefresh({ pending, onRefresh }: {
   return <button type="button" aria-label={label} title={label} disabled={pending} onClick={onRefresh} className="record-icon-button">
     <ArrowsClockwise aria-hidden="true" size={16} className={pending ? "motion-safe:animate-spin" : undefined} />
   </button>;
+}
+
+export function RecordQueryRefresh({ queries }: {
+  queries: readonly Pick<QueryObserverResult, "isEnabled" | "isFetching" | "refetch">[];
+}) {
+  const enabled = queries.filter((query) => query.isEnabled);
+  return <RecordRefresh
+    pending={enabled.some((query) => query.isFetching)}
+    onRefresh={() => {
+      for (const query of enabled) void query.refetch();
+    }}
+  />;
 }
 
 export function RecordTable({ labelledBy, children }: { labelledBy: string; children: ReactNode }) {

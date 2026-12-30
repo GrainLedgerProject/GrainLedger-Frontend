@@ -27,24 +27,38 @@ export function procurementHarvestIssue(
   requiresReview: boolean,
   receivedAt: string,
 ) {
-  if (reportedDate && line.harvestedOn !== reportedDate) {
-    return `Ngày thu hoạch phải khớp ngày nông hộ đã khai (${reportedDate}). Nếu ngày thực tế khác, hãy yêu cầu nông hộ cập nhật lịch mùa vụ.`;
+  const receiptDate = procurementReceiptDate(receivedAt);
+  if (line.harvestedOn && receiptDate && line.harvestedOn > receiptDate) {
+    return "Ngày thu hoạch không thể sau ngày cân thu mua.";
   }
-  if ((requiresReview && !line.preharvestReviewId) || ((requiresReview || line.preharvestReviewId) && !line.harvestedOn)) {
+
+  const needsReview = requiresReview || Boolean(reportedDate && line.harvestedOn !== reportedDate);
+  if ((needsReview && !line.preharvestReviewId) || ((needsReview || line.preharvestReviewId) && !line.harvestedOn)) {
     return "Cần kết quả sàng lọc đạt điều kiện và ngày thu hoạch thực tế.";
   }
-  if (line.harvestedOn) {
-    const dateOfReceipt = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date(receivedAt));
-    if (line.harvestedOn > dateOfReceipt) return "Ngày thu hoạch không thể sau ngày cân thu mua.";
+}
+
+export function procurementReceiptDate(receivedAt: string): string | undefined {
+  const date = new Date(receivedAt);
+  if (!Number.isNaN(date.getTime())) {
+    return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" }).format(date);
+  }
+}
+
+export function procurementScreeningRetryMessage(error: unknown): string | undefined {
+  if (!(error instanceof ApiError) || error.status !== 409) return;
+  switch (error.problem?.code) {
+    case "PREHARVEST_REVIEW_STALE":
+      return "Kết quả sàng lọc đã hết hiệu lực vì dữ liệu nguồn hoặc quy tắc đã thay đổi. Hãy kiểm tra lại điều kiện thu mua.";
+    case "FARMER_HARVEST_DATE_DIFFERS":
+    case "PREHARVEST_REVIEW_REQUIRED":
+      return "Cần kết quả sàng lọc phù hợp với ngày thu hoạch thực tế. Hãy kiểm tra lại điều kiện thu mua.";
   }
 }
 
 export function isProcurementHarvestRejection(error: unknown): error is ApiError {
   if (!(error instanceof ApiError)) return false;
-  if (error.status === 409) {
-    return ["FARMER_HARVEST_DATE_DIFFERS", "PREHARVEST_REVIEW_REQUIRED", "PREHARVEST_REVIEW_STALE"]
-      .includes(error.problem?.code ?? "");
-  }
+  if (procurementScreeningRetryMessage(error)) return true;
   return error.status === 400 && Object.keys(error.problem?.errors ?? {}).some((field) =>
     /^payload\.items(?:\[\d+\])?\.(?:harvestedOn|preharvestReviewId)$/.test(field),
   );

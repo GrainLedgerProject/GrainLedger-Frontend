@@ -1213,7 +1213,19 @@ export async function installWorkflowMockApi(
       }
 
       if (path === "/api/spray-declarations" && method === "GET") {
-        return fulfillJson(route, paged(state.sprayDeclarations));
+        const plotSeasonId = url.searchParams.get("plotSeasonId");
+        const page = Number(url.searchParams.get("page") || 1);
+        const pageSize = Number(url.searchParams.get("pageSize") || 100);
+        const declarations = state.sprayDeclarations.filter((row) =>
+          !plotSeasonId || row.plotSeasonId === plotSeasonId,
+        );
+        return fulfillJson(route, {
+          items: declarations.slice((page - 1) * pageSize, page * pageSize),
+          page,
+          pageSize,
+          totalCount: declarations.length,
+          hasMore: declarations.length > page * pageSize,
+        });
       }
       if (path === "/api/spray-declarations" && method === "POST") {
         const body = safeJson();
@@ -1223,6 +1235,7 @@ export async function installWorkflowMockApi(
           id: `spray-item-${idx}`,
           productName: it.productName || null,
           substanceId: it.substanceId || null,
+          ingredients: it.ingredients ?? [],
         }));
         const id = nextUuid("47000000", ++state.seq);
         const created = {
@@ -2317,18 +2330,19 @@ export async function installWorkflowMockApi(
   );
 }
 
-export async function seedWorkflowPage(page: Page, role: MockRole) {
+export async function seedWorkflowPage(page: Page, role: MockRole, language: "vi" | "en" = "vi") {
   const user = WORKFLOW_USERS[role];
   const jwt = createMockJwt(user);
   await page.addInitScript(
-    ({ token, userJson }) => {
+    ({ token, userJson, language }) => {
       document.cookie = `grainledger_access_token=${encodeURIComponent(token)}; path=/; SameSite=Lax`;
       document.cookie = `grainledger_refresh_token=refresh-e2e-token; path=/; SameSite=Lax`;
       document.cookie = `grainledger_user=${encodeURIComponent(userJson)}; path=/; SameSite=Lax`;
-      localStorage.setItem("grainledger_lang", "vi");
+      localStorage.setItem("grainledger_lang", language);
     },
     {
       token: jwt,
+      language,
       userJson: JSON.stringify({ ...user, isActive: true, hasAssignedRole: true }),
     },
   );

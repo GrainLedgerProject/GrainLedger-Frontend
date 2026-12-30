@@ -2,7 +2,7 @@ import { Flask, LockSimple, SprayBottle } from "@phosphor-icons/react";
 import { StatusBadge } from "@/shared/ui/StatusBadge";
 import { MarketFlag } from "@/shared/ui/MarketFlag";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
-import type { TraceSafetySummaryState } from "../hooks/useTraceSafetySummary";
+import type { DeclaredSubstanceStat, TraceSafetySummaryState } from "../hooks/useTraceSafetySummary";
 
 export function TraceSafetySummaryCard({
   safety,
@@ -12,10 +12,16 @@ export function TraceSafetySummaryCard({
   const text = useWorkflowText();
   const { spray, evidence } = safety;
 
+  const renderSubstance = ({ key, label, count }: DeclaredSubstanceStat) => (
+    <span key={key} className="break-words rounded-full border border-ink-tertiary/20 bg-surface-base px-2.5 py-0.5 text-[11px] font-medium text-ink-primary">
+      {label || text("Chưa xác định tên hoạt chất", "Active substance name unavailable")} ({count})
+    </span>
+  );
   const hasMore = spray.hasMore || evidence.hasMore;
   const hasErrors =
     spray.errorCount > 0 ||
     spray.detailErrorCount > 0 ||
+    spray.catalogError ||
     evidence.errorCount > 0;
   const sprayDetailsIncomplete =
     spray.declarationCount > 0 &&
@@ -39,12 +45,25 @@ export function TraceSafetySummaryCard({
     !spray.hasMore &&
     spray.processedTargets >= spray.targetCount;
 
+  const recordedOutcomes = evidence.mrlScopes.flatMap((item) =>
+    item.assessmentStatus ? [item.assessmentStatus.toUpperCase()] : [],
+  );
+  const adverseCount = recordedOutcomes.filter((status) =>
+    ["NON_COMPLIANT", "FAIL", "REJECTED", "EXCEEDS_LIMIT"].includes(status),
+  ).length;
+  const compliantCount = recordedOutcomes.filter((status) =>
+    ["COMPLIANT", "PASS", "CONFORMING", "WITHIN_ASSESSED_LIMITS"].includes(status),
+  ).length;
+  const evaluatedCount = adverseCount + compliantCount;
+  const otherOutcomeCount = recordedOutcomes.length - evaluatedCount;
+  const unassessedCount = evidence.mrlScopes.length - recordedOutcomes.length;
+
   return (
     <section
       aria-label={text("Canh tác & An toàn", "Cultivation & Safety")}
-      className="rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 shadow-xs dark:bg-surface-raised space-y-3"
+      className="rounded-2xl border border-ink-tertiary/20 bg-surface-base p-3 shadow-xs dark:bg-surface-raised space-y-2"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-tertiary/15 pb-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-tertiary/15 pb-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <SprayBottle
             size={17}
@@ -95,9 +114,9 @@ export function TraceSafetySummaryCard({
         </div>
       </div>
 
-      <div className="grid gap-3 md:grid-cols-2 text-xs">
+      <div className="grid gap-2 md:grid-cols-2 text-xs">
         {/* Declared Spray Summary */}
-        <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 space-y-2">
+        <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-2.5 space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-semibold text-ink-primary">
               <SprayBottle
@@ -206,7 +225,7 @@ export function TraceSafetySummaryCard({
                 </p>
               ) : spray.declarationCount > 0 ? (
                 <div className="space-y-1">
-                  {spray.topSubstances.length > 0 && (
+                  {spray.declaredSubstances.length > 0 && (
                     <>
                       <p className="text-[11px] font-medium text-ink-secondary">
                         {text(
@@ -215,15 +234,18 @@ export function TraceSafetySummaryCard({
                         )}
                       </p>
                       <div className="flex flex-wrap gap-1.5">
-                        {spray.topSubstances.slice(0, 6).map((sub) => (
-                          <span
-                            key={sub.key}
-                            className="rounded-full border border-ink-tertiary/20 bg-surface-base px-2.5 py-0.5 text-[11px] font-medium text-ink-primary"
-                          >
-                            {sub.label} ({sub.count})
-                          </span>
-                        ))}
+                        {spray.declaredSubstances.slice(0, 6).map(renderSubstance)}
                       </div>
+                      {spray.declaredSubstances.length > 6 && (
+                        <details>
+                          <summary className="cursor-pointer font-semibold text-accent-primary">
+                            {text("Xem thêm hoạt chất", "See more active substances")}
+                          </summary>
+                          <div className="mt-1 flex flex-wrap gap-1.5">
+                            {spray.declaredSubstances.slice(6).map(renderSubstance)}
+                          </div>
+                        </details>
+                      )}
                     </>
                   )}
                   {sprayDetailsIncomplete && (
@@ -234,16 +256,19 @@ export function TraceSafetySummaryCard({
                       )}
                     </p>
                   )}
-                  {!sprayDetailsIncomplete &&
-                    spray.topSubstances.length === 0 &&
-                    !safety.isSprayLoading && (
-                      <p className="text-[11px] text-ink-secondary">
-                        {text(
-                          `Đã đọc ${spray.substancesLoadedCount} chi tiết khai báo.`,
-                          `Read ${spray.substancesLoadedCount} declaration details.`,
-                        )}
-                      </p>
-                    )}
+                  {spray.productOnlyItemCount > 0 && (
+                    <p className="text-ink-secondary">
+                      {text(
+                        `Chưa khai báo hoạt chất (${spray.productOnlyItemCount} mục sản phẩm)`,
+                        `No active substance declared (${spray.productOnlyItemCount} product items)`,
+                      )}
+                    </p>
+                  )}
+                  {spray.catalogError && (
+                    <p role="alert" className="text-accent-danger">
+                      {text("Không thể tải danh mục hoạt chất", "Unable to load the active substance catalog")}
+                    </p>
+                  )}
                 </div>
               ) : null}
             </div>
@@ -251,7 +276,7 @@ export function TraceSafetySummaryCard({
         </div>
 
         {/* Samples & Lab/MRL Summary */}
-        <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 space-y-2">
+        <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-2.5 space-y-1.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-semibold text-ink-primary">
               <Flask
@@ -389,64 +414,64 @@ export function TraceSafetySummaryCard({
                 )}
               </div>
 
-              {evidence.canReadLab && evidence.labErrorCount === 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-0.5">
-                  {evidence.mrlScopes.length > 0 ? (
-                    evidence.mrlScopes.map((item) => (
-                      <span
-                        key={item.reportId}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-ink-tertiary/20 bg-surface-base px-2.5 py-0.5 text-[11px] text-ink-primary"
-                      >
-                        {item.suggestedMarketCode && (
-                          <MarketFlag code={item.suggestedMarketCode} size="xs" />
-                        )}
-                        <span>
-                          {item.reportNumber} ·{" "}
-                          {item.assessmentStatus &&
-                          item.assessmentStatus.toUpperCase() !== "NOT_ASSESSED"
-                            ? `${text("Đánh giá cấp báo cáo", "Report-level MRL")}: ${item.assessmentStatus}${
-                                item.suggestedMarketCode
-                                  ? ` (${item.suggestedMarketCode})`
-                                  : ""
-                              }`
-                            : text("Chưa được đánh giá", "Not evaluated yet")}
-                        </span>
-                      </span>
-                    ))
-                  ) : labCanConcludeEmpty ? (
-                    <span className="rounded-full border border-ink-tertiary/20 bg-surface-base px-2.5 py-0.5 text-[11px] text-ink-secondary">
-                      {text("MRL: Chưa được đánh giá", "MRL: Not evaluated yet")}
-                    </span>
-                  ) : null}
+              {evidence.samplesErrorCount > 0 && evidence.sampleCount > 0 && (
+                <p className="text-accent-danger">{text("Một số nguồn bị lỗi tải mẫu", "Some sources failed to load samples")}</p>
+              )}
+              {evidence.samplesForbiddenCount > 0 && evidence.sampleCount > 0 && (
+                <p className="text-accent-warning">{text("Một số mẫu bị giới hạn quyền xem", "Access to some samples is restricted")}</p>
+              )}
+              {evidence.labForbiddenCount > 0 && evidence.confirmedReportCount > 0 && (
+                <p className="text-accent-warning">{text("Một số kết quả Lab bị giới hạn quyền xem", "Access to some lab results is restricted")}</p>
+              )}
+              {evidence.canReadLab && (
+                <div className="space-y-1">
+                  {adverseCount > 0 && (
+                    <p role="alert" className="font-semibold text-accent-danger">
+                      {text(`MRL: ${adverseCount} phiếu không đạt`, `MRL: ${adverseCount} reports outside limits`)}
+                    </p>
+                  )}
+                  {otherOutcomeCount > 0 && (
+                    <p className="font-semibold text-accent-warning">
+                      {text(`MRL: ${otherOutcomeCount} phiếu cần xem đánh giá`, `MRL: ${otherOutcomeCount} reports need assessment review`)}
+                    </p>
+                  )}
+                  {evaluatedCount === 0 && otherOutcomeCount === 0 && labCanConcludeEmpty && (
+                    <p className="text-ink-secondary">{text("MRL: Chưa được đánh giá", "MRL: Not evaluated yet")}</p>
+                  )}
+                  {evaluatedCount > 0 && (
+                    <p className="text-ink-secondary">
+                      {text(
+                        `MRL cấp phiếu: đã đánh giá ${evaluatedCount}/${evidence.mrlScopes.length}`,
+                        `Report-level MRL: ${evaluatedCount}/${evidence.mrlScopes.length} evaluated`,
+                      )}
+                    </p>
+                  )}
+                  {evaluatedCount === 0 && unassessedCount > 0 && !labCanConcludeEmpty && (
+                    <p className="text-ink-secondary">
+                      {text("MRL: Các phiếu đã đọc chưa được đánh giá", "MRL: Loaded reports have not been evaluated")}
+                    </p>
+                  )}
+                  {evidence.mrlScopes.length > 0 && (
+                    <details>
+                      <summary className="cursor-pointer font-semibold text-accent-primary">
+                        {text("Chi tiết phiếu Lab và MRL", "Lab reports and MRL details")}
+                      </summary>
+                      <ul className="mt-1 space-y-1">
+                        {evidence.mrlScopes.map((item) => (
+                          <li key={item.reportId} className="flex flex-wrap items-center gap-x-1.5 break-all text-ink-primary">
+                            {item.suggestedMarketCode && <MarketFlag code={item.suggestedMarketCode} size="xs" />}
+                            <span>
+                              {item.reportNumber} · {item.assessmentStatus
+                                ? `${text("Đánh giá cấp báo cáo", "Report-level MRL")}: ${item.assessmentStatus}`
+                                : text("Chưa được đánh giá", "Not evaluated yet")}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
                 </div>
               )}
-              {evidence.canReadLab &&
-                evidence.labErrorCount > 0 &&
-                evidence.mrlScopes.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 pt-0.5">
-                    {evidence.mrlScopes.map((item) => (
-                      <span
-                        key={item.reportId}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-ink-tertiary/20 bg-surface-base px-2.5 py-0.5 text-[11px] text-ink-primary"
-                      >
-                        {item.suggestedMarketCode && (
-                          <MarketFlag code={item.suggestedMarketCode} size="xs" />
-                        )}
-                        <span>
-                          {item.reportNumber} ·{" "}
-                          {item.assessmentStatus &&
-                          item.assessmentStatus.toUpperCase() !== "NOT_ASSESSED"
-                            ? `${text("Đánh giá cấp báo cáo", "Report-level MRL")}: ${item.assessmentStatus}${
-                                item.suggestedMarketCode
-                                  ? ` (${item.suggestedMarketCode})`
-                                  : ""
-                              }`
-                            : text("Chưa được đánh giá", "Not evaluated yet")}
-                        </span>
-                      </span>
-                    ))}
-                  </div>
-                )}
             </div>
           )}
         </div>

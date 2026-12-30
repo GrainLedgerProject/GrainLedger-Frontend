@@ -2,6 +2,7 @@ import { Plus, Trash } from "@phosphor-icons/react";
 import type { PesticideProductDto } from "@/api/captureExtended";
 import { useWorkflowText } from "@/shared/ui/useWorkflowText";
 import {
+  blankProduct,
   concentrationUnitNote,
   defaultConcentrationUnit,
   ingredientDraft,
@@ -46,6 +47,11 @@ export function SprayProductCard({
   onRemove?: () => void;
 }) {
   const text = useWorkflowText();
+  const usesCatalogProduct = Boolean(item.catalogProductId);
+  const catalogFieldsDisabled = disabled || usesCatalogProduct;
+  const selectedProduct = catalogProducts.find(
+    (product) => product.id === item.catalogProductId,
+  );
   const ingredients: IngredientDraft[] = [
     {
       substanceId: item.substanceId,
@@ -111,15 +117,19 @@ export function SprayProductCard({
         )}
       </div>
 
-      {catalogProducts.length > 0 && (
+      {(usesCatalogProduct || catalogProducts.length > 0) && (
         <label className="block space-y-1 text-xs">
           <span className="font-semibold text-ink-secondary">
             {text("Chọn nhanh từ danh mục sản phẩm", "Reference product")}
           </span>
           <select
-            value=""
+            value={item.catalogProductId ?? ""}
             disabled={disabled}
             onChange={(e) => {
+              if (!e.target.value) {
+                onChange(blankProduct(item.key));
+                return;
+              }
               const found = catalogProducts.find(
                 (row) => row.id === e.target.value,
               );
@@ -127,12 +137,10 @@ export function SprayProductCard({
             }}
             className="h-9 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 text-xs text-ink-primary dark:bg-surface-overlay"
           >
-            <option value="">
-              {text(
-                "Chọn sản phẩm mẫu hoặc nhập thủ công",
-                "Choose product or enter manually",
-              )}
-            </option>
+            <option value="">{text("Nhập thủ công", "Enter manually")}</option>
+            {item.catalogProductId && !selectedProduct && (
+              <option value={item.catalogProductId}>{item.productName}</option>
+            )}
             {catalogProducts.map((product) => (
               <option key={product.id} value={product.id}>
                 {product.name} · {product.ingredients.length}{" "}
@@ -155,11 +163,9 @@ export function SprayProductCard({
             required={
               item.additionalIngredients.length > 0 || !item.substanceId
             }
-            disabled={disabled}
+            disabled={catalogFieldsDisabled}
             value={item.productName}
-            onChange={(e) =>
-              onChange({ ...item, productName: e.target.value })
-            }
+            onChange={(e) => onChange({ ...item, productName: e.target.value })}
             className="h-9 w-full rounded-lg border border-ink-tertiary/25 bg-surface-base px-2.5 text-xs text-ink-primary dark:bg-surface-overlay"
           />
         </label>
@@ -187,7 +193,7 @@ export function SprayProductCard({
           </span>
           <select
             name={`unit-${index}`}
-            disabled={disabled}
+            disabled={catalogFieldsDisabled}
             value={item.appliedUnit}
             onChange={(e) => {
               const nextUnit = e.target.value;
@@ -237,6 +243,15 @@ export function SprayProductCard({
           </span>
         </div>
 
+        {usesCatalogProduct && (
+          <p className="text-xs text-ink-secondary">
+            {text(
+              "Tên sản phẩm, hoạt chất, nồng độ và đơn vị lấy từ mẫu. Chọn Nhập thủ công để tự điền các mục này.",
+              "The product name, active substances, concentrations and units come from the reference product. Choose Enter manually to fill them in yourself.",
+            )}
+          </p>
+        )}
+
         <div className="space-y-2">
           {ingredients.map((ingredient, position) => {
             const note = ingredient.labelConcentration.trim()
@@ -261,7 +276,7 @@ export function SprayProductCard({
                     </span>
                     <select
                       name={`substance-${index}-${position}`}
-                      disabled={disabled}
+                      disabled={catalogFieldsDisabled}
                       value={ingredient.substanceId}
                       onChange={(e) =>
                         updateIngredient(position, {
@@ -273,6 +288,16 @@ export function SprayProductCard({
                       <option value="">
                         {text("Chưa xác định", "Not identified")}
                       </option>
+                      {usesCatalogProduct &&
+                        ingredient.substanceId &&
+                        !substances.some(
+                          (sub) => sub.id === ingredient.substanceId,
+                        ) && (
+                          <option value={ingredient.substanceId}>
+                            {selectedProduct?.ingredients[position]
+                              ?.substanceName || ingredient.substanceId}
+                          </option>
+                        )}
                       {substances.map((sub) => (
                         <option key={sub.id} value={sub.id}>
                           {sub.code ? `${sub.name} (${sub.code})` : sub.name}
@@ -289,7 +314,7 @@ export function SprayProductCard({
                       name={`concentration-${index}-${position}`}
                       min="0.000000000001"
                       step="any"
-                      disabled={disabled}
+                      disabled={catalogFieldsDisabled}
                       value={ingredient.labelConcentration}
                       onChange={(e) =>
                         updateIngredient(position, {
@@ -305,7 +330,7 @@ export function SprayProductCard({
                     </span>
                     <select
                       name={`concentrationUnit-${index}-${position}`}
-                      disabled={disabled}
+                      disabled={catalogFieldsDisabled}
                       value={ingredient.labelConcentrationUnit}
                       onChange={(e) =>
                         updateIngredient(position, {
@@ -324,7 +349,7 @@ export function SprayProductCard({
                   {position > 0 && (
                     <button
                       type="button"
-                      disabled={disabled}
+                      disabled={catalogFieldsDisabled}
                       onClick={() => removeIngredient(position)}
                       aria-label={text(
                         `Xóa hoạt chất ${position + 1}`,
@@ -351,7 +376,7 @@ export function SprayProductCard({
 
         <button
           type="button"
-          disabled={disabled || ingredients.length >= 20}
+          disabled={catalogFieldsDisabled || ingredients.length >= 20}
           onClick={() =>
             onChange({
               ...item,

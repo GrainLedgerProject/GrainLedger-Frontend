@@ -47,7 +47,9 @@ export type WorkflowMilestoneId =
   | "drying"
   | "milling"
   | "approval"
+  | "merge"
   | "blending"
+  | "bagging"
   | "container"
   | "snapshot";
 
@@ -63,7 +65,9 @@ export function getMilestoneRoleLabel(
     case "receiving":
     case "drying":
     case "milling":
+    case "merge":
     case "blending":
+    case "bagging":
       return locale === "vi" ? "Nhân viên nhà máy" : "Mill Operator";
     case "approval":
       return locale === "vi" ? "Quản lý DN xuất khẩu" : "Export Manager";

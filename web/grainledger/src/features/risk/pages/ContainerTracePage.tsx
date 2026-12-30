@@ -59,6 +59,7 @@ import {
   formatCompactKg,
 } from "../model/traceSourceSummary";
 import { riskPaths } from "../paths";
+import { traceContainerStatus } from "../model/tracePresentation";
 
 interface SearchableOption {
   value: string;
@@ -169,7 +170,9 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      if (dropdownRef.current?.contains(document.activeElement)) triggerRef.current?.focus();
     };
 
     const handleViewportChange = () => updateDropdownPosition();
@@ -188,6 +191,13 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
       window.removeEventListener("scroll", handleViewportChange, true);
     };
   }, [open, updateDropdownPosition]);
+
+  function selectOption(option: SearchableOption) {
+    onChange(option.value);
+    setOpen(false);
+    updateSearch("");
+    triggerRef.current?.focus();
+  }
 
   const dropdown = open ? (
     <div
@@ -228,6 +238,15 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
             autoFocus
             value={search}
             onChange={(event) => updateSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                dropdownRef.current?.querySelector<HTMLButtonElement>('button[role="option"]')?.focus();
+              } else if (event.key === "Enter" && filteredOptions.length === 1) {
+                event.preventDefault();
+                selectOption(filteredOptions[0]);
+              }
+            }}
             placeholder={searchPlaceholder}
             aria-label={searchPlaceholder}
             className="w-full rounded-lg border border-ink-tertiary/20 bg-surface-raised py-2 pl-9 pr-3 text-xs text-ink-primary outline-none placeholder:text-ink-tertiary focus:border-accent-primary dark:bg-surface-base"
@@ -236,6 +255,7 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
       </div>
 
       <div
+        id={`${id}-options`}
         role="listbox"
         aria-label={placeholder}
         className="min-h-0 overflow-y-auto overscroll-contain p-1.5"
@@ -248,18 +268,14 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
               type="button"
               role="option"
               aria-selected={value === option.value}
-              onClick={() => {
-                onChange(option.value);
-                setOpen(false);
-                updateSearch("");
-              }}
+              onClick={() => selectOption(option)}
               className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-xs transition-colors ${
                 value === option.value
                   ? "bg-accent-primary/10 text-accent-primary font-semibold"
                   : "text-ink-secondary hover:bg-black/[0.04] hover:text-ink-primary dark:hover:bg-white/[0.06] dark:hover:text-white"
               }`}
             >
-              <span className="min-w-0 break-words">{option.label}</span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{option.label}</span>
               {value === option.value && (
                 <span className="shrink-0 text-accent-primary">✓</span>
               )}
@@ -279,12 +295,15 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
   ) : null;
 
   return (
-    <div ref={wrapperRef} id={id} className="relative w-full">
+    <div ref={wrapperRef} id={id} className="relative w-full min-w-0">
       <button
+        id={`${id}-button`}
         ref={triggerRef}
         type="button"
+        title={selectedOption?.label}
         disabled={disabled}
         aria-haspopup="listbox"
+        aria-controls={open ? `${id}-options` : undefined}
         aria-expanded={open}
         onClick={() => {
           if (!open) updateDropdownPosition();
@@ -327,34 +346,6 @@ export const SearchableSelect: React.FC<SearchableSelectProps> = ({
 
 const uuidPattern = "[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
 const containerIdPattern = new RegExp(`^${uuidPattern}$`);
-
-function mapContainerStatusLabel(
-  status: string | undefined,
-  text: (vi: string, en: string) => string,
-): { badge: "COMPLIANT" | "IN_PROGRESS" | "PENDING"; label: string } {
-  switch (status) {
-    case "CLOSED":
-      return {
-        badge: "COMPLIANT",
-        label: text("Đã đóng niêm", "Closed"),
-      };
-    case "LOADING":
-      return {
-        badge: "IN_PROGRESS",
-        label: text("Đang xếp hàng", "Loading"),
-      };
-    case "PLANNED":
-      return {
-        badge: "PENDING",
-        label: text("Đã lên kế hoạch", "Planned"),
-      };
-    default:
-      return {
-        badge: "PENDING",
-        label: status || text("Chưa rõ", "Unknown"),
-      };
-  }
-}
 
 export function ContainerTracePage() {
   const text = useWorkflowText();
@@ -707,7 +698,7 @@ export function ContainerTracePage() {
     safetySummary.isLoading ||
     exportMarket.status === "loading";
   const showFullSelector = !record || pickerOpen;
-  const statusMeta = mapContainerStatusLabel(focusContainerStatus, text);
+  const statusMeta = traceContainerStatus(focusContainerStatus, text);
   const traceForbidden =
     trace.error instanceof ApiError && trace.error.status === 403;
 
@@ -903,10 +894,10 @@ export function ContainerTracePage() {
                 {canBrowseOrders &&
                   (pickerOrders.length > 0 || Boolean(trimmedOrderSearch)) && (
                     <div className="space-y-3 rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 p-3 dark:bg-surface-overlay/20">
-                      <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between gap-2 text-xs font-semibold text-ink-secondary">
-                            <label htmlFor="trace-order-picker">
+                            <label htmlFor="trace-order-picker-button">
                               {text(
                                 "Chọn theo đơn xuất khẩu",
                                 "Pick by export order",
@@ -961,7 +952,7 @@ export function ContainerTracePage() {
 
                         <div className="space-y-1.5">
                           <div className="flex items-center justify-between gap-2 text-xs font-semibold text-ink-secondary">
-                            <label htmlFor="trace-container-picker">
+                            <label htmlFor="trace-container-picker-button">
                               {text(
                                 "Chọn container theo mã",
                                 "Pick container by code",
@@ -1253,13 +1244,10 @@ export function ContainerTracePage() {
                   "Tóm tắt Truy xuất nhanh",
                   "Quick Trace Summary",
                 )}
-                className="space-y-3 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 shadow-xs dark:bg-surface-raised"
+                className="space-y-2.5 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-3 shadow-xs dark:bg-surface-raised sm:p-4"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-secondary">
-                      {text("Tóm tắt Truy xuất nhanh", "Quick Trace Summary")}
-                    </span>
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="font-mono text-lg font-bold text-ink-primary">
                         {focusContainerCode}
@@ -1269,6 +1257,12 @@ export function ContainerTracePage() {
                           {record.containerNumber}
                         </span>
                       )}
+                      <span className="font-mono text-xs font-semibold text-ink-primary"
+                        aria-label={text("Thực xếp / Mục tiêu", "Actual loaded / Target")}
+                      >
+                        {formatCompactKg(record.loadedKg, locale)}
+                        {record.targetKg ? ` / ${formatCompactKg(record.targetKg, locale)}` : ""} kg
+                      </span>
                       {focusContainerStatus && (
                         <StatusBadge
                           status={statusMeta.badge}
@@ -1317,20 +1311,15 @@ export function ContainerTracePage() {
                   </div>
                 </div>
 
-                <dl className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
-                  <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 px-3 py-2">
-                    <dt className="text-[11px] text-ink-secondary">
-                      {text("Thực xếp / Mục tiêu", "Actual loaded / Target")}
-                    </dt>
-                    <dd className="mt-0.5 font-mono text-sm font-bold text-ink-primary">
-                      {formatCompactKg(record.loadedKg, locale)}
-                      {record.targetKg
-                        ? ` / ${formatCompactKg(record.targetKg, locale)}`
-                        : ""}{" "}
-                      kg
-                    </dd>
-                  </div>
+                <TraceSourceTable
+                  key={scopeKey}
+                  summary={sourceSummary}
+                  complete={record.complete}
+                />
 
+                <TraceSafetySummaryCard safety={safetySummary} />
+
+                <dl className="grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-4">
                   <div className="rounded-xl border border-ink-tertiary/15 bg-surface-raised/40 px-3 py-2">
                     <dt className="text-[11px] text-ink-secondary">
                       {sourceSummary.varieties.fromSources
@@ -1402,20 +1391,9 @@ export function ContainerTracePage() {
                   </div>
                 </dl>
 
-                {/* Cultivation & Safety Summary directly below identification */}
-                <TraceSafetySummaryCard safety={safetySummary} />
-
-                {/* Unified Source Table (always visible above the fold) */}
-                <TraceSourceTable
-                  key={scopeKey}
-                  summary={sourceSummary}
-                  complete={record.complete}
-                />
-
                 <TraceMilestoneStrip
                   summary={sourceSummary}
                   sprayDeclarationCount={safetySummary.spray.declarationCount}
-                  lots={record.graph?.lots ?? []}
                   edges={record.graph?.edges ?? []}
                   operations={record.graph?.operations ?? []}
                   loadingEdges={record.graph?.loadingEdges ?? []}
@@ -1475,6 +1453,10 @@ export function ContainerTracePage() {
                 traceId={record.traceId}
                 subjectLabel={text("UUID container", "Container UUID")}
                 subjectUuid={containerId}
+                additionalFields={focusContainerStatus ? [{
+                  label: text("Mã trạng thái container", "Container status code"),
+                  value: focusContainerStatus,
+                }] : undefined}
                 exactTargetMassKg={record.loadedKg}
                 asOf={effectiveAsOf}
                 schemaVersion={record.schemaVersion}

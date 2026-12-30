@@ -92,6 +92,31 @@ describe("Hàng đợi thu mua ngoại tuyến", () => {
     expect(procurementEndpoints.registerProcurement).toHaveBeenCalledWith(completed.request);
   });
 
+  it("sends the different harvest date with its saved review and returns a stale response to completion", async () => {
+    mockScreening(false, "2026-11-08");
+    const original = request("offline-confirmed");
+    const line = original.payload!.items![0];
+    line.harvestedOn = "2026-11-09";
+    await queueProcurement(original, true);
+    expect(await syncQueuedProcurements()).toEqual({ synced: 0, failed: 1 });
+    expect(procurementEndpoints.registerProcurement).not.toHaveBeenCalled();
+
+    const [draft] = await getQueuedProcurements();
+    await completeQueuedProcurementScreening(draft, [{
+      itemId: line.itemId, harvestedOn: "2026-11-09", preharvestReviewId: "review-actual",
+    }]);
+    const [completed] = await getQueuedProcurements();
+    vi.mocked(procurementEndpoints.registerProcurement).mockRejectedValueOnce(
+      new ApiError(409, "Spray history changed", { code: "PREHARVEST_REVIEW_STALE" }),
+    );
+    expect(await syncQueuedProcurements()).toEqual({ synced: 0, failed: 1 });
+    expect(procurementEndpoints.registerProcurement).toHaveBeenCalledWith(completed.request);
+    expect((await getQueuedProcurements())[0]).toMatchObject({
+      screeningState: "needs-completion",
+      lastError: expect.stringContaining("Kết quả sàng lọc đã hết hiệu lực"),
+    });
+  });
+
   it("replays the same request after a lost response without running preflight again", async () => {
     const { policy, calendar } = mockScreening(false);
     const original = request("lost-after-screening");
@@ -118,7 +143,7 @@ describe("Hàng đợi thu mua ngoại tuyến", () => {
     );
     expect(await syncQueuedProcurements()).toEqual({ synced: 0, failed: 1 });
     expect((await getQueuedProcurements())[0]).toMatchObject({
-      screeningState: "needs-completion", lastError: "Harvest mismatch",
+      screeningState: "needs-completion", lastError: expect.stringContaining("Harvest mismatch"),
     });
     expect(await syncQueuedProcurements()).toEqual({ synced: 0, failed: 0 });
     expect(procurementEndpoints.registerProcurement).toHaveBeenCalledTimes(1);

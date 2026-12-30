@@ -1,6 +1,6 @@
 import { type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import i18n from "@/app/i18n";
@@ -13,7 +13,8 @@ import { ledgerEndpoints } from "@/api/ledger";
 import { procurementEndpoints } from "@/api/procurement";
 import { useAuthStore } from "@/app/store/authStore";
 import { StockLotDetailModal } from "@/features/mill/components/StockLotDetailModal";
-import { TraceJourneySection } from "@/features/risk/components/TraceJourneySection";
+import { TraceJourneySection, TraceMilestoneStrip } from "@/features/risk/components/TraceJourneySection";
+import { TraceSprayHistoryPanel } from "@/features/risk/components/TraceSprayHistoryPanel";
 import { TraceSourceTable } from "@/features/risk/components/TraceSourceTable";
 import {
   classifyLotRestrictions,
@@ -280,6 +281,159 @@ describe("WF04 Traceability Plan Regression Suite", () => {
     expect(await screen.findByText("Tổng số: 1")).toBeTruthy();
     expect(await screen.findByText(/Hoạt chất chưa tải đủ/)).toBeTruthy();
     expect(traceSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([false, true])("WF04-01 distinguishes declared ingredients, legacy items and catalog errors (catalog error: %s)", async (catalogError) => {
+    signIn("CUSTOMER_MANAGER", ["trace.read.tenant", "farms.read"]);
+    const traceSpy = vi.spyOn(ledgerEndpoints, "traceLot").mockResolvedValue(buildBaseTraceResponse());
+    const header = {
+      id: "decl-1", plotSeasonId: "ps-1", appliedOn: "2026-12-01",
+      recordedAt: "2026-12-01T08:00:00Z", capturedAt: "2026-12-01T08:00:00Z",
+      informationSource: "FARMER_SELF_REPORTED", itemCount: 3,
+    };
+    vi.spyOn(procurementEndpoints, "getSprayDeclarations").mockResolvedValue(page([header]));
+    vi.spyOn(procurementEndpoints, "getSprayDeclaration").mockResolvedValue({
+      ...header,
+      items: [
+        { id: "new", productName: "TestProduct", substanceId: null,
+          ingredients: [{ substanceId: "alpha" }, { substanceId: "beta" }, { substanceId: "alpha" }] },
+        { id: "legacy", productName: "Legacy Product", substanceId: "alpha", ingredients: [] },
+        { id: "name-only", productName: "Product Only", substanceId: null },
+      ],
+    } as Awaited<ReturnType<typeof procurementEndpoints.getSprayDeclaration>>);
+    if (catalogError) {
+      vi.mocked(catalogsEndpoints.getActiveSubstances).mockRejectedValue(new ApiError("Catalog offline", 503));
+    } else {
+      vi.mocked(catalogsEndpoints.getActiveSubstances).mockResolvedValue(page([
+        { id: "alpha", code: "A", name: "Substance Alpha", isActive: true },
+        { id: "beta", code: "B", name: "Substance Beta", isActive: true },
+      ]));
+    }
+
+    mount(<TraceabilityPage />, `/?lotId=${LOT_HDR}&direction=backward`);
+    const summary = await screen.findByRole("region", { name: "Canh tác & An toàn" });
+    const spray = within(summary);
+    expect(await spray.findByText("Chưa khai báo hoạt chất (1 mục sản phẩm)")).toBeTruthy();
+    expect(spray.getByText("Tổng số: 1")).toBeTruthy();
+    expect(spray.queryByText(/TestProduct|Legacy Product|Product Only/)).toBeNull();
+    if (catalogError) {
+      expect(spray.getByText("Không thể tải danh mục hoạt chất")).toBeTruthy();
+      expect(spray.getAllByText("Chưa xác định tên hoạt chất (1)")).toHaveLength(2);
+    } else {
+      expect(spray.getByText("Substance Alpha (1)")).toBeTruthy();
+      expect(spray.getByText("Substance Beta (1)")).toBeTruthy();
+    }
+    cleanup();
+
+    mount(<TraceSprayHistoryPanel plotSeasonId="ps-1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Chi tiết" }));
+    expect(await screen.findByText("Nông dân tự khai báo")).toBeTruthy();
+    const multi = (await screen.findByText("TestProduct")).closest("li")!;
+    const legacy = screen.getByText("Legacy Product").closest("li")!;
+    const product = screen.getByText("Product Only").closest("li")!;
+    if (catalogError) {
+      expect(await within(multi).findAllByText("Chưa xác định tên hoạt chất")).toHaveLength(2);
+      expect(screen.getByRole("alert").textContent).toContain("Không thể tải danh mục hoạt chất");
+    } else {
+      expect(await within(multi).findAllByText("Substance Alpha")).toHaveLength(1);
+      expect(within(multi).getByText("Substance Beta")).toBeTruthy();
+      expect(within(legacy).getByText("Substance Alpha")).toBeTruthy();
+    }
+    expect(within(product).getByText("Chưa khai báo hoạt chất")).toBeTruthy();
+    expect(traceSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("WF04-02 leaves adverse MRL visible and collapses individual long report numbers", async () => {
+    signIn("CUSTOMER_MANAGER", ["trace.read.tenant", "farms.read", "lab.read"]);
+    const trace = vi.spyOn(ledgerEndpoints, "traceLot").mockResolvedValue(buildBaseTraceResponse());
+    vi.spyOn(procurementEndpoints, "getSprayDeclarations").mockResolvedValue(page([]));
+    vi.spyOn(sampleEndpoints, "getSamples").mockResolvedValue(page([]));
+    const reportNumber = `LAB-${"2026".repeat(24)}`;
+    vi.spyOn(labReportEndpoints, "getLabReports").mockResolvedValue(page([{
+      id: "long-report", reportNumber, status: "CONFIRMED", assessmentStatus: "NON_COMPLIANT",
+      resultSets: [{ id: "set-1", sourceLotId: LOT_RAW, results: [{ id: "result-1", testLabel: "Test" }] }],
+    }, {
+      id: "incomplete-report", reportNumber: "LAB-INCOMPLETE", status: "CONFIRMED",
+      assessmentStatus: "INCOMPLETE", resultSets: [{ id: "set-2", sourceLotId: LOT_RAW, results: [{ id: "result-2", testLabel: "Test" }] }],
+    }]) as Awaited<ReturnType<typeof labReportEndpoints.getLabReports>>);
+    mount(<TraceabilityPage />, `/?lotId=${LOT_HDR}&direction=backward`);
+    expect(await screen.findByText("MRL: 1 phiếu không đạt")).toBeTruthy();
+    expect(screen.getByText("MRL: 1 phiếu cần xem đánh giá")).toBeTruthy();
+    expect(screen.getByText("MRL cấp phiếu: đã đánh giá 1/2")).toBeTruthy();
+    const reports = screen.getByText("Chi tiết phiếu Lab và MRL");
+    const disclosure = reports.closest("details")!;
+    expect(disclosure.open).toBe(false);
+    expect(disclosure.textContent).toContain(reportNumber);
+    fireEvent.click(reports);
+    expect(trace).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["BAGGING", "MERGE", null])("WF04-06 only displays verified operations (%s)", (kind) => {
+    const summary = buildContainerSourceSummary({
+      loadedKg: "10", findings: [], graphLots: [],
+      sourceContributions: [{
+        sourceLotId: LOT_RAW, quantityKg: "10",
+        provenance: { sourceRecordId: LOT_RAW, plotSeasonId: "ps-1" },
+      }],
+      locale: "vi",
+    });
+    const operations = kind ? [{ id: "op-1", kind }] : [];
+    const shared = { summary, sprayDeclarationCount: 0, edges: [], operations, loadingEdges: [], actualContainers: [] };
+    mount(<>
+      <TraceMilestoneStrip {...shared} onOpenJourney={vi.fn()} />
+      <TraceJourneySection
+        {...shared} open onToggleOpen={vi.fn()} lots={[]} custodyEvents={[]} flowLayout={null}
+        facilityNames={new Map()} locationNames={new Map()} names={new Map()}
+      />
+    </>);
+    expect(screen.getByRole("heading", { name: "Canh tác" })).toBeTruthy();
+    expect(screen.queryByText("Canh tác & Phun thuốc")).toBeNull();
+    expect(screen.queryByText("Phối trộn")).toBeNull();
+    expect(screen.queryByText("Duyệt phương án")).toBeNull();
+    if (kind) {
+      expect(screen.getByRole("heading", { name: kind === "BAGGING" ? "Đóng bao" : "Gộp lô" })).toBeTruthy();
+      expect(screen.getAllByText("Nhân viên nhà máy").length).toBeGreaterThan(0);
+    } else {
+      expect(screen.queryByText("Đóng bao")).toBeNull();
+      expect(screen.queryByText("Gộp lô")).toBeNull();
+    }
+  });
+
+  it.each(["planned", "loaded", "both", "partial"] as const)("WF04-04 presents planned and actual loading independently (%s)", async (mode) => {
+    signIn("CUSTOMER_MANAGER", ["trace.read.tenant", "export-orders.read"]);
+    const traceSpy = vi.spyOn(ledgerEndpoints, "traceLot").mockResolvedValue(buildBaseTraceResponse({
+      complete: mode !== "partial",
+      actualContainers: mode === "loaded" || mode === "both" ? [{
+        containerId: CONTAINER_ID, code: "CTN-001", status: "CLOSED",
+        linkedLoadedKg: "10.000000", sourceLoadedKg: mode === "both" ? "5.000000" : null,
+      }] : [],
+      affectedPlans: mode === "planned" || mode === "both" ? [{
+        proposalId: "proposal-1", planId: "plan-1", version: 2,
+        containerId: CONTAINER_ID, containerCode: "CTN-001", status: "APPROVED", activeApproval: true,
+      }] : [],
+    }));
+    mount(<TraceabilityPage />, `/?lotId=${LOT_HDR}&direction=forward`);
+    const region = await screen.findByRole("region", { name: "Tóm tắt Truy xuất nhanh" });
+    const result = within(region);
+    const heading = result.queryByRole("heading", { name: "Container đã thực xếp bị ảnh hưởng" });
+    if (mode === "loaded" || mode === "both") {
+      expect(heading).toBeTruthy();
+      expect(result.getByText("Đã đóng niêm")).toBeTruthy();
+      expect(result.getByText("10 kg")).toBeTruthy();
+      expect(result.queryByText("10.000000 kg")).toBeNull();
+      expect(result.queryByText("5 kg") != null).toBe(mode === "both");
+      const sourceHeading = result.getByRole("heading", { name: "Bảng nguồn đóng góp" });
+      expect(heading!.compareDocumentPosition(sourceHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } else {
+      expect(heading).toBeNull();
+      expect(result.getByText(mode === "partial" ? "Chưa đủ dữ liệu thực xếp" : "Chưa có thực xếp được xác nhận")).toBeTruthy();
+    }
+    if (mode === "planned" || mode === "both") {
+      expect(result.getByText("Đã duyệt")).toBeTruthy();
+      expect(result.queryByText(/Đang bảo lưu/)).toBeNull();
+      expect(result.queryByText("Container đã có thực xếp") != null).toBe(mode === "both");
+    }
+    expect(traceSpy).toHaveBeenCalledTimes(1);
   });
 
   it("P0.3: paginates >10 containers and avoids raw market UUID", async () => {

@@ -14,6 +14,7 @@ import {
   type SprayDeclarationSummary,
 } from "@/api/procurement";
 import { collectPages } from "@/api/query";
+import { activeSubstanceNames, declaredIngredientIds } from "../model/traceSprayIngredients";
 
 const MAX_CONCURRENCY = 4;
 const TARGET_BATCH_SIZE = 5;
@@ -23,7 +24,7 @@ const EVIDENCE_PAGE_SIZE = 25;
 
 export interface DeclaredSubstanceStat {
   key: string;
-  label: string;
+  label: string | null;
   count: number;
 }
 
@@ -51,7 +52,9 @@ export interface TraceSafetySummaryState {
     forbiddenCount: number;
     errorCount: number;
     detailErrorCount: number;
-    topSubstances: DeclaredSubstanceStat[];
+    declaredSubstances: DeclaredSubstanceStat[];
+    productOnlyItemCount: number;
+    catalogError: boolean;
     substancesLoadedCount: number;
   };
   evidence: {
@@ -119,6 +122,7 @@ interface SafetySnapshot {
   sprayDeclarations: SprayDeclarationSummary[];
   sprayDetails: Map<string, SprayDeclarationDetail>;
   substances: ActiveSubstanceDto[];
+  catalogError: boolean;
   sprayHasMore: boolean;
   sprayForbidden: number;
   sprayErrors: number;
@@ -148,6 +152,7 @@ function createEmptySnapshot(scope = ""): SafetySnapshot {
     sprayDeclarations: [],
     sprayDetails: new Map(),
     substances: [],
+    catalogError: false,
     sprayHasMore: false,
     sprayForbidden: 0,
     sprayErrors: 0,
@@ -258,6 +263,7 @@ export function useTraceSafetySummary({
       let sprayErrors = 0;
       let sprayDetailErrors = 0;
       let substancesList: ActiveSubstanceDto[] = [];
+      let catalogError = false;
 
       const targets = targetsPlotSeasons.slice(0, sprayBatchLimit);
       if (targetsPlotSeasons.length > targets.length) {
@@ -284,14 +290,14 @@ export function useTraceSafetySummary({
                   page,
                   SPRAY_PAGE_SIZE,
                 ],
-                queryFn: () =>
+                queryFn: ({ signal }) =>
                   procurementEndpoints.getSprayDeclarations(
                     {
                       plotSeasonId,
                       page,
                       pageSize: SPRAY_PAGE_SIZE,
                     },
-                    { signal: controller.signal },
+                    { signal },
                   ),
                 staleTime: 60_000,
               });
@@ -354,7 +360,10 @@ export function useTraceSafetySummary({
             queryFn: () => collectPages(catalogsEndpoints.getActiveSubstances),
             staleTime: 300_000,
           })
-          .catch(() => [] as ActiveSubstanceDto[]);
+          .catch(() => {
+            catalogError = true;
+            return [];
+          });
 
         await runWithConcurrency(
           declIds,
@@ -370,9 +379,9 @@ export function useTraceSafetySummary({
                   organizationId ?? "none",
                   declId,
                 ],
-                queryFn: () =>
+                queryFn: ({ signal }) =>
                   procurementEndpoints.getSprayDeclaration(declId, {
-                    signal: controller.signal,
+                    signal,
                   }),
                 staleTime: 300_000,
               });
@@ -405,6 +414,7 @@ export function useTraceSafetySummary({
           sprayDeclarations: Array.from(declMap.values()),
           sprayDetails: detailMap,
           substances: substancesList,
+          catalogError,
           sprayHasMore,
           sprayForbidden,
           sprayErrors,
@@ -459,14 +469,14 @@ export function useTraceSafetySummary({
                     sourceRecordId,
                     page,
                   ],
-                  queryFn: () =>
+                  queryFn: ({ signal }) =>
                     sampleEndpoints.getSamples(
                       {
                         sourceLotId: sourceRecordId,
                         page,
                         pageSize: EVIDENCE_PAGE_SIZE,
                       },
-                      { signal: controller.signal },
+                      { signal },
                     ),
                   staleTime: 60_000,
                 });
@@ -510,14 +520,14 @@ export function useTraceSafetySummary({
                     sourceRecordId,
                     page,
                   ],
-                  queryFn: () =>
+                  queryFn: ({ signal }) =>
                     labReportEndpoints.getLabReports(
                       {
                         sourceLotId: sourceRecordId,
                         page,
                         pageSize: EVIDENCE_PAGE_SIZE,
                       },
-                      { signal: controller.signal },
+                      { signal },
                     ),
                   staleTime: 60_000,
                 });
@@ -626,31 +636,26 @@ export function useTraceSafetySummary({
 
   const active = snapshot.scope === fullScopeKey ? snapshot : null;
 
-  const substanceFreq = useMemo<DeclaredSubstanceStat[]>(() => {
-    if (!active) return [];
-    const nameMap = new Map(
-      active.substances.map((s) => [s.id, s.name || s.code]),
-    );
-    const counts = new Map<string, { label: string; count: number }>();
-    for (const detail of active.sprayDetails.values()) {
+  const sprayIngredients = useMemo(() => {
+    const counts = new Map<string, number>();
+    const names = activeSubstanceNames(active?.substances);
+    let productOnlyItemCount = 0;
+    for (const detail of active?.sprayDetails.values() ?? []) {
       const seenInDeclaration = new Set<string>();
       for (const item of detail.items ?? []) {
-        const subName = item.substanceId
-          ? (nameMap.get(item.substanceId) ?? item.substanceId)
-          : null;
-        const label = subName || item.productName || "";
-        if (!label) continue;
-        const key = item.substanceId ?? `product:${label.toLowerCase()}`;
-        if (seenInDeclaration.has(key)) continue;
-        seenInDeclaration.add(key);
-        const cur = counts.get(key);
-        if (cur) cur.count += 1;
-        else counts.set(key, { label, count: 1 });
+        const ids = declaredIngredientIds(item);
+        if (ids.length === 0 && item.productName?.trim()) productOnlyItemCount += 1;
+        ids.forEach((id) => seenInDeclaration.add(id));
       }
+      for (const id of seenInDeclaration) counts.set(id, (counts.get(id) ?? 0) + 1);
     }
-    return Array.from(counts.entries())
-      .map(([key, val]) => ({ key, ...val }))
-      .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+    const declaredSubstances: DeclaredSubstanceStat[] = Array.from(counts, ([key, count]) => ({
+      key,
+      count,
+      label: names.get(key) || null,
+    }));
+    declaredSubstances.sort((a, b) => b.count - a.count || (a.label ?? "").localeCompare(b.label ?? ""));
+    return { declaredSubstances, productOnlyItemCount };
   }, [active]);
 
   const evidenceAgg = useMemo(() => {
@@ -881,7 +886,8 @@ export function useTraceSafetySummary({
       forbiddenCount: sprayForbidden,
       errorCount: sprayErrors,
       detailErrorCount: sprayDetailErrors,
-      topSubstances: substanceFreq,
+      ...sprayIngredients,
+      catalogError: active?.catalogError ?? false,
       substancesLoadedCount: active?.sprayDetails.size ?? 0,
     },
     evidence: {
