@@ -309,10 +309,7 @@ export function FarmerSpraySubmissionsPage() {
         createFarmerCommand({}, version),
       );
       setNotice(
-        text(
-          "Đã ghi nhận khai báo phun thuốc.",
-          "Spray declaration recorded.",
-        ),
+        text("Đã ghi nhận khai báo phun thuốc.", "Spray declaration recorded."),
       );
       await invalidateAll();
     } catch (cause) {
@@ -335,10 +332,7 @@ export function FarmerSpraySubmissionsPage() {
       );
       setCorrectionReason("");
       setNotice(
-        text(
-          "Đã gửi yêu cầu đính chính.",
-          "Correction request submitted.",
-        ),
+        text("Đã gửi yêu cầu đính chính.", "Correction request submitted."),
       );
       await invalidateAll();
     } catch (cause) {
@@ -414,15 +408,20 @@ export function FarmerSpraySubmissionsPage() {
     <div className="space-y-6 pb-8">
       <header className="border-b border-ink-tertiary/15 pb-4">
         <div className="flex items-center gap-2 text-accent-primary">
-          <Drop size={18} weight="bold" aria-hidden="true" />
-          <span className="text-xs font-semibold uppercase tracking-wider">
+          <span
+            data-ui-detail="secondary"
+            className="text-xs font-semibold uppercase tracking-wider"
+          >
             {text("TỰ KHAI BÁO NÔNG HỘ", "FARMER SELF-DECLARATION")}
           </span>
         </div>
         <h1 className="mt-1 font-display text-2xl font-bold text-ink-primary">
           {text("Khai báo phun thuốc BVTV", "Spray declarations")}
         </h1>
-        <p className="mt-1 text-xs text-ink-secondary">
+        <p
+          data-ui-detail="secondary"
+          className="mt-1 text-xs text-ink-secondary"
+        >
           {text(
             "Khai báo được ghi nhận trực tiếp để phục vụ sàng lọc trước thu mua; thông tin này không thay thế kiểm nghiệm lab/MRL.",
             "Declarations are recorded directly for preharvest screening and do not replace laboratory testing or MRL decisions.",
@@ -447,9 +446,15 @@ export function FarmerSpraySubmissionsPage() {
                 "Cập nhật khai báo cũ chưa ghi nhận",
                 "Edit unrecorded declaration",
               )
-            : text("Ghi nhận lần phun thuốc mới", "Record pesticide application")}
+            : text(
+                "Ghi nhận lần phun thuốc mới",
+                "Record pesticide application",
+              )}
         </h2>
-        <form onSubmit={(e) => void handleSave(e)} className="space-y-4 text-xs">
+        <form
+          onSubmit={(e) => void handleSave(e)}
+          className="space-y-4 text-xs"
+        >
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="space-y-1">
               <span className="block font-semibold text-ink-secondary">
@@ -625,7 +630,9 @@ export function FarmerSpraySubmissionsPage() {
             <table className="w-full border-collapse text-left text-xs">
               <thead className="border-b border-ink-tertiary/15 bg-surface-raised text-[11px] uppercase text-ink-secondary dark:bg-surface-overlay">
                 <tr>
-                  <th className="px-4 py-3">{text("Thửa – vụ", "Plot – season")}</th>
+                  <th className="px-4 py-3">
+                    {text("Thửa – vụ", "Plot – season")}
+                  </th>
                   <th className="px-4 py-3 whitespace-nowrap">
                     {text("Ngày phun", "Application date")}
                   </th>
@@ -652,18 +659,28 @@ export function FarmerSpraySubmissionsPage() {
                     "SUBMITTED",
                     "NEEDS_INFORMATION",
                   ].includes(sub.status.toUpperCase());
-                  const missingAmounts = sub.status.toUpperCase() === "RECORDED" && !payload?.noSpraysConfirmed
-                    ? (payload?.items ?? []).flatMap((item, itemIndex) =>
-                        item.appliedAmount == null && !item.appliedUnit?.trim()
-                          ? [{ itemIndex, name: item.productName?.trim() || text("Sản phẩm chưa rõ tên", "Unnamed product") }]
-                          : [],
-                      )
-                    : [];
+                  const missingAmounts =
+                    sub.status.toUpperCase() === "RECORDED" &&
+                    !payload?.noSpraysConfirmed
+                      ? (payload?.items ?? []).flatMap((item, itemIndex) =>
+                          item.appliedAmount == null &&
+                          !item.appliedUnit?.trim()
+                            ? [
+                                {
+                                  itemIndex,
+                                  name:
+                                    item.productName?.trim() ||
+                                    text(
+                                      "Sản phẩm chưa rõ tên",
+                                      "Unnamed product",
+                                    ),
+                                },
+                              ]
+                            : [],
+                        )
+                      : [];
                   const productsText = payload?.noSpraysConfirmed
-                    ? text(
-                        "Xác nhận không phun thuốc",
-                        "No spraying declared",
-                      )
+                    ? text("Xác nhận không phun thuốc", "No spraying declared")
                     : payload?.items?.length
                       ? payload.items
                           .map((item) => {
@@ -682,7 +699,9 @@ export function FarmerSpraySubmissionsPage() {
                     <tr
                       key={sub.id}
                       className={
-                        selectedId === sub.id ? "bg-accent-primary/5" : undefined
+                        selectedId === sub.id
+                          ? "bg-accent-primary/5"
+                          : undefined
                       }
                     >
                       <td className="px-4 py-3">
@@ -706,12 +725,13 @@ export function FarmerSpraySubmissionsPage() {
                       </td>
                       <td className="px-4 py-3 text-ink-primary">
                         {productsText}
-                        {!payload?.noSpraysConfirmed && payload?.treatedAreaHa && (
-                          <span className="block font-mono text-[11px] text-ink-secondary">
-                            {text("Diện tích:", "Area:")} {payload.treatedAreaHa}{" "}
-                            ha
-                          </span>
-                        )}
+                        {!payload?.noSpraysConfirmed &&
+                          payload?.treatedAreaHa && (
+                            <span className="block font-mono text-[11px] text-ink-secondary">
+                              {text("Diện tích:", "Area:")}{" "}
+                              {payload.treatedAreaHa} ha
+                            </span>
+                          )}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <StatusBadge
@@ -732,8 +752,17 @@ export function FarmerSpraySubmissionsPage() {
                           {missingAmounts.length > 0 && (
                             <button
                               type="button"
-                              disabled={busy || submissions.isFetching || submissions.isError}
-                              onClick={() => setAmountCorrection({ submission: sub, products: missingAmounts })}
+                              disabled={
+                                busy ||
+                                submissions.isFetching ||
+                                submissions.isError
+                              }
+                              onClick={() =>
+                                setAmountCorrection({
+                                  submission: sub,
+                                  products: missingAmounts,
+                                })
+                              }
                               className="rounded-lg border border-ink-tertiary/25 px-2.5 py-1 font-semibold text-accent-primary hover:bg-surface-raised disabled:opacity-50"
                             >
                               {text("Bổ sung lượng phun", "Add spray amount")}
@@ -900,8 +929,7 @@ export function FarmerSpraySubmissionsPage() {
                 {detail.data.reviews.map((r) => (
                   <li key={r.id}>
                     <strong className="text-ink-primary">{r.action}</strong>{" "}
-                    (rev {r.revisionNo})
-                    {r.reason ? `: ${r.reason}` : ""} ·{" "}
+                    (rev {r.revisionNo}){r.reason ? `: ${r.reason}` : ""} ·{" "}
                     {new Date(r.recordedAt).toLocaleString()}
                   </li>
                 ))}
@@ -945,7 +973,9 @@ export function FarmerSpraySubmissionsPage() {
           onRefresh={async (message) => {
             await Promise.all([
               invalidateAll(),
-              cache.invalidateQueries({ queryKey: ["crop-calendar-detail", userId] }),
+              cache.invalidateQueries({
+                queryKey: ["crop-calendar-detail", userId],
+              }),
             ]);
             setNotice(message);
             setAmountCorrection(null);
@@ -956,10 +986,7 @@ export function FarmerSpraySubmissionsPage() {
       {corrections.data && corrections.data.items.length > 0 && (
         <section className="space-y-2 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-5 text-xs shadow-xs dark:bg-surface-raised">
           <h2 className="font-display text-sm font-bold text-ink-primary">
-            {text(
-              "Yêu cầu đính chính đã gửi",
-              "Submitted correction requests",
-            )}
+            {text("Yêu cầu đính chính đã gửi", "Submitted correction requests")}
           </h2>
           <ul className="divide-y divide-ink-tertiary/10">
             {corrections.data.items.map((c) => (
