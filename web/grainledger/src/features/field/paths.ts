@@ -2,6 +2,8 @@ export const fieldPaths = {
   farmers: "/field/farmers/new",
   plots: "/field/plots/new",
   seasons: "/field/crop-seasons",
+  workItems:"/field/work-items",
+  costs:"/field/procurement-costs",
   cropCalendar: "/field/crop-calendar",
   preharvest: "/field/preharvest",
   pesticideProducts: "/field/pesticide-products",

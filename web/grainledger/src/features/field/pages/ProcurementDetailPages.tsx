@@ -1,3 +1,4 @@
+import Decimal from "decimal.js";
 import { useId, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
@@ -835,7 +836,14 @@ export function ProcurementDetailPage() {
                         )}
                       </td>
                       <td className="text-end whitespace-nowrap">
-                        <MassValue value={line.netMassKg} />
+                        <MassValue value={line.netMassKg} decimals={6} />
+                        {record.acceptedMassLines?.filter(row=>row.procurementItemId===line.id).map(row=>{
+                          const difference = new Decimal(row.acceptedKg).minus(line.netMassKg);
+                          return <div key={row.procurementItemId} className="text-xs text-ink-secondary">
+                            {text("Nhà máy nhận","Accepted")} <MassValue value={row.acceptedKg} decimals={6} />
+                            <br/>{text("Chênh lệch","Difference")} <MassValue value={difference} decimals={6} showPositiveSign />
+                          </div>
+                        })}
                       </td>
                       <td className="text-end whitespace-nowrap font-mono font-semibold text-accent-info">
                         {line.moisturePercent}%

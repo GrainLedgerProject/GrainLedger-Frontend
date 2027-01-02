@@ -1,6 +1,7 @@
+import { ApiError } from "@/api/client";
 import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Drop, Plus } from "@phosphor-icons/react";
+import { Plus } from "@phosphor-icons/react";
 import { pesticideProductEndpoints } from "@/api/captureExtended";
 import {
   createFarmerCommand,
@@ -133,6 +134,8 @@ export function FarmerSpraySubmissionsPage() {
   });
 
   const invalidateAll = async () => {
+    for(const key of ["crop-calendar-detail","crop-calendar-season-month","crop-calendar-overview","capture-work","dashboard","preharvest-reviews"])
+      void cache.invalidateQueries({queryKey:[key]});
     await Promise.all([
       cache.invalidateQueries({ queryKey: ["farmer-submissions", userId] }),
       cache.invalidateQueries({
@@ -270,7 +273,10 @@ export function FarmerSpraySubmissionsPage() {
     setNotice("");
     try {
       const payload = buildPayload();
-      if (editing) {
+      if (editing?.status==="RECORDED") {
+        await farmerPortalEndpoints.correctRecordedSpray(editing.id,createFarmerCommand(payload,editing.version));
+        setNotice(text("Đã sửa khai báo. Nếu kết quả cũ bị ảnh hưởng, bên thu mua cần kiểm tra lại điều kiện thu mua.","Declaration corrected. Purchasing should repeat screening if affected."));
+      } else if (editing) {
         await farmerPortalEndpoints.updateSubmission(
           editing.id,
           createFarmerCommand(payload, editing.version),
@@ -293,7 +299,11 @@ export function FarmerSpraySubmissionsPage() {
       resetForm();
       await invalidateAll();
     } catch (cause) {
-      setError(cause);
+      if(cause instanceof ApiError && cause.status===412){
+        resetForm();
+        await invalidateAll();
+        setError(new Error(text("Khai báo đã thay đổi. Hãy mở lại bản mới nhất trong lịch sử.","Declaration changed. Reopen the latest version from history.")));
+      } else setError(cause);
     } finally {
       setBusy(false);
     }
@@ -356,7 +366,7 @@ export function FarmerSpraySubmissionsPage() {
       return;
     }
     setEditing(submission);
-    setAssignmentId(parsed.assignmentId || submission.assignmentId);
+    setAssignmentId(submission.assignmentId);
     setAppliedOn(parsed.appliedOn);
     setTreatedAreaHa(parsed.treatedAreaHa ?? "");
     setEvidenceRef(parsed.evidenceRef ?? "");
@@ -441,7 +451,7 @@ export function FarmerSpraySubmissionsPage() {
 
       <section className="space-y-4 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-5 shadow-xs dark:bg-surface-raised">
         <h2 className="font-display text-base font-bold text-ink-primary">
-          {editing
+          {editing?.status==="RECORDED" ? text("Sửa khai báo đã ghi nhận","Edit recorded declaration") : editing
             ? text(
                 "Cập nhật khai báo cũ chưa ghi nhận",
                 "Edit unrecorded declaration",
@@ -451,7 +461,7 @@ export function FarmerSpraySubmissionsPage() {
                 "Record pesticide application",
               )}
         </h2>
-        <form
+        <form id="farmer-spray-form"
           onSubmit={(e) => void handleSave(e)}
           className="space-y-4 text-xs"
         >
@@ -511,7 +521,7 @@ export function FarmerSpraySubmissionsPage() {
           <label className="inline-flex items-center gap-2 font-medium text-ink-primary">
             <input
               type="checkbox"
-              checked={noSpraysConfirmed}
+              disabled={editing?.status==="RECORDED"} checked={noSpraysConfirmed}
               onChange={(e) => setNoSpraysConfirmed(e.target.checked)}
             />
             <span>
@@ -749,6 +759,9 @@ export function FarmerSpraySubmissionsPage() {
                           >
                             {text("Chi tiết", "Details")}
                           </button>
+                          <span className="text-xs">{text("Phiên bản","Version")} {sub.version}</span>
+                          {assignment && sub.status==="RECORDED" && sub.officialDeclarationId && payload && !payload.noSpraysConfirmed &&
+                            <button type="button" className="record-button" disabled={busy} onClick={()=>{startEdit(sub);document.getElementById("farmer-spray-form")?.scrollIntoView?.({behavior:"smooth"})}}>{text("Sửa khai báo","Edit declaration")}</button>}
                           {missingAmounts.length > 0 && (
                             <button
                               type="button"
@@ -937,8 +950,7 @@ export function FarmerSpraySubmissionsPage() {
             )}
 
             {Boolean(detail.data.submission.officialDeclarationId) &&
-              (detail.data.submission.status === "ACCEPTED" ||
-                detail.data.submission.status === "RECORDED") && (
+              detail.data.submission.status === "ACCEPTED" && (
                 <div className="flex flex-wrap items-center gap-2 border-t border-ink-tertiary/15 pt-3">
                   <input
                     type="text"

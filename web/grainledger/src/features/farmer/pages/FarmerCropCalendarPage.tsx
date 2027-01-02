@@ -1,3 +1,5 @@
+import {useLocation} from "react-router-dom";
+import {coordination} from "@/api/coordination";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDots } from "@phosphor-icons/react";
@@ -64,10 +66,15 @@ function FarmerSeasonOverview({ userId }: { userId: string }) {
 }
 
 export function FarmerCropCalendarPage() {
+ const location=useLocation();
+ return <FarmerCalendar key={location.key} initialId={new URLSearchParams(location.search).get("plotSeasonId")||""}/>;
+}
+function FarmerCalendar({initialId}:{initialId:string}) {
   const text = useWorkflowText();
   const userId = useAuthStore((s) => s.user?.id ?? "anon");
   const [view, setView] = useState<"plot" | "month">("plot");
-  const [selectedPlotSeasonId, setSelectedPlotSeasonId] = useState("");
+  const [selectedPlotSeasonId, setSelectedPlotSeasonId] = useState(initialId);
+  const actions=useQuery({queryKey:["farmer-actions",userId],queryFn:coordination.actions,retry:false});
   const assignments = useQuery({
     queryKey: ["farmer-assignments", userId],
     queryFn: () => farmerPortalEndpoints.getAssignments(),
@@ -107,6 +114,10 @@ export function FarmerCropCalendarPage() {
           )}
         </p>
       </header>
+      <Feedback error={actions.error} pending={actions.isPending}/>
+      {actions.data?.items.map(item=><button type="button" className="record-button mr-2" key={item.plotSeasonId+item.kind} onClick={()=>{setView("plot");setSelectedPlotSeasonId(item.plotSeasonId)}}>
+        {item.plotCode} · {item.kind==="CONFIRM_APPOINTMENT"?text("Phản hồi lịch nhận","Respond to pickup"):text("Cập nhật thu hoạch","Update harvest")} · {item.date}
+      </button>)}
 
       <div
         role="group"

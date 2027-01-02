@@ -104,6 +104,7 @@ export interface ProcurementLineResponse {
  * Full response from POST /api/procurements and GET /api/procurements/{id}
  */
 export interface ProcurementResponse {
+  acceptedMassLines?: {procurementItemId:string; acceptedKg:string}[] | null;
   id: string;
   code: string;
   farmerId: string;

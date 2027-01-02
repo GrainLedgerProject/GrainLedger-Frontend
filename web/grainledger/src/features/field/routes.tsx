@@ -51,6 +51,8 @@ export const fieldRoutes = [
     roles: ["MILL_ADMIN", "CUSTOMER_PROCUREMENT_OFFICER", "CUSTOMER_MANAGER"],
     anyPermissions: ["platform.configure", "farms.write", "farms.read"],
   }),
+  screenRoute(fieldPaths.workItems, lazyScreen(()=>import("./pages/CoordinationPage").then(m=>({default:m.WorkPage}))),{roles:["CUSTOMER_PROCUREMENT_OFFICER","CUSTOMER_MANAGER"],permission:"procurement-costs.read"}),
+  screenRoute(fieldPaths.costs, lazyScreen(()=>import("./pages/CoordinationPage").then(m=>({default:m.ReportPage}))),{roles:["CUSTOMER_PROCUREMENT_OFFICER","CUSTOMER_MANAGER"],permission:"procurement-costs.read"}),
   screenRoute(fieldPaths.cropCalendar, cropCalendarPage, {
     roles: ["CUSTOMER_PROCUREMENT_OFFICER", "CUSTOMER_MANAGER"],
     anyPermissions: ["farms.write", "farms.read"],

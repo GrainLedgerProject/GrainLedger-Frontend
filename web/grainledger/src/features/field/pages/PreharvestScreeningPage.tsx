@@ -162,6 +162,8 @@ export function PreharvestScreeningPage() {
         plotSeasonId: targetPlotSeasonId,
       });
       setQuickResult({ plotSeasonId: targetPlotSeasonId, result: res });
+      void cache.invalidateQueries({queryKey:["capture-work"]});
+      void cache.invalidateQueries({queryKey:["crop-calendar-overview"]});
       await cache.invalidateQueries({
         queryKey: ["preharvest-reviews", userKey, targetPlotSeasonId],
       });

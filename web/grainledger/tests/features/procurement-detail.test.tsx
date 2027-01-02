@@ -248,7 +248,7 @@ describe("ProcurementDetailPages", () => {
 
   it("renders procurement receipt details and opens source lot line details in a modal", async () => {
     vi.spyOn(procurementEndpoints, "getProcurement").mockResolvedValue(
-      procurementFixture,
+      {...procurementFixture,acceptedMassLines:[{procurementItemId:procurementFixture.items[0].id,acceptedKg:"12499.999999"}]},
     );
     const getSourceLotSpy = vi
       .spyOn(procurementEndpoints, "getSourceLot")
@@ -260,6 +260,7 @@ describe("ProcurementDetailPages", () => {
       await screen.findByRole("heading", { level: 1, name: "PR-2026-001" }),
     ).toBeTruthy();
 
+    expect(screen.getByTitle("-0.000001 kg")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Xem chi tiết" }));
 
     const dialog = within(

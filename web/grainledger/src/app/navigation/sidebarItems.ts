@@ -367,6 +367,8 @@ function roleNavigation(
           anyPermissions: ["farms.write", "farms.read"],
           icon: CalendarDots,
         },
+        {label:t("nav.field.workItems","Điều phối thu mua"),path:fieldPaths.workItems,permission:"procurement-costs.read",icon:CalendarDots},
+        {label:t("nav.field.costs","Báo cáo chi phí"),path:fieldPaths.costs,permission:"procurement-costs.read",icon:HandCoins},
         {
           label: t("nav.field.cropCalendar", "Lịch mùa vụ"),
           path: fieldPaths.cropCalendar,
@@ -474,6 +476,8 @@ function roleNavigation(
           anyPermissions: ["farms.read", "farms.write"],
           icon: CalendarDots,
         },
+        {label:t("nav.field.workItems","Điều phối thu mua"),path:fieldPaths.workItems,permission:"procurement-costs.read",icon:CalendarDots},
+        {label:t("nav.field.costs","Báo cáo chi phí"),path:fieldPaths.costs,permission:"procurement-costs.read",icon:HandCoins},
         {
           label: t("nav.field.cropCalendar", "Lịch mùa vụ"),
           path: fieldPaths.cropCalendar,

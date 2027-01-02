@@ -1,3 +1,4 @@
+import { PickupSchedule } from "./PickupSchedule";
 import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDots } from "@phosphor-icons/react";
@@ -63,7 +64,7 @@ export function CropMilestoneDialog({
       ? text("Ngày ghi nhận phải nằm trong thời gian của vụ.", "The date must be within the crop season.")
       : "";
   const stale = Boolean(edit && detail.data && existing?.revision !== edit.revision);
-  const canSave = Boolean(permitted && !detail.isFetching && !detail.error && date && !dateError && !stale);
+  const canSave = Boolean(cropKind && permitted && !detail.isFetching && !detail.error && date && !dateError && !stale);
   const save = useMutation({
     mutationFn: () => cropCalendarEndpoints.recordMilestone(plotId, {
       kind,
@@ -74,7 +75,8 @@ export function CropMilestoneDialog({
     onSuccess: async () => {
       await Promise.all([
         cache.invalidateQueries({ queryKey: detailKey }),
-        cache.invalidateQueries({ queryKey: ["crop-calendar-overview", userKey] }),
+        ...["capture-work","pickup","farmer-actions","notifications","preharvest-calendar-hint","preharvest-reviews"].map(key=>cache.invalidateQueries({queryKey:[key]})),
+        cache.invalidateQueries({ queryKey: ["crop-calendar-overview"] }),
         cache.invalidateQueries({ queryKey: ["crop-calendar-season-month", userKey] }),
       ]);
       onSaved(kind);
@@ -88,7 +90,7 @@ export function CropMilestoneDialog({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (canSave && !save.isPending) save.mutate();
+    if (cropKind && canSave && !save.isPending) save.mutate();
   }
 
   return (
@@ -125,6 +127,7 @@ export function CropMilestoneDialog({
             ))}
           </select>
         </label>
+        {!cropKind ? (detail.data ? <PickupSchedule key={plotId} calendar={detail.data} userKey={userKey} initialDate={day}/> : <Feedback error={detail.error} pending={!!plotId&&detail.isFetching}/>) : <>
         <label className="block space-y-1">
           <span className="font-semibold">{text("Ngày", "Date")}</span>
           <input type="date" required value={date} min={startsOn} max={maxDate}
@@ -155,6 +158,7 @@ export function CropMilestoneDialog({
             {save.isPending ? text("Đang lưu…", "Saving…") : text("Lưu mốc", "Save milestone")}
           </button>
         </div>
+      </>}
       </form>
     </RecordDialog>
   );

@@ -1,3 +1,5 @@
+import {useLocation} from "react-router-dom";
+import {scheduleLabel} from "../model/scheduleLabel";
 import { Fragment, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -87,6 +89,10 @@ function PreharvestLink({
 }
 
 export function CropCalendarPage() {
+ const location=useLocation();
+ return <CalendarContent key={location.key}/>;
+}
+function CalendarContent(){
   const text = useWorkflowText();
   const [searchParams] = useSearchParams();
   const user = useAuthStore((s) => s.user);
@@ -512,13 +518,21 @@ export function CropCalendarPage() {
                         {item.lastSprayOn ?? "—"} ({item.sprayCount})
                       </td>
                       <td className="space-y-1 px-4 py-3 align-top text-[11px]">
-                        {item.plannedProcurementOn && (
+                        {item.scheduleStatus && item.scheduleStatus !== "NONE" && (
+                          <div>
+                            {scheduleLabel(item.scheduleStatus,text)} · {item.scheduleDate}
+                            {item.scheduleStatus === "CONFIRMED" && item.scheduleDate &&
+                              item.scheduleDate < (item.reportedHarvestOn || item.plannedHarvestOn || "") &&
+                              <div className="text-accent-warning">{text("Cần hẹn lại sau thu hoạch","Reschedule after harvest")}</div>}
+                          </div>
+                        )}
+                        {!item.scheduleStatus && item.plannedProcurementOn && (
                           <div>{text("Lịch hẹn", "Planned")} <time className="font-mono" dateTime={item.plannedProcurementOn}>{item.plannedProcurementOn}</time></div>
                         )}
                         {item.purchasedOn && (
                           <div>{text("Đã thu mua", "Purchased")} <time className="font-mono" dateTime={item.purchasedOn}>{item.purchasedOn}</time></div>
                         )}
-                        {!item.plannedProcurementOn && !item.purchasedOn && "—"}
+                        {!item.scheduleDate && !item.plannedProcurementOn && !item.purchasedOn && "—"}
                       </td>
                       <td className="px-4 py-3 align-top">
                         <div className="space-y-1.5">

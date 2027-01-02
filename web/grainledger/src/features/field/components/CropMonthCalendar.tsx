@@ -1,3 +1,4 @@
+import { PickupSchedule } from "./PickupSchedule";
 import { useMemo, useState, type ComponentProps } from "react";
 import {
   CalendarDots,
@@ -45,7 +46,7 @@ function eventChipClass(kind: string, active: boolean): string {
     return `${base} border-functional-balanced-border bg-functional-balanced-bg text-accent-primary hover:opacity-90`;
   }
   if (
-    upper === "PLANNED_PROCUREMENT" ||
+    upper === "PROCUREMENT_PROPOSAL" || upper === "PLANNED_PROCUREMENT" ||
     upper === "PROCUREMENT" ||
     upper === "PURCHASED"
   ) {
@@ -219,6 +220,7 @@ export function CropMonthCalendar({
 
   return (
     <section className="space-y-4 rounded-2xl border border-ink-tertiary/20 bg-surface-base p-4 text-xs shadow-xs sm:p-5 dark:bg-surface-raised">
+      {milestoneUserKey && <PickupSchedule key={calendar.plotSeasonId} calendar={calendar} userKey={milestoneUserKey}/>}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">

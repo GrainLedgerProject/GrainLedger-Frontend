@@ -394,6 +394,9 @@ export const ProcurementReceiptPage: React.FC = () => {
       reloadLocal();
       if (reason === "synced") {
         void queryClient.invalidateQueries({ queryKey: ["procurement-receipts", scope] });
+          for (const key of ["capture-work", "capture-report", "crop-calendar-overview", "crop-calendar-detail", "crop-calendar-season-month"]) {
+            void queryClient.invalidateQueries({ queryKey: [key] });
+          }
       }
     });
     return () => {
@@ -705,6 +708,9 @@ export const ProcurementReceiptPage: React.FC = () => {
             weight: summaryMass,
           }));
           void queryClient.invalidateQueries({ queryKey: ["procurement-receipts", scope] });
+          for (const key of ["capture-work", "capture-report", "crop-calendar-overview", "crop-calendar-detail", "crop-calendar-season-month"]) {
+            void queryClient.invalidateQueries({ queryKey: [key] });
+          }
         } catch (error) {
           uncertain = error instanceof ApiError && (error.status === 0 || error.status >= 500);
           if (!(error instanceof ApiError) || ![0, 502, 503, 504].includes(error.status)) throw error;

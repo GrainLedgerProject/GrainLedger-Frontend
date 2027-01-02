@@ -111,6 +111,8 @@ export function ProcurementCostsPanel({
   });
 
   const invalidate = () => {
+    void queryClient.invalidateQueries({queryKey:["capture-report"]});
+    void queryClient.invalidateQueries({queryKey:["capture-work"]});
     void queryClient.invalidateQueries({
       queryKey: ["procurement-costs", procurementId],
     });

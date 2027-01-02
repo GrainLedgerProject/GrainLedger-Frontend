@@ -360,6 +360,9 @@ export const farmerPortalEndpoints = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+  correctRecordedSpray: (id:string, body:FarmerCommand<FarmerSubmissionInput>) =>
+    apiFetch<FarmerSpraySubmissionDto>(`/api/farmer/me/spray-records/${encodeURIComponent(id)}/correction`,
+      {method:"POST",body:JSON.stringify(body)}),
   correctSprayAmount: (id: string, body: FarmerCommand<FarmerSprayAmountCorrectionInput>) =>
     apiFetch<FarmerSpraySubmissionDto>(
       `/api/farmer/me/spray-records/${encodeURIComponent(id)}/amount-correction`,

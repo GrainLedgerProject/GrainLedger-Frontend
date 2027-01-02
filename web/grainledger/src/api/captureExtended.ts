@@ -335,6 +335,8 @@ export const procurementCostEndpoints = {
 
 // --- Crop Calendar (3 endpoints) ---
 export interface CropCalendarOverviewItem {
+  scheduleDate?: string | null;
+  scheduleStatus?: string;
   plotSeasonId: string;
   seasonId?: string;
   plotCode: string;
@@ -474,6 +476,7 @@ export const cropCalendarEndpoints = {
     to?: string;
     q?: string;
     bySeason?: boolean;
+    excludePurchased?: boolean;
     seasonId?: string;
     page?: number;
     pageSize?: number;

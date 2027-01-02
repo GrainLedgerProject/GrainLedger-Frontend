@@ -53,6 +53,7 @@ const kinds: Record<string, [vi: string, en: string, tone: string]> = {
     "Harvest on receipt",
     "border-functional-balanced-border bg-functional-balanced-bg text-accent-primary",
   ],
+  PROCUREMENT_PROPOSAL:["Chờ phản hồi lịch nhận","Pending collection","border-accent-warning/30 bg-accent-warning/10 text-accent-warning"],
   PLANNED_PROCUREMENT: [
     "Hẹn thu mua",
     "Procurement appointment",

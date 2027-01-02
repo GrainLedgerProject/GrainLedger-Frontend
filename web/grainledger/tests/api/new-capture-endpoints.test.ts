@@ -1,3 +1,4 @@
+import {coordination} from "@/api/coordination";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createFarmerCommand,
@@ -300,4 +301,20 @@ describe("new Capture API wrappers (46 endpoints)", () => {
     expectCall(3, "GET", "/api/plot-seasons/market-options");
     expectCall(4, "POST", "/api/plot-seasons/ps-1/spray-advisory-preview", { substanceIds: ["s-1"] });
   });
+});
+
+it("posts schedule revisions, reads notifications and downloads filtered CSV", async()=>{
+  const path="/api/crop-calendar/plot-seasons/ps/procurement-schedule";
+  await coordination.change("ps",0,{action:"PROPOSE",date:"2027-01-01"});
+  await coordination.change("ps",1,{action:"COUNTER",date:"2027-01-02"});
+  await coordination.change("ps",2,{action:"CONFIRM"});
+  await coordination.change("ps",3,{action:"CANCEL"});
+  await coordination.readNotification("n");
+  await coordination.csv({seasonId:"s",farmerId:"f",from:"",to:""});
+  expectCall(0,"POST",path,{action:"PROPOSE",date:"2027-01-01",expectedRevision:0});
+  expectCall(1,"POST",path,{action:"COUNTER",date:"2027-01-02",expectedRevision:1});
+  expectCall(2,"POST",path,{action:"CONFIRM",expectedRevision:2});
+  expectCall(3,"POST",path,{action:"CANCEL",expectedRevision:3});
+  expectCall(4,"POST","/api/capture/notifications/n/read");
+  expectCall(5,"GET","/api/procurement-costs/report.csv?seasonId=s&farmerId=f");
 });

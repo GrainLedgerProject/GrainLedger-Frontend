@@ -1,3 +1,6 @@
+import {coordination} from "@/api/coordination";
+import {PickupSchedule} from "@/features/field/components/PickupSchedule";
+import {ReportPage,WorkPage} from "@/features/field/pages/CoordinationPage";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -9,7 +12,7 @@ import {
   within,
 } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import i18n from "@/app/i18n";
 import { useAuthStore } from "@/app/store/authStore";
 import { ApiError } from "@/api/client";
@@ -59,6 +62,8 @@ async function reloadPageData() {
 
 beforeEach(async () => {
   await i18n.changeLanguage("vi");
+  vi.spyOn(coordination,"actions").mockResolvedValue({items:[]});
+  vi.spyOn(coordination,"schedule").mockResolvedValue({status:"NONE",revision:0,date:null,history:[],canPropose:true,canCounter:false,canConfirm:false,canCancel:false});
   useAuthStore.setState({
     isAuthenticated: true,
     accessToken: "mock-token",
@@ -918,7 +923,7 @@ describe("New Farmer Portal & Field Capture Screens", () => {
       status: "HARVESTED_REPORTED",
       canRecordFarmerDates: false,
       canPlanProcurement: true,
-      milestones: [],
+      milestones: [{kind:"HARVEST_REPORTED",date:"2027-03-25",revision:1,recordedAt:"2027-03-25",recordedBy:"farmer"}],
       events: [],
       warnings: [],
     });
@@ -967,7 +972,7 @@ describe("New Farmer Portal & Field Capture Screens", () => {
     expect(await appointmentDialog.findByDisplayValue("2027-03-25")).toBeTruthy();
     expect(appointmentDialog.getByLabelText<HTMLSelectElement>("Loại mốc").value).toBe("PLANNED_PROCUREMENT");
     expect(appointmentDialog.getAllByRole("option")).toHaveLength(1);
-    expect(appointmentDialog.getByText("THUA-02", { exact: true })).toBeTruthy();
+    expect(appointmentDialog.getByRole("heading", { name: "Lịch đến nhận và cân lúa · THUA-02" })).toBeTruthy();
     expect(screen.queryByText(/THUA-02 · Đông Xuân 2027 · HARVESTED_REPORTED/)).toBeNull();
   });
 
@@ -1226,6 +1231,12 @@ describe("New Farmer Portal & Field Capture Screens", () => {
         },
       ],
     });
+    const correction=vi.spyOn(farmerPortalEndpoints,"correctRecordedSpray").mockResolvedValue({} as never);
+    fireEvent.click(await screen.findByRole("button",{name:"Sửa khai báo"}));
+    fireEvent.change(screen.getByLabelText("Tên sản phẩm"),{target:{value:"Amistar updated"}});
+    fireEvent.click(screen.getByRole("button",{name:"Lưu thay đổi"}));
+    await waitFor(()=>expect(correction).toHaveBeenCalledTimes(1));
+    expect(correction.mock.calls[0]).toMatchObject(["subm-1",{expectedVersion:1,payload:{assignmentId:"asg-1",noSpraysConfirmed:false,treatedAreaHa:"1.5",items:[{productName:"Amistar updated",appliedAmount:"0.75",appliedUnit:"L"}]}}]);
   });
 
   it("renders monthly calendar grid with PHI end and spray product details on FarmerCropCalendarPage", async () => {
@@ -1470,4 +1481,109 @@ describe("New Farmer Portal & Field Capture Screens", () => {
     ).toBeNull();
     expect(screen.queryByText("PHI đạt 18 ngày.")).toBeNull();
   });
+});
+
+it("uses the current schedule revision and reloads on conflict",async()=>{
+ const schedule={status:"PROPOSED",date:"2030-03-10",revision:4,canPropose:false,canCounter:true,canConfirm:true,canCancel:true,history:[]};
+ vi.mocked(coordination.schedule).mockResolvedValueOnce(schedule).mockResolvedValue({...schedule,status:"CANCELLED",revision:5,canConfirm:false,canCancel:false,canCounter:false});
+ const change=vi.spyOn(coordination,"change").mockRejectedValue(new ApiError(412,"Conflict"));
+ wrap(<PickupSchedule userKey="farmer" calendar={{plotSeasonId:"ps",plotCode:"P1",seasonName:"S",farmerCode:"F",companyId:"c",status:"GROWING",canPlanProcurement:false,canRecordFarmerDates:true,events:[],warnings:[],milestones:[{kind:"PLANNED_HARVEST",date:"2030-03-09",revision:1,recordedBy:"F",recordedAt:"2026-01-01"}]}}/>);
+ fireEvent.click(await screen.findByText("Xác nhận ngày này"));
+ expect(await screen.findByText(/Đã hủy/)).toBeTruthy();
+ expect(change).toHaveBeenCalledWith("ps",4,{action:"CONFIRM"});
+ expect(screen.queryByText("Xác nhận ngày này")).toBeNull();
+});
+it("opens collection tasks, season progress plots and harvest updates in place", async () => {
+  vi.spyOn(procurementEndpoints, "getCropSeasons").mockResolvedValue({
+    items: [{ id: "s", name: "Spring" }], hasMore: false,
+  } as never);
+  vi.spyOn(cropCalendarEndpoints, "getOverview").mockResolvedValue({
+    items: [
+      { plotSeasonId: "ps-progress", plotCode: "PROGRESS-01", farmerName: "Nông hộ A" },
+    ],
+    totalCount: 1,
+    hasMore: false,
+  } as never);
+  const plotCodes: Record<string, string> = {
+    "ps-pickup": "PICKUP-01",
+    "ps-progress": "PROGRESS-01",
+    "ps-update": "UPDATE-01",
+  };
+  const calendar = vi.spyOn(cropCalendarEndpoints, "getPlotSeasonCalendar").mockImplementation(async (id) => ({
+    plotSeasonId: id,
+    plotCode: plotCodes[id],
+    seasonName: "Spring",
+    milestones: [],
+  }) as never);
+  vi.spyOn(coordination, "harvestUpdates").mockResolvedValue({
+    items: [{
+      id: "update-1",
+      plotSeasonId: "ps-update",
+      plotCode: "UPDATE-01",
+      farmerName: "Nông hộ B",
+      kind: "HARVEST_REPORTED",
+      date: "2026-12-22",
+      recordedAt: "2026-12-22T03:00:00Z",
+    }],
+  });
+  vi.spyOn(coordination, "work").mockResolvedValue({
+    items: [
+      { kind: "SCREENING_RECHECK", farmerCode: "F", plotSeasonId: "ps-screen" },
+      { kind: "APPOINTMENT_DUE", farmerCode: "F", plotSeasonId: "ps-pickup" },
+      { kind: "PURCHASE_PRICE_MISSING", farmerCode: "F", procurementId: "pr" },
+    ],
+    page: 1, pageSize: 30, totalCount: 3, hasMore: false,
+  });
+  function CurrentUrl() {
+    const { pathname, search } = useLocation();
+    return <span data-testid="current-url">{pathname}{search}</span>;
+  }
+  wrap(<><WorkPage /><CurrentUrl /></>, "/field/coordination");
+  expect((await screen.findAllByRole("link")).map((link) => link.getAttribute("href"))).toEqual([
+    "/field/preharvest?plotSeasonId=ps-screen",
+    "/field/receipts/pr",
+  ]);
+
+  const task = screen.getByRole("button", { name: /Đến hạn nhận lúa/ });
+  fireEvent.click(task);
+  const dialog = await screen.findByRole("dialog", { name: "Lịch hẹn thu mua" });
+  expect(await within(dialog).findByRole("heading", { name: /PICKUP-01/ })).toBeTruthy();
+  expect(calendar).toHaveBeenCalledWith("ps-pickup", expect.anything());
+  expect(screen.getByTestId("current-url").textContent).toBe("/field/coordination");
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Đóng" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("button", { name: /Đến hạn nhận lúa/ })).toBe(task);
+
+  const plot = within(screen.getByRole("table")).getByRole("button", { name: /PROGRESS-01/ });
+  fireEvent.click(plot);
+  const progressDialog = await screen.findByRole("dialog", { name: "Lịch hẹn thu mua" });
+  expect(await within(progressDialog).findByRole("heading", { name: /PROGRESS-01/ })).toBeTruthy();
+  expect(calendar).toHaveBeenLastCalledWith("ps-progress", expect.anything());
+  expect(screen.getByTestId("current-url").textContent).toBe("/field/coordination");
+
+  fireEvent.click(within(progressDialog).getByRole("button", { name: "Đóng" }));
+  fireEvent.click(screen.getByText("Nông hộ cập nhật thu hoạch trong 14 ngày qua"));
+  const update = await screen.findByRole("button", { name: /UPDATE-01/ });
+  fireEvent.click(update);
+  const updateDialog = await screen.findByRole("dialog", { name: "Lịch hẹn thu mua" });
+  expect(await within(updateDialog).findByRole("heading", { name: /UPDATE-01/ })).toBeTruthy();
+  expect(calendar).toHaveBeenLastCalledWith("ps-update", expect.anything());
+  expect(screen.getByTestId("current-url").textContent).toBe("/field/coordination");
+
+  fireEvent.click(within(updateDialog).getByRole("button", { name: "Đóng" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("button", { name: /UPDATE-01/ })).toBe(update);
+});
+it("uses report totals and requires paired date filters",async()=>{
+ vi.spyOn(procurementEndpoints,"getCropSeasons").mockResolvedValue({items:[{id:"s",name:"Spring"}],hasMore:false} as never);
+ vi.spyOn(procurementEndpoints,"getFarmers").mockResolvedValue({items:[{id:"f",name:"Test",code:"F"}],hasMore:false});
+ const report=vi.spyOn(coordination,"report").mockResolvedValue({items:[],totalCount:0,page:1,pageSize:25,hasMore:false,registeredMassKg:"100",lineCount:2,pricedLineCount:1,purchaseVnd:"123456",transportVnd:"5",handlingVnd:"0",otherVnd:"0",recordedTotalVnd:"123461",recordedCostPerKgVnd:null});
+ wrap(<ReportPage/>);
+ await screen.findByText("Test · F");
+ fireEvent.change(screen.getByLabelText(/Nông hộ/),{target:{value:"f"}});
+ expect(await screen.findByText("123.461 VND")).toBeTruthy();
+ fireEvent.change(screen.getByLabelText("Từ ngày"),{target:{value:"2026-01-01"}});
+ expect(report).toHaveBeenCalledTimes(1);
+ expect(screen.queryByText("Tải CSV")).toBeNull();
 });

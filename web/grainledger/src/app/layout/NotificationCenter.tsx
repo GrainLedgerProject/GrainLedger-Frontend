@@ -1,3 +1,6 @@
+import { coordination } from "@/api/coordination";
+import { fieldPaths } from "@/features/field/paths";
+import { farmerPaths } from "@/features/farmer/paths";
 import { useState } from "react";
 import {
   useInfiniteQuery,
@@ -20,6 +23,12 @@ export function NotificationCenter({ onOpen }: { onOpen?: () => void }) {
   const { t, i18n } = useTranslation();
   const inRouter = useInRouterContext();
   const user = useAuthStore((s) => s.user);
+  const capture=user?.role==="FARMER"||user?.role==="CUSTOMER_PROCUREMENT_OFFICER";
+  const getNotifications=async (...args:Parameters<typeof ledgerEndpoints.getNotifications>)=>{
+    if(!capture)return ledgerEndpoints.getNotifications(...args);
+    const result=await coordination.getNotifications(args[0]??{},args[1]??{});
+    return {...result,items:result.items.map(item=>({...item,ownerName:i18n.language.startsWith("en")?"Crop calendar":"Lịch mùa vụ",lotId:"",holdId:null,ownerId:""}))};
+  };
   const hasAssignedAccess = Boolean(user && !isPendingUserAccess(user));
   const canIsolate =
     user?.role === "MILL_MANAGER" &&
@@ -58,14 +67,14 @@ export function NotificationCenter({ onOpen }: { onOpen?: () => void }) {
       typeof ledgerEndpoints.getLookups === "function"
         ? (ledgerEndpoints.getLookups() as Promise<SetupApiResponse>)
         : Promise.resolve({} as SetupApiResponse),
-    enabled: hasAssignedAccess && open,
+    enabled: !capture && hasAssignedAccess && open,
     retry: false,
     staleTime: 60_000,
   });
   const unread = useQuery({
     queryKey: [...scope, "count"],
     queryFn: ({ signal }) =>
-      ledgerEndpoints.getNotifications(
+      getNotifications(
         { status: "UNREAD", pageSize: 1 },
         { signal },
       ),
@@ -87,7 +96,7 @@ export function NotificationCenter({ onOpen }: { onOpen?: () => void }) {
     ],
     initialPageParam: 1,
     queryFn: ({ pageParam, signal }) =>
-      ledgerEndpoints.getNotifications(
+      getNotifications(
         {
           page: pageParam,
           pageSize: 20,
@@ -106,7 +115,7 @@ export function NotificationCenter({ onOpen }: { onOpen?: () => void }) {
     gcTime: 0,
   });
   const mark = useMutation({
-    mutationFn: ledgerEndpoints.readNotification,
+    mutationFn: capture?coordination.readNotification:ledgerEndpoints.readNotification,
     onSuccess: () => cache.invalidateQueries({ queryKey: scope }),
   });
   const count = unread.data?.totalCount;
@@ -291,7 +300,7 @@ export function NotificationCenter({ onOpen }: { onOpen?: () => void }) {
                   </span>
                 </div>
                 <p className="my-2 break-words text-sm text-ink-primary">
-                  {item.message}
+                  {inRouter && "plotSeasonId" in item && typeof item.plotSeasonId==="string" ? <Link className="font-semibold text-accent-primary hover:underline" onClick={()=>setOpen(false)} to={`${user?.role==="FARMER"?farmerPaths.calendar:fieldPaths.cropCalendar}?plotSeasonId=${encodeURIComponent(item.plotSeasonId)}`}>{item.message}</Link>:item.message}
                 </p>
                 {inRouter &&
                   item.lotId &&

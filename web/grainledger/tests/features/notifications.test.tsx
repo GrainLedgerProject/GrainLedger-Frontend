@@ -1,4 +1,6 @@
-﻿import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {MemoryRouter} from "react-router-dom";
+import {coordination} from "@/api/coordination";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cleanup,
   fireEvent,
@@ -131,4 +133,18 @@ describe("Notification center", () => {
     expect(screen.queryByText(item.message)).toBeNull();
     auth.user.id = "one";
   });
+});
+
+it.each([["FARMER","/farmer/calendar"],["CUSTOMER_PROCUREMENT_OFFICER","/field/crop-calendar"]])("opens the correct plot from %s alerts",async(role,path)=>{
+ const prior=auth.user.role;
+ auth.user.role=role;
+ try{
+ const list=vi.spyOn(coordination,"getNotifications").mockResolvedValue({items:[{...item,plotSeasonId:"ps-3"}],totalCount:1,page:1,pageSize:20,hasMore:false});
+ const mark=vi.spyOn(coordination,"readNotification").mockResolvedValue({id:item.id});
+ render(<MemoryRouter><QueryClientProvider client={cache}><NotificationCenter/></QueryClientProvider></MemoryRouter>);
+ expect((await screen.findByRole("link",{name:item.message})).getAttribute("href")).toBe(path+"?plotSeasonId=ps-3");
+ expect(list.mock.calls[0][0]).toMatchObject({status:"UNREAD",pageSize:1});
+ fireEvent.click(screen.getByRole("button",{name:"notifications.markRead"}));
+ await waitFor(()=>expect(mark).toHaveBeenCalled());
+ }finally{auth.user.role=prior}
 });
